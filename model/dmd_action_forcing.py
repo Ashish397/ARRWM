@@ -1695,6 +1695,14 @@ class ActionForcingDMD(SelfForcingModel):
         self.real_teacher_causal_mask = bool(
             getattr(args, "real_teacher_causal_mask", True)
         )
+        # As-designed teacher (2026-12-10, docs/PAPER2_REVIEW_1012.md), always on: the real and fake scorers use
+        # v14e's block-causal teacher-forcing mask and v14e's OWN frozen command projections.
+        #   probe_flip_enabled (verification probe only): also score the teacher with the noisy-half throttle flipped.
+        self.scorer_tf_causal_mask = True
+        self.scorer_teacher_action_proj = True
+        self.probe_flip_enabled = bool(getattr(args, "probe_flip_enabled", False))
+        self._teacher_proj = None            # [action_projection, action_token_projection] (unregistered, frozen)
+        self._probe_cond_flip = None
         # List of trainable LoRA params, populated by
         # ``_load_real_score_with_v14_lora`` after the peft wrap.
         # The trainer reads this to build the teacher optimizer.
@@ -2940,6 +2948,12 @@ class ActionForcingDMD(SelfForcingModel):
         self.forward_noiser_pair_loss_weight = float(
             getattr(args, "forward_noiser_pair_loss_weight", 0.0)
         )
+        # Dec-08: l1 (default, unchanged) | l2 (MSE: punished in proportion to the error)
+        self.forward_noiser_pair_loss_type = str(
+            getattr(args, "forward_noiser_pair_loss_type", "l1")
+        ).lower()
+        if self.forward_noiser_pair_loss_type not in ("l1", "l2"):
+            raise ValueError("forward_noiser_pair_loss_type must be l1|l2")
         # v2-E: confidence-gated INTERNALIZATION — make the STUDENT ALONE
         # drift-free (not just G(student)) by using the de-drifted output as a
         # pseudo-target: L_int = w(z)*||z - sg(G(z))||_1, with the gate
@@ -2950,9 +2964,155 @@ class ActionForcingDMD(SelfForcingModel):
         self.reverse_noiser_internalize_weight = float(
             getattr(args, "reverse_noiser_internalize_weight", 0.0)
         )
+        # Base-v3 only: supervise the graph-bearing final ladder endpoint
+        # against the literal post-CARN tensor written to recurrent memory.
+        # Default-off preserves all existing base/ablation loss routes.
+        self.reverse_noiser_internalize_post_commit_target = bool(
+            getattr(args, "reverse_noiser_internalize_post_commit_target", False)
+        )
         self.reverse_noiser_internalize_tau = float(
             getattr(args, "reverse_noiser_internalize_tau", 1.0)
         )
+        # Dec-08: distance used by the internalization pull. "l1" (default,
+        # byte-identical) has a sign-only gradient: every element is pushed at
+        # full weight however small the CARN correction is, which flattened the
+        # generator toward channel means in CS4. "l2" (squared error) gives a
+        # pull proportional to the correction, so a tiny correction (or recompute
+        # noise) gives a tiny gradient.
+        self.reverse_noiser_internalize_loss_type = str(
+            getattr(args, "reverse_noiser_internalize_loss_type", "l1")
+        ).lower()
+        # Dec-08 CARN depth cutoff (opt-in; 0 = off, byte-identical). Per ride and per chunk, the 3-chunk-entry chunk
+        # being committed is compared with the SAME chunk of the 1-chunk-entry rollout (rollout2, seed gap 2):
+        # D = ||x - r2|| / ||x||. CARN (commit correction, its training pairs and the internalisation pull) is active for
+        # that ride only while D < cutoff; the first chunk at or above it switches CARN off for the rest of the ride
+        # (the ride has drifted / separated, CARN is no longer valid there). No reference (rollout2 prebuild itself,
+        # sample rollouts, generation) -> CARN off.
+        self.reverse_noiser_commit_gap_cutoff = float(
+            getattr(args, "reverse_noiser_commit_gap_cutoff", 0.0)
+        )
+        # Extra chunks for the rollout2 prebuild beyond the first training window, so the cutoff has a reference (and
+        # CARN has pairs) deeper into the ride. 0 = unchanged.
+        self.forward_noiser_rollout2_extra_chunks = int(
+            getattr(args, "forward_noiser_rollout2_extra_chunks", 0)
+        )
+        self._carn_gap_ref = None
+        # Dec-08 (user: "rollout 1 and rollout 2 needs to use the same noise. this is very very very important"):
+        # per ride, all rollout noise (initial chunk noise, every ladder re-noise, seed prefill, context commit) is
+        # drawn from (ride seed, absolute ride frame, purpose), so rollout 1 and rollout 2 share noise at every frame.
+        self.rollout_frame_locked_noise = bool(getattr(args, "rollout_frame_locked_noise", False))
+        # Dec-08 variant B (user: "F is better than G"): the CARN correction used at commit (and therefore the
+        # absorption target) is the first-order inverse of the FORWARD noiser instead of G:
+        #     x_corrected = x - (F(x, L + gap) - x)      (F adds `gap` steps of this chunk's drift; remove that)
+        # "g" (default) = the reverse noiser G as before.
+        self.reverse_noiser_correction_source = str(
+            getattr(args, "reverse_noiser_correction_source", "g")).lower()
+        # Dec-08 variant A ("f_forward", user: "the generator gets the F noised chunks but the teacher does not"):
+        # on a fraction ``carn_fnoise_prob`` of steps (all-or-none per ride row), every chunk committed to the KV memory
+        # while the ride is below the cutoff is F(chunk) -- the chunk with `gap` more steps of its own drift -- so the
+        # generator continues from a drifted past; the DMD teacher still scores the RAW chunks against real context, and
+        # the GAN / aux losses read the raw chunk (the pipeline records raw, writes F(raw) to KV). Noised rows give no
+        # F/G pairs. Absorption must be off for this variant.
+        # Dec-08 variant A2 ("seed_fnoise", user's version): with probability carn_fnoise_prob per step and ride row the
+        # THREE real seed chunks given to the model as context are run through F (gap more drift levels) before the KV
+        # prefill; with carn_fnoise_double_prob a second F application is rolled on top (more intense causal noise).
+        # No commit correction, no absorption; the DMD teacher keeps the real context; generated chunks commit raw.
+        if self.reverse_noiser_correction_source not in ("g", "f_inverse", "f_forward", "seed_fnoise"):
+            raise ValueError("reverse_noiser_correction_source must be g|f_inverse|f_forward|seed_fnoise; got "
+                             f"{self.reverse_noiser_correction_source!r}")
+        self.carn_fnoise_prob = float(getattr(args, "carn_fnoise_prob", 0.5))
+        # Dec-08 A3: how F/G learn from (3-entry, 1-entry) pairs. "pixel" (default, unchanged); "coarse" (A3.1: F/G deltas
+        # low-passed to ~120 px blocks wherever they are trained or applied, pair losses on block means); "aligned" (A3.2:
+        # per-pair zoom + shift alignment, pairs whose aligned residual > carn_align_reject are not trained).
+        self.carn_fg_mode = str(getattr(args, "carn_fg_mode", "pixel")).lower()
+        if self.carn_fg_mode not in ("pixel", "coarse", "aligned"):
+            raise ValueError("carn_fg_mode must be pixel|coarse|aligned")
+        self.carn_align_reject = float(getattr(args, "carn_align_reject", 0.5))
+        # Dec-12 option A (user): after the global zoom + shift, give every tile (4 x 7 per frame) its own small extra
+        # shift (model/carn_align.estimate_local) and warp with the smooth per-frame field in the F/G pair losses.
+        # Only meaningful with carn_fg_mode=aligned; default off (byte-identical).
+        self.carn_align_local = bool(getattr(args, "carn_align_local", False))
+        if self.carn_align_local and self.carn_fg_mode != "aligned":
+            raise ValueError("carn_align_local=true requires carn_fg_mode=aligned")
+        self.carn_fnoise_double_prob = float(getattr(args, "carn_fnoise_double_prob", 0.0))
+        # Cutoff rule: "abs" (D >= cutoff) or "rise" (D >= rise_factor x the ride's running minimum of D over the earlier
+        # chunks: the 3-vs-1 difference starts high at entry, falls to a minimum, then grows when the videos separate).
+        self.reverse_noiser_commit_gap_rule = str(getattr(args, "reverse_noiser_commit_gap_rule", "abs")).lower()
+        if self.reverse_noiser_commit_gap_rule not in ("abs", "rise", "min_patience", "global_min"):
+            raise ValueError("reverse_noiser_commit_gap_rule must be abs|rise|min_patience|global_min")
+        # "global_min" (user, Dec-08): no online decision; after the step's rollout, each ride's cutoff is the chunk where
+        # its (smoothed) D is lowest over everything measured; later chunks are excluded from F/G pairs and absorption.
+        # Only valid where nothing is applied at commit (seed_fnoise / A2).
+        if self.reverse_noiser_commit_gap_rule == "global_min" and self.reverse_noiser_correction_source != "seed_fnoise":
+            raise ValueError("reverse_noiser_commit_gap_rule=global_min requires reverse_noiser_correction_source=seed_fnoise "
+                             "(commit-time corrections need an online rule)")
+        self.reverse_noiser_commit_gap_rise = float(getattr(args, "reverse_noiser_commit_gap_rise", 1.5))
+        # "min_patience" (user, Dec-08): the cutoff is the ride's minimum of D, confirmed once the next P chunks are all
+        # higher; chunks after the minimum are then retroactively removed from F/G pairs and the absorption mask.
+        self.reverse_noiser_commit_gap_patience = int(getattr(args, "reverse_noiser_commit_gap_patience", 4))
+        # D measure: "raw" = ||x - r2|| / ||x|| (latent, per pixel); "coarse" = the same on 15x15-pooled latents (~120 px
+        # blocks, tolerant of small pose / texture differences); smoothed with a causal mean over the last k chunks.
+        self.reverse_noiser_commit_gap_measure = str(getattr(args, "reverse_noiser_commit_gap_measure", "raw")).lower()
+        # Dec-08 A4 guard: "aligned" = the A3.2 aligned relative residual ||warp(x) - r2|| / ||r2|| (model/carn_align
+        # estimate_align: best zoom + integer shift), i.e. how different the two rollouts' CONTENT still is once camera
+        # offset / zoom is removed; with rule=abs the ride is closed (sticky) at the first chunk above the threshold.
+        if self.reverse_noiser_commit_gap_measure not in ("raw", "coarse", "aligned"):
+            raise ValueError("reverse_noiser_commit_gap_measure must be raw|coarse|aligned")
+        self.reverse_noiser_commit_gap_smooth = int(getattr(args, "reverse_noiser_commit_gap_smooth", 1))
+        # Extra early F/G pairs (seed + context chunks up to this abs chunk index) for every step; 0 = off.
+        self.carn_early_pairs_max_chunk = int(getattr(args, "carn_early_pairs_max_chunk", 0))
+        if self.reverse_noiser_correction_source == "seed_fnoise":
+            if float(getattr(args, "reverse_noiser_internalize_weight", 0.0)) > 0.0:
+                raise ValueError("seed_fnoise requires reverse_noiser_internalize_weight=0")
+        # Dec-08 A4 (user: "Put F wherever you want"): f_forward options. carn_fnoise_through_cut: the F-noised rows keep
+        # getting F at every commit for the whole ride (the guard then only closes F/G pairs and the absorption mask, which
+        # never use noised rows anyway). carn_fnoise_seed: the noised rows' three real seed chunks also go through F
+        # before the prefill (as seed_fnoise), so the whole context of a noised ride is F-drifted.
+        self.carn_fnoise_through_cut = bool(getattr(args, "carn_fnoise_through_cut", False))
+        self.carn_fnoise_seed = bool(getattr(args, "carn_fnoise_seed", False))
+        # Dec-09 A5.1 (user: drift switches on and off per chunk; "F should be on in the seed but only on the last chunk
+        # (probabilistically still)"). carn_fnoise_chunk_prob > 0: on the noised rows each committed chunk gets F with this
+        # probability, independently per row and chunk (one-chunk events; 0 = every chunk, the A4 behaviour).
+        # carn_fnoise_seed_last: only the LAST real seed chunk can get F, with the same per-chunk probability.
+        self.carn_fnoise_chunk_prob = float(getattr(args, "carn_fnoise_chunk_prob", 0.0))
+        self.carn_fnoise_seed_last = bool(getattr(args, "carn_fnoise_seed_last", False))
+        if not 0.0 <= self.carn_fnoise_chunk_prob <= 1.0:
+            raise ValueError("carn_fnoise_chunk_prob must be in [0, 1]")
+        # Dec-08 A5 depth schedule for f_forward (0 = off, A4 behaviour): early chunks (level <= carn_fnoise_early_level)
+        # get F carn_fnoise_early_reps times, later chunks one application x carn_fnoise_late_scale; seed chunks
+        # carn_fnoise_seed_reps times.
+        self.carn_fnoise_early_reps = int(getattr(args, "carn_fnoise_early_reps", 0))
+        self.carn_fnoise_early_level = int(getattr(args, "carn_fnoise_early_level", 8))
+        self.carn_fnoise_late_scale = float(getattr(args, "carn_fnoise_late_scale", 0.5))
+        self.carn_fnoise_seed_reps = int(getattr(args, "carn_fnoise_seed_reps", 1))
+        # Dec-09 ablation (user: "gan + normal noise instead of carn noise"): "f" (default) = CARN's learned F; "gauss" =
+        # i.i.d. Gaussian of relative norm carn_fnoise_gauss_rel applied at exactly the same places (F/G still train).
+        self.carn_fnoise_kind = str(getattr(args, "carn_fnoise_kind", "f")).lower()
+        if self.carn_fnoise_kind not in ("f", "gauss"):
+            raise ValueError("carn_fnoise_kind must be f|gauss")
+        self.carn_fnoise_gauss_rel = float(getattr(args, "carn_fnoise_gauss_rel", 0.08))
+        # Dec-08 A4.2 (user: "A3.2 + G (but no G during generation)"): "g" = the absorption target is G applied to the
+        # detached RAW committed chunk (G never touches the KV / generation); "commit" (default) = the literal commit.
+        self.reverse_noiser_internalize_target = str(getattr(args, "reverse_noiser_internalize_target", "commit")).lower()
+        if self.reverse_noiser_internalize_target not in ("commit", "g"):
+            raise ValueError("reverse_noiser_internalize_target must be commit|g")
+        # Dec-08 A4.2 fix: the warm-started G blurs (fine-texture ratio 0.76-0.84); with k > 1 G's change is box-smoothed
+        # (k x k, stride 1) before forming the absorption target, which keeps its colour / contrast / large-scale part
+        # (channel means unchanged) and restores the texture ratio to ~1.00 (CPU test on carn_cw_G_s200: k=7 -> 1.000-1.005).
+        self.reverse_noiser_internalize_g_smooth = int(getattr(args, "reverse_noiser_internalize_g_smooth", 0))
+        if self.reverse_noiser_correction_source == "f_forward":
+            if (float(getattr(args, "reverse_noiser_internalize_weight", 0.0)) > 0.0
+                    and self.reverse_noiser_internalize_target != "g"):
+                raise ValueError("reverse_noiser_correction_source=f_forward requires reverse_noiser_internalize_weight=0 "
+                                 "(absorbing toward F(x) would teach MORE drift)")
+            if float(getattr(args, "reverse_noiser_commit_gap_cutoff", 0.0)) <= 0.0:
+                raise ValueError("reverse_noiser_correction_source=f_forward requires the cutoff "
+                                 "(reverse_noiser_commit_gap_cutoff > 0)")
+        if self.reverse_noiser_internalize_loss_type not in ("l1", "l2"):
+            raise ValueError(
+                "reverse_noiser_internalize_loss_type must be 'l1' or 'l2', got "
+                f"{self.reverse_noiser_internalize_loss_type!r}"
+            )
         if self.forward_noiser_cycle_enabled:
             # Cycle is built on the teacher-feat SW forward loss (L_fwd reuses
             # _fn_teacher_feat_loss); the MSE-critic FN path has no projector
@@ -3031,12 +3191,52 @@ class ActionForcingDMD(SelfForcingModel):
             # built when the cycle is enabled => default-off is byte-identical
             # (no second module, no DDP wrap, no optimizer).
             if self.forward_noiser_cycle_enabled:
-                self.reverse_noiser = ForwardNoiser(
-                    latent_channels=latent_ch,
-                    hidden_dim=self.forward_noiser_hidden_dim,
-                    num_blocks=self.forward_noiser_num_blocks,
-                    max_carn_step=self.forward_noiser_max_carn_step,
-                )
+                # 2026-12-07 CARN v2 (opt-in, default "conv" = unchanged): reverse_noiser_arch=stats builds G as a
+                # statistics-only corrector (per-channel scale/shift + channel mixing from the chunk's own mean and
+                # log-std; no spatial conv, cannot blur), see model/forward_noiser.py StatsCARN.
+                self.reverse_noiser_arch = str(getattr(args, "reverse_noiser_arch", "conv")).lower()
+                if self.reverse_noiser_arch == "stats":
+                    from model.forward_noiser import StatsCARN
+                    # 2026-12-08 (opt-in): reverse_noiser_stats_spatial_grid="GHxGW" (e.g. "4x6") adds the coarse
+                    # spatial level/contrast fields; ""/unset = global-only StatsCARN (unchanged).
+                    _sg = str(getattr(args, "reverse_noiser_stats_spatial_grid", "") or "").lower().strip()
+                    self.reverse_noiser_stats_spatial_grid = (
+                        tuple(int(v) for v in _sg.split("x")) if _sg not in ("", "none", "0", "false") else None
+                    )
+                    if self.reverse_noiser_stats_spatial_grid is not None and len(self.reverse_noiser_stats_spatial_grid) != 2:
+                        raise ValueError(f"reverse_noiser_stats_spatial_grid must look like 4x6; got {_sg!r}")
+                    self.reverse_noiser = StatsCARN(
+                        latent_channels=latent_ch,
+                        hidden_dim=int(getattr(args, "reverse_noiser_stats_hidden", 256)),
+                        max_carn_step=self.forward_noiser_max_carn_step,
+                        spatial_grid=self.reverse_noiser_stats_spatial_grid,
+                    )
+                elif self.reverse_noiser_arch == "conv":
+                    self.reverse_noiser = ForwardNoiser(
+                        latent_channels=latent_ch,
+                        hidden_dim=self.forward_noiser_hidden_dim,
+                        num_blocks=self.forward_noiser_num_blocks,
+                        max_carn_step=self.forward_noiser_max_carn_step,
+                    )
+                elif self.reverse_noiser_arch == "ms":
+                    # As-designed CARN (2026-12-10): a stronger G that can make basic corrections -- 3-level U-Net
+                    # (sees ~half the frame) + a global per-channel exposure/contrast path; starts as the identity.
+                    from model.carn_reverse import ReverseNoiserMS
+                    self.reverse_noiser = ReverseNoiserMS(
+                        latent_channels=latent_ch,
+                        hidden_dim=self.forward_noiser_hidden_dim,
+                        num_blocks=self.forward_noiser_num_blocks,
+                        max_carn_step=self.forward_noiser_max_carn_step,
+                    )
+                else:
+                    raise ValueError(f"reverse_noiser_arch must be conv|stats|ms; got {self.reverse_noiser_arch!r}")
+                # 2026-12-11 memory: exact activation checkpointing in F and G blocks (measured at 8 pairs:
+                # G 8.7 -> 2.6 GB, F 11.7 -> 3.9 GB); default on, carn_grad_checkpoint=false disables.
+                if bool(getattr(args, "carn_grad_checkpoint", True)):
+                    for _net in (self.forward_noiser, self.reverse_noiser):
+                        for _mod in _net.modules():
+                            if hasattr(_mod, "blocks"):
+                                _mod.grad_checkpoint = True
                 if (torch.distributed.is_available()
                         and torch.distributed.is_initialized()
                         and torch.distributed.get_rank() == 0):
@@ -3054,6 +3254,13 @@ class ActionForcingDMD(SelfForcingModel):
                         self.cycle_rev_feat_weight,
                         str(self.cycle_reverse_cycle_enabled),
                     )
+
+            # Dec-15 no-G ablation: with the cycle off, F keeps the activation checkpointing run 1d had (it is set
+            # inside the cycle block above), so F's memory matches 1d. Same maths.
+            if (not self.forward_noiser_cycle_enabled) and bool(getattr(args, "carn_grad_checkpoint", True)):
+                for _mod in self.forward_noiser.modules():
+                    if hasattr(_mod, "blocks"):
+                        _mod.grad_checkpoint = True
 
         # Hard start-step gate for the aux teacher pass. Below this
         # step the aux pass does not fire at all (no real_score
@@ -4659,6 +4866,14 @@ class ActionForcingDMD(SelfForcingModel):
         self.stat_anchor_MEAN_long_weight = float(
             getattr(args, "stat_anchor_MEAN_long_weight", 0.0)
         )
+        # STDC (per-channel spatial std, ``_per_frame_STDC``), 2026-12-17.
+        # Default 0.0 = never built = byte-identical to every prior run.
+        self.stat_anchor_STDC_short_weight = float(
+            getattr(args, "stat_anchor_STDC_short_weight", 0.0)
+        )
+        self.stat_anchor_STDC_long_weight = float(
+            getattr(args, "stat_anchor_STDC_long_weight", 0.0)
+        )
         # Tolerance band as a fraction of the anchor. Deviations inside
         # the band produce zero gradient (floor = (rel_tol * anchor)^2).
         # Long horizon uses a tighter tolerance because cumulative
@@ -4736,12 +4951,147 @@ class ActionForcingDMD(SelfForcingModel):
             getattr(args, "stat_anchor_mode", "seed_anchor")
         ).lower().strip()
         if self.stat_anchor_mode not in (
-            "seed_anchor", "target_matching", "gt_window",
+            "seed_anchor", "target_matching", "gt_window", "gt_window_match",
+            "block_match",
         ):
             raise ValueError(
                 "stat_anchor_mode must be 'seed_anchor', 'target_matching', "
-                f"or 'gt_window'; got {self.stat_anchor_mode!r}."
+                f"'gt_window', 'gt_window_match' or 'block_match'; got {self.stat_anchor_mode!r}."
             )
+        # ``block_match`` (2026-12-17, model/tn_block_match.py): per 8x8-cell block,
+        # search the same ride's real latents over whole cells / whole latent steps,
+        # gate by correlation + neighbour agreement, then level/contrast/pattern
+        # (the exact split of the block MSE) against the ONE picked real block.
+        # Streaming path only; selector = the detached committed clean output.
+        # The stat_anchor_*_weight keys are NOT used by this mode; its overall
+        # strength is stat_anchor_loss_weight. Every tn_bm_* default below is the
+        # value measured on 2026-12-17 (window +-6 cells / +-6 steps).
+        self.tn_bm_ry = int(getattr(args, "tn_bm_ry", 6))
+        self.tn_bm_rx = int(getattr(args, "tn_bm_rx", 6))
+        self.tn_bm_rt = int(getattr(args, "tn_bm_rt", 6))
+        self.tn_bm_block = int(getattr(args, "tn_bm_block", 8))
+        self.tn_bm_lam = float(getattr(args, "tn_bm_lam", 0.02))
+        self.tn_bm_tau = float(getattr(args, "tn_bm_tau", 0.41))
+        self.tn_bm_min_neighbours = int(getattr(args, "tn_bm_min_neighbours", 2))
+        self.tn_bm_neighbour_tol = int(getattr(args, "tn_bm_neighbour_tol", 1))
+        self.tn_bm_w_level = float(getattr(args, "tn_bm_w_level", 1.4))
+        self.tn_bm_w_contrast = float(getattr(args, "tn_bm_w_contrast", 4.1))
+        self.tn_bm_w_pattern = float(getattr(args, "tn_bm_w_pattern", 1.0))
+        # Dec-18 extensions (user spec; model/tn_block_match.py items 5-6), all default OFF = the Dec-17 loss:
+        #   tn_bm_track: track the rollout's time offset per chunk from the rollout start (+-tn_bm_track_rt steps
+        #     per chunk, lock needs tn_bm_track_min_blocks gate-passing blocks, else hold); the loss's block search
+        #     then runs around the tracked offset with +-tn_bm_rt. The trainer publishes the generated context
+        #     chunks ('tn_track_history') and tn_bm_track_tail extra real frames after the window.
+        #   tn_bm_unm_w_{mean,std,tv}: statistics loss on the cells no matched block covers, against the one real
+        #     frame at the tracked time. Calibrated 2026-12-18 (equal gradient per term on healthy footage, total
+        #     = the four-stats run's push at strength 50): mean 0.39, std 0.87, tv 0.88.
+        self.tn_bm_track = bool(getattr(args, "tn_bm_track", False))
+        self.tn_bm_track_rt = int(getattr(args, "tn_bm_track_rt", 10))
+        # User 2026-12-18: the consensus is simply the offset with the MOST gate-passing blocks (no minimum count);
+        # a tie stays with the offset nearest the previous one. 1 = any match locks; 0 matches everywhere = hold.
+        self.tn_bm_track_min_blocks = int(getattr(args, "tn_bm_track_min_blocks", 1))
+        self.tn_bm_track_tail = int(getattr(args, "tn_bm_track_tail", 150))
+        self.tn_bm_unm_w_mean = float(getattr(args, "tn_bm_unm_w_mean", 0.0))
+        self.tn_bm_unm_w_std = float(getattr(args, "tn_bm_unm_w_std", 0.0))
+        self.tn_bm_unm_w_tv = float(getattr(args, "tn_bm_unm_w_tv", 0.0))
+        # user 2026-12-18: old M1 (per-channel energy, mean of x^2 over the unmatched cells) for the unmatched cells
+        self.tn_bm_unm_w_m1 = float(getattr(args, "tn_bm_unm_w_m1", 0.0))
+        self.tn_bm_unm_min_cells = int(getattr(args, "tn_bm_unm_min_cells", 64))
+        # Frame-level TN (user 2026-12-18 afternoon; model/tn_frame_match.py): replaces the per-block search, the
+        # neighbour rule and the unmatched-cell terms. One real frame per generated frame, never backwards in time
+        # (stay or up to tn_fm_max_step usable real frames forward, never into the seed), one whole-frame shift
+        # (|dy| <= tn_fm_max_dy, |dx| <= tn_fm_max_dx cells), level/contrast/pattern on the overlap, per-block
+        # correlation gate tn_fm_tau. Uses the generated context chunks the trainer publishes for tn_bm_track.
+        self.tn_bm_frame = bool(getattr(args, "tn_bm_frame", False))
+        # block-match tracker only: real time never backwards (stay .. double speed per chunk) instead of +-tn_bm_track_rt
+        self.tn_bm_track_monotone = bool(getattr(args, "tn_bm_track_monotone", False))
+        self.tn_fm_max_step = int(getattr(args, "tn_fm_max_step", 2))
+        self.tn_fm_max_dy = int(getattr(args, "tn_fm_max_dy", 3))
+        self.tn_fm_max_dx = int(getattr(args, "tn_fm_max_dx", 6))
+        self.tn_fm_lam = float(getattr(args, "tn_fm_lam", 0.02))
+        self.tn_fm_tau = float(getattr(args, "tn_fm_tau", -2.0))
+        self.tn_fm_lost_resid = float(getattr(args, "tn_fm_lost_resid", float("inf")))
+        self.tn_fm_w_m1 = float(getattr(args, "tn_fm_w_m1", 0.0))      # old M1 on the gate-vetoed share of each frame
+        self.tn_fm_carn_local = bool(getattr(args, "tn_fm_carn_local", False))   # CARN matcher's per-tile last mile
+        if self.tn_fm_w_m1 < 0.0:
+            raise ValueError(f"tn_fm_w_m1 must be >= 0, got {self.tn_fm_w_m1}")
+        if self.tn_bm_frame:
+            if str(getattr(args, "stat_anchor_mode", "seed_anchor")) != "block_match" or not self.tn_bm_track:
+                raise ValueError("tn_bm_frame=true needs stat_anchor_mode=block_match and tn_bm_track=true "
+                                 "(the trainer publishes the generated context chunks under tn_bm_track)")
+            if max(self.tn_bm_unm_w_mean, self.tn_bm_unm_w_std, self.tn_bm_unm_w_tv, self.tn_bm_unm_w_m1) > 0.0:
+                raise ValueError("tn_bm_frame=true has no unmatched-cell terms: set every tn_bm_unm_w_* to 0")
+            if self.tn_fm_max_step < 1 or min(self.tn_fm_max_dy, self.tn_fm_max_dx) < 0 or self.tn_fm_lam < 0.0:
+                raise ValueError("tn_bm_frame: tn_fm_max_step >= 1, tn_fm_max_dy/dx >= 0, tn_fm_lam >= 0 required")
+        # User 2026-12-18: apply the TN to the FINISHED chunk (the last pass's output = what is committed, shown and
+        # fed to later chunks; the surface the GAN uses), not to the random exit pass's estimate. The last pass's
+        # input is detached, so the TN then trains the last pass only. Default False = the exit pass, as before.
+        self.tn_bm_final_pass = bool(getattr(args, "tn_bm_final_pass", False))
+        if self.tn_bm_final_pass and str(getattr(args, "stat_anchor_mode", "seed_anchor")) != "block_match":
+            raise ValueError("tn_bm_final_pass=true needs stat_anchor_mode=block_match")
+        if self.stat_anchor_mode == "block_match":
+            _unm = (self.tn_bm_unm_w_mean, self.tn_bm_unm_w_std, self.tn_bm_unm_w_tv, self.tn_bm_unm_w_m1)
+            if min(_unm) < 0.0 or (max(_unm) > 0.0 and not self.tn_bm_track):
+                raise ValueError("block_match: tn_bm_unm_w_* must be >= 0 and need tn_bm_track=true "
+                                 "(the unmatched term's target is the real frame at the TRACKED time)")
+            if self.tn_bm_track and (self.tn_bm_track_rt < 1 or self.tn_bm_track_min_blocks < 1
+                                     or self.tn_bm_track_tail < 0 or self.tn_bm_unm_min_cells < 1):
+                raise ValueError("block_match tracking: tn_bm_track_rt/min_blocks/unm_min_cells must be >= 1, tail >= 0")
+            if min(self.tn_bm_ry, self.tn_bm_rx) < 0 or self.tn_bm_rt < 1 or self.tn_bm_block != 8:
+                raise ValueError("block_match: tn_bm_ry/rx must be >= 0, tn_bm_rt >= 1 and tn_bm_block must be 8")
+            if bool(getattr(args, "dmd_42f_clean_match_enabled", False)):
+                raise ValueError("block_match is positional-only; dmd_42f_clean_match_enabled must be false")
+            if not (0.0 < self.tn_bm_tau < 1.0) or not (0 <= self.tn_bm_min_neighbours <= 4):
+                raise ValueError("block_match: tn_bm_tau must be in (0,1) and tn_bm_min_neighbours in [0,4]")
+            if min(self.tn_bm_w_level, self.tn_bm_w_contrast, self.tn_bm_w_pattern, self.tn_bm_lam) < 0.0:
+                raise ValueError("block_match: tn_bm weights and tn_bm_lam must be >= 0")
+        # ``gt_window_match`` (2026-12-17, signed spec meanrev/final_spec.md
+        # v2): per rolled frame f at positional ride index p_f, the anchor is
+        # the mean stats of the top-K real frames of the same ride within
+        # +-W = round(window_sec * fps / 4) latent frames, scored by
+        # ``model.anti_collapse.gt_window_match_select`` on the detached
+        # committed clean output. Streaming path only. The trainer publishes
+        # ``streaming_state['ride_latents_match']`` (the ride window extended
+        # by W real frames at the end) and ``['stat_anchor_match_W']``.
+        self.stat_anchor_match_window_sec = float(
+            getattr(args, "stat_anchor_match_window_sec", 2.0)
+        )
+        self.stat_anchor_match_topk = int(
+            getattr(args, "stat_anchor_match_topk", 3)
+        )
+        self.stat_anchor_match_time_weight = float(
+            getattr(args, "stat_anchor_match_time_weight", -1.0)
+        )
+        # User 2026-12-17: "make it so the matcher can look forwards but not
+        # backwards" -> "forward": candidates [p, p+W]. "both" = the signed
+        # symmetric +-W window (default, reproduces the earlier build).
+        self.stat_anchor_match_direction = str(
+            getattr(args, "stat_anchor_match_direction", "both")
+        ).strip().lower()
+        if self.stat_anchor_match_direction not in ("both", "forward"):
+            raise ValueError(
+                "stat_anchor_match_direction must be 'both' or 'forward', got "
+                f"{self.stat_anchor_match_direction!r}")
+        # User 2026-12-17: "it needs to be raw frame" -> "raw": plain MAE on
+        # the full-resolution latents. "pooled_std" = the signed 4x4-pooled,
+        # per-channel-standardised score (default, reproduces the earlier build).
+        self.stat_anchor_match_score = str(
+            getattr(args, "stat_anchor_match_score", "pooled_std")
+        ).strip().lower()
+        if self.stat_anchor_match_score not in ("pooled_std", "raw"):
+            raise ValueError(
+                "stat_anchor_match_score must be 'pooled_std' or 'raw', got "
+                f"{self.stat_anchor_match_score!r}")
+        if self.stat_anchor_mode == "gt_window_match":
+            if self.stat_anchor_match_window_sec <= 0.0:
+                raise ValueError("gt_window_match: stat_anchor_match_window_sec must be > 0")
+            if self.stat_anchor_match_topk < 1:
+                raise ValueError("gt_window_match: stat_anchor_match_topk must be >= 1")
+            if self.stat_anchor_match_time_weight < 0.0:
+                raise ValueError(
+                    "gt_window_match: stat_anchor_match_time_weight must be set "
+                    "(>= 0) from the CPU calibration (calib_tn_match.py); got "
+                    f"{self.stat_anchor_match_time_weight}")
         # ``gt_window`` mode: the anchor SOURCE is the POSITIONALLY-ALIGNED
         # GT chunk (the actual GT the student should produce at this rolled
         # position) plus/minus ``stat_anchor_match_k`` neighbour chunks,
@@ -5117,6 +5467,11 @@ class ActionForcingDMD(SelfForcingModel):
             # config so the next forward rebuilds with the new dims.
             if hasattr(m, "_tf_block_mask_cache"):
                 m._tf_block_mask_cache = {}
+            # Dec-10: v14e's block-causal teacher-forcing mask in the scorer attention (action_model_patch).
+            for _blk in getattr(m, "blocks", []):
+                _blk.self_attn.tf_causal_mask = bool(getattr(self, "scorer_tf_causal_mask", False))
+                _blk.self_attn.tf_mask_nfb = int(self.num_frame_per_block)
+                _blk.self_attn.tf_mask_context_shift = 1
 
         # Verify the value propagated all the way to each scorer's
         # base model at construction time (before the first forward).
@@ -5309,7 +5664,9 @@ class ActionForcingDMD(SelfForcingModel):
                 from model.action_critic import ActionCritic
                 critic = ActionCritic(
                     latent_channels=16,
-                    action_dim=int(getattr(args, "raw_action_dim", 2)),
+                    # Dec-10: critic_v14e_8d builds it 8-wide, exactly as v14e (conditioned on the full 8-D code).
+                    action_dim=(8 if bool(getattr(args, "critic_v14e_8d", True))
+                                else int(getattr(args, "raw_action_dim", 2))),
                     z_out_dim=int(getattr(args, "action_critic_z_out_dim", 8)),
                     base_channels=int(getattr(args, "action_critic_base_channels", 128)),
                     num_res_blocks=int(getattr(args, "action_critic_num_blocks", 4)),
@@ -5655,6 +6012,10 @@ class ActionForcingDMD(SelfForcingModel):
             ("action_critic", "action_critic"),
             ("state_probe", "state_probe"),
         ):
+            if key == "action_critic" and getattr(args, "action_critic_checkpoint", None):
+                # As-designed (2026-12-10): the critic is v14e's (loaded from action_critic_checkpoint); the ODE init's
+                # 2-wide critic cannot load into the 8-wide critic and must not replace it.
+                continue
             if key in ckpt and getattr(self, attr, None) is not None:
                 try:
                     h_missing, h_unexpected = getattr(self, attr).load_state_dict(
@@ -5856,6 +6217,25 @@ class ActionForcingDMD(SelfForcingModel):
         # /scratch on each call.
         _v14_ckpt_blob = torch.load(v14_ckpt_path, map_location="cpu")
         v14_lora_sd = _v14_ckpt_blob.get("lora")
+        if bool(getattr(self, "scorer_teacher_action_proj", False)):
+            import copy as _copy
+            _tp = []
+            for _key in ("action_projection", "action_token_projection"):
+                _src = getattr(self, _key, None)
+                if _key not in _v14_ckpt_blob or _src is None:
+                    raise RuntimeError(f"scorer_teacher_action_proj: v14 checkpoint or model lacks {_key}")
+                _m = _copy.deepcopy(_src).float()      # fp32 BEFORE loading, so v14e's weights are not bf16-rounded
+                _m.load_state_dict(_v14_ckpt_blob[_key], strict=True)
+                if hasattr(_m, "fourier_freq_bands") and hasattr(_m, "fourier_frequencies"):
+                    # non-persistent buffer (not in the checkpoint): rebuild it exactly as v14e did, in fp32
+                    import math as _math
+                    _m.fourier_freq_bands = (2.0 ** torch.arange(int(_m.fourier_frequencies), dtype=torch.float32,
+                                                                 device=_m.fourier_freq_bands.device)) * _math.pi
+                _m.requires_grad_(False)
+                _m.eval()
+                _tp.append(_m)
+            self._teacher_proj = _tp          # plain list: NOT registered, so no optimizer / state_dict change
+            logging.info("[ActionForcingDMD] scorers use v14e's own frozen action projections (Dec-10)")
         if v14_lora_sd is None:
             raise KeyError(
                 f"v14 checkpoint missing 'lora' key: "
@@ -6376,6 +6756,30 @@ class ActionForcingDMD(SelfForcingModel):
     # ------------------------------------------------------------------
     # Action conditioning helpers
     # ------------------------------------------------------------------
+    def _build_scorer_conditional(self, prompt_embeds, gt_actions):
+        """Dec-10: (cond, uncond) for the DMD scorers. With scorer_teacher_action_proj the commands go through v14e's
+        own frozen projections (as in v14e training); otherwise identical to build_action_conditional."""
+        if self._teacher_proj is None:
+            raise RuntimeError("as-designed DMD: v14e's command projections were not loaded (v14_teacher_checkpoint "
+                               "missing?) -- refusing to fall back to the student's projections")
+        ap, atp = self._teacher_proj
+        device, dtype = prompt_embeds.device, prompt_embeds.dtype
+        # v14e computed its command projections in fp32 (the Fourier features reach ~2^7*pi rad, where bf16 phase
+        # error is up to ~0.5 rad); run them in fp32 outside autocast and cast the result to the scorer dtype.
+        ap.to(device=device, dtype=torch.float32); atp.to(device=device, dtype=torch.float32)
+        a = gt_actions.to(device=device, dtype=torch.float32)
+        with torch.no_grad(), torch.amp.autocast(device_type="cuda", enabled=False):
+            modulation = ap(a, num_frames=a.shape[1]).to(dtype)
+            tokens = atp(a).to(dtype)
+        cond = {"prompt_embeds": prompt_embeds, "_action_modulation": modulation, "_action_tokens": tokens}
+        if getattr(self, "cfg_uncond_keep_actions", False):
+            uncond = {"prompt_embeds": torch.zeros_like(prompt_embeds), "_action_modulation": modulation,
+                      "_action_tokens": tokens}
+        else:
+            uncond = {"prompt_embeds": torch.zeros_like(prompt_embeds),
+                      "_action_modulation": torch.zeros_like(modulation), "_action_tokens": torch.zeros_like(tokens)}
+        return cond, uncond
+
     def build_action_conditional(
         self,
         prompt_embeds: torch.Tensor,
@@ -6830,7 +7234,7 @@ class ActionForcingDMD(SelfForcingModel):
         chunk_lo = int(chunk_lo) + match_m
         from model.anti_collapse import (
             _per_frame_STD, _per_frame_M2, _per_frame_TV,
-            _per_frame_SOS, _per_frame_M1, _per_frame_MEAN,
+            _per_frame_SOS, _per_frame_M1, _per_frame_MEAN, _per_frame_STDC,
         )
         npb = int(self.num_frame_per_block)
         if pred_image.dim() != 5 or int(pred_image.shape[1]) < npb:
@@ -6848,6 +7252,7 @@ class ActionForcingDMD(SelfForcingModel):
         a_sos = pred_image.new_zeros((B, F_))
         a_m1 = pred_image.new_zeros((B, F_, C))
         a_mean = pred_image.new_zeros((B, F_, C))
+        a_stdc = pred_image.new_zeros((B, F_, C))
         with torch.no_grad():
             for c in range(n_chunks):
                 p = int(chunk_lo) + c * npb
@@ -6870,6 +7275,7 @@ class ActionForcingDMD(SelfForcingModel):
                 a_sos[:, fsl] = _per_frame_SOS(win).mean(1, keepdim=True)
                 a_m1[:, fsl] = _per_frame_M1(win).mean(1, keepdim=True)
                 a_mean[:, fsl] = _per_frame_MEAN(win).mean(1, keepdim=True)
+                a_stdc[:, fsl] = _per_frame_STDC(win).mean(1, keepdim=True).to(a_stdc.dtype)
             rem = F_ - n_chunks * npb
             if rem > 0:  # remainder frames: repeat the last chunk's anchor
                 j = n_chunks * npb
@@ -6879,10 +7285,336 @@ class ActionForcingDMD(SelfForcingModel):
                 a_sos[:, j:] = a_sos[:, j - 1:j]
                 a_m1[:, j:] = a_m1[:, j - 1:j]
                 a_mean[:, j:] = a_mean[:, j - 1:j]
+                a_stdc[:, j:] = a_stdc[:, j - 1:j]
         return {
             "STD": a_std, "M2": a_m2, "TV": a_tv, "SOS": a_sos,
-            "M1": a_m1, "MEAN": a_mean,
+            "M1": a_m1, "MEAN": a_mean, "STDC": a_stdc,
         }
+
+    def _log_gwm_diag(self, dmd_log: dict, chunk: torch.Tensor, anchors: dict):
+        """Spec bullet 11 logs for ``gt_window_match`` (from ``self._gwm_diag``).
+
+        ``match_loss_t1/2/3``: the per-frame short-horizon TN residual
+        ``w_MEAN*mean_c(dMEAN^2) + w_STDC*mean_c(dSTDC^2)`` (raw weights, no
+        outer lambda), averaged within terciles of best-match MAE
+        (t1 = best-matched third)."""
+        from model.anti_collapse import _per_frame_MEAN, _per_frame_STDC
+        d = getattr(self, "_gwm_diag", None)
+        if not d:
+            return
+        with torch.no_grad():
+            mae = d["best_mae"].float().flatten()
+            off = d["offset"][..., 0].float().flatten()          # rank-1 pick
+            dmd_log["stat/match_W"] = float(d["W"])
+            _ss = getattr(self, "streaming_state", None) or {}
+            dmd_log["stat/match_pad"] = float(_ss.get("stat_anchor_match_pad", -1))
+            dmd_log["stat/match_fps_missing"] = float(bool(_ss.get("stat_anchor_match_fps_missing", False)))
+            dmd_log["stat/match_time_weight"] = float(self.stat_anchor_match_time_weight)
+            dmd_log["stat/match_best_mae_mean"] = float(mae.mean())
+            dmd_log["stat/match_best_mae_median"] = float(mae.median())
+            dmd_log["stat/match_offset_signed_mean"] = float(off.mean())
+            dmd_log["stat/match_offset_abs_mean"] = float(off.abs().mean())
+            a = off.abs()
+            W = float(d["W"])
+            dmd_log["stat/match_off_frac_0"] = float((a == 0).float().mean())
+            dmd_log["stat/match_off_frac_1to2"] = float(((a >= 1) & (a <= 2)).float().mean())
+            dmd_log["stat/match_off_frac_3to5"] = float(((a >= 3) & (a <= 5)).float().mean())
+            dmd_log["stat/match_off_frac_6up"] = float(((a >= 6) & (a < W)).float().mean())
+            dmd_log["stat/match_edge_frac"] = float(d["edge"].float().mean())
+            dmd_log["stat/match_one_sided_frac"] = float(d["one_sided"].float().mean())
+            dmd_log["stat/match_seed_len"] = float(d.get("seed_len", -1))
+            dmd_log["stat/match_raw_score"] = float(
+                getattr(self, "stat_anchor_match_score", "pooled_std") == "raw")
+            dmd_log["stat/match_forward_only"] = float(
+                getattr(self, "stat_anchor_match_direction", "both") == "forward")
+            dmd_log["stat/match_chunk_lo"] = float(d.get("chunk_lo", -1))
+            dmd_log["stat/match_seed_cut_frac"] = float(d["seed_cut"].float().mean())
+            dmd_log["stat/match_cand_lo_min"] = float(d["cand_lo"].min())
+            dmd_log["stat/match_fallback_frac"] = float(d["fallback"].float().mean())
+            dmd_log["stat/match_ncand_mean"] = float(d["n_cand"].float().mean())
+            dmd_log["stat/match_k_mean"] = float(d["valid"].float().sum(-1).mean())
+            a_stdc = anchors["STDC"].float().mean(dim=-1)            # [B,F]
+            dmd_log["stat/match_anchor_over_window_STDC"] = float(
+                a_stdc.mean() / d["win_stdc"].float().mean().clamp_min(1e-8))
+            x = chunk.detach().float()
+            r = (float(self.stat_anchor_MEAN_short_weight)
+                 * (_per_frame_MEAN(x) - anchors["MEAN"].float()).pow(2).mean(-1)
+                 + float(self.stat_anchor_STDC_short_weight)
+                 * (_per_frame_STDC(x) - anchors["STDC"].float()).pow(2).mean(-1)
+                 ).flatten()                                          # [B*F]
+            order = torch.argsort(mae)
+            for i, part in enumerate(torch.tensor_split(order, 3)):
+                dmd_log[f"stat/match_loss_t{i + 1}"] = (
+                    float(r[part].mean()) if part.numel() else 0.0)
+
+    def _gt_window_match_stat_anchors(
+        self, pred_image: torch.Tensor, sel_image: torch.Tensor, chunk_lo: int,
+    ):
+        """``stat_anchor_mode='gt_window_match'`` anchors (signed spec
+        meanrev/final_spec.md v2, 2026-12-17).
+
+        For each batch element b and rolled frame f, ``p_f = chunk_lo + f``
+        (POSITIONAL, ``ride_latents_window`` coordinates; the clean-match
+        offset is not applied -- the mode refuses to run with
+        ``dmd_42f_clean_match_enabled``). The candidates are the real frames
+        of ``streaming_state['ride_latents_match']`` (same index system as
+        ``ride_latents_window``, extended by W frames at the end) within
+        +-W. ``sel_image`` (the detached committed clean output, frame-aligned
+        with ``pred_image``) selects the top-K by
+        ``gt_window_match_select``; the anchor of every stat is the
+        equal-weight mean of the K selected real frames' per-frame stats.
+
+        Returns ``{STD,M2,TV,SOS:[B,F]; M1,MEAN,STDC:[B,F,C]}`` (detached).
+        Diagnostics go to ``self._gwm_diag``. Raises (never returns None):
+        a missing pool here is a wiring bug, not a fallback case.
+        """
+        from model.anti_collapse import (
+            _per_frame_STD, _per_frame_M2, _per_frame_TV,
+            _per_frame_SOS, _per_frame_M1, _per_frame_MEAN, _per_frame_STDC,
+            gt_window_match_select,
+        )
+        if bool(getattr(self, "dmd_42f_clean_match_enabled", False)):
+            raise NotImplementedError(
+                "gt_window_match is positional-only; dmd_42f_clean_match_enabled must be false")
+        s = getattr(self, "streaming_state", None)
+        ride = s.get("ride_latents_match") if isinstance(s, dict) else None
+        W = s.get("stat_anchor_match_W") if isinstance(s, dict) else None
+        seed_len = s.get("stat_anchor_match_seed_len") if isinstance(s, dict) else None
+        if ride is None or W is None or seed_len is None:
+            raise RuntimeError(
+                "gt_window_match: streaming_state lacks 'ride_latents_match' / "
+                "'stat_anchor_match_W' / 'stat_anchor_match_seed_len' (the "
+                "trainer publishes them in setup)")
+        seed_len = int(seed_len)
+        if pred_image.dim() != 5 or tuple(sel_image.shape) != tuple(pred_image.shape):
+            raise RuntimeError(
+                f"gt_window_match: selector {tuple(sel_image.shape)} must equal "
+                f"pred {tuple(pred_image.shape)}")
+        B, F_, C, H, W_sp = pred_image.shape
+        if int(ride.shape[0]) != B:
+            raise RuntimeError(f"gt_window_match: ride batch {int(ride.shape[0])} != pred batch {B}")
+        W = int(W)
+        K = int(self.stat_anchor_match_topk)
+        w_t = float(self.stat_anchor_match_time_weight)
+        positions = [int(chunk_lo) + f for f in range(F_)]
+        names = ("STD", "M2", "TV", "SOS", "M1", "MEAN", "STDC")
+        fns = (_per_frame_STD, _per_frame_M2, _per_frame_TV, _per_frame_SOS,
+               _per_frame_M1, _per_frame_MEAN, _per_frame_STDC)
+        out = {n: [] for n in names}
+        diag = {k: [] for k in ("best_mae", "offset", "valid", "one_sided", "seed_cut",
+                                 "edge", "fallback", "n_cand", "cand_lo",
+                                 "win_stdc")}
+        with torch.no_grad():
+            for b in range(B):
+                rb = ride[b].detach()
+                # User 2026-12-17: the matcher never sees the real seed
+                # context (window indices [0, seed_len)).
+                sel = gt_window_match_select(
+                    sel_image[b].detach(), rb, positions, W, K, w_t,
+                    min_t=seed_len,
+                    forward_only=(getattr(self, "stat_anchor_match_direction", "both") == "forward"),
+                    raw=(getattr(self, "stat_anchor_match_score", "pooled_std") == "raw"))
+                idx = sel["idx"]                                   # [F, K]
+                vw = sel["valid"].to(torch.float32)                # [F, K] per-frame K mask
+                lo = min(int(idx.min().item()), int(sel["cand_lo"].min().item()))
+                hi = max(int(idx.max().item()), int(sel["cand_hi"].max().item()))
+                frames = rb[lo:hi + 1].to(device=pred_image.device,
+                                           dtype=torch.float32).unsqueeze(0)
+                for n, fn in zip(names, fns):
+                    st = fn(frames)[0].to(torch.float32)           # [n] or [n,C]
+                    g = st[idx - lo]                               # [F,K] or [F,K,C]
+                    w = vw if g.dim() == 2 else vw[..., None]
+                    out[n].append((g * w).sum(dim=1) / w.sum(dim=1))   # mean over the frame's own picks
+                # anchor_STDC / window_STDC: mean STDC of ALL candidates.
+                st_c = _per_frame_STDC(frames)[0].mean(dim=-1)     # [n]
+                win = torch.stack([
+                    st_c[int(a) - lo:int(z) - lo + 1].mean()
+                    for a, z in zip(sel["cand_lo"].tolist(), sel["cand_hi"].tolist())
+                ])
+                diag["win_stdc"].append(win)
+                # Per-frame K: pad [F, K_b] diag tensors to K columns so a
+                # batch (B > 1) with different K_max per ride still stacks.
+                _padk = K - int(sel["offset"].shape[1])
+                if _padk > 0:
+                    sel = dict(sel)
+                    sel["offset"] = torch.cat([sel["offset"], sel["offset"][:, :1].expand(-1, _padk)], dim=1)
+                    sel["valid"] = torch.cat([sel["valid"], sel["valid"].new_zeros(
+                        (int(sel["valid"].shape[0]), _padk))], dim=1)
+                for k in ("best_mae", "offset", "valid", "one_sided", "seed_cut",
+                          "edge", "fallback", "n_cand", "cand_lo"):
+                    diag[k].append(sel[k])
+        anchors = {
+            n: torch.stack(v).to(device=pred_image.device,
+                                 dtype=pred_image.dtype)
+            for n, v in out.items()
+        }
+        self._gwm_diag = {k: torch.stack(v) for k, v in diag.items()}
+        self._gwm_diag["W"] = W
+        self._gwm_diag["seed_len"] = seed_len
+        self._gwm_diag["chunk_lo"] = int(chunk_lo)
+        return anchors
+
+    def _block_match_tn_loss(
+        self, pred_image: torch.Tensor, sel_image: torch.Tensor, chunk_lo: int,
+    ):
+        """``stat_anchor_mode='block_match'`` (model/tn_block_match.py, 2026-12-17).
+
+        ``pred_image`` [B,F,C,H,W] is the graded chunk (grad); ``sel_image`` the
+        detached committed clean output, frame-aligned with it. Frame f of the
+        chunk sits at window index ``chunk_lo + f`` of
+        ``streaming_state['ride_latents_match']`` (the ride window + the
+        ``tn_bm_rt`` real frames after it, published by the trainer). Candidates
+        exclude the real seed context (indices < seed_len, the user's Dec-17
+        matcher rule) and encoder block-seam latents (zarr index % 151 <= 2,
+        docs/block_seams.md). Returns ``(loss, logs)``: the mean over the batch of
+        ``block_match_split_loss``. Raises on missing/misaligned inputs.
+        """
+        from model.tn_block_match import block_match_split_loss, track_consensus, unmatched_stats_loss
+        if bool(getattr(self, "dmd_42f_clean_match_enabled", False)):
+            raise NotImplementedError(
+                "block_match is positional-only; dmd_42f_clean_match_enabled must be false")
+        s = getattr(self, "streaming_state", None)
+        ride = s.get("ride_latents_match") if isinstance(s, dict) else None
+        seed_len = s.get("stat_anchor_match_seed_len") if isinstance(s, dict) else None
+        abs0 = s.get("stat_anchor_match_abs0") if isinstance(s, dict) else None
+        if ride is None or seed_len is None or abs0 is None:
+            raise RuntimeError(
+                "block_match: streaming_state lacks 'ride_latents_match' / "
+                "'stat_anchor_match_seed_len' / 'stat_anchor_match_abs0' (the "
+                "trainer publishes them in setup)")
+        if pred_image.dim() != 5 or tuple(sel_image.shape) != tuple(pred_image.shape):
+            raise RuntimeError(
+                f"block_match: selector {tuple(sel_image.shape)} must equal "
+                f"pred {tuple(pred_image.shape)}")
+        B, F_ = int(pred_image.shape[0]), int(pred_image.shape[1])
+        if int(ride.shape[0]) != B:
+            raise RuntimeError(f"block_match: ride batch {int(ride.shape[0])} != pred batch {B}")
+        T = int(ride.shape[1])
+        if int(chunk_lo) < int(seed_len) or int(chunk_lo) + F_ > T:
+            raise RuntimeError(
+                f"block_match: chunk [{int(chunk_lo)}, {int(chunk_lo) + F_}) outside the real "
+                f"frames [{int(seed_len)}, {T}) of ride_latents_match")
+        dev = pred_image.device
+        tmap = torch.arange(int(chunk_lo), int(chunk_lo) + F_, device=dev)
+        idx = torch.arange(T, device=dev)
+        abs0 = [int(v) for v in abs0] if isinstance(abs0, (list, tuple)) else [int(abs0)] * B
+        if len(abs0) != B:
+            raise RuntimeError(f"block_match: stat_anchor_match_abs0 has {len(abs0)} entries for batch {B}")
+        total = None
+        logs_acc: Dict[str, float] = {}
+        track = bool(getattr(self, "tn_bm_track", False))
+        hist, hist_lo, n_hist_chunks = None, None, 0
+        if track:
+            # Generated context chunks right before the trained window (published by the trainer's window
+            # warm-up): the offset is tracked from the rollout start, through them, into the window.
+            hist = s.get("tn_track_history")
+            if hist is None:
+                raise RuntimeError(
+                    "block_match tracking: streaming_state lacks 'tn_track_history' (the trainer publishes the "
+                    "generated context chunks in the terminal-window warm-up)")
+            Fh = int(hist.shape[1])
+            if (int(hist.shape[0]) != B or Fh % 3 != 0 or F_ % 3 != 0
+                    or tuple(hist.shape[2:]) != tuple(pred_image.shape[2:])):
+                raise RuntimeError(
+                    f"block_match tracking: history {tuple(hist.shape)} does not fit pred {tuple(pred_image.shape)}")
+            hist_lo = int(chunk_lo) - Fh
+            if hist_lo < int(seed_len):
+                raise RuntimeError(
+                    f"block_match tracking: history start {hist_lo} lies inside the seed [0, {int(seed_len)})")
+            n_hist_chunks = Fh // 3
+        _unm_on = track and max(self.tn_bm_unm_w_mean, self.tn_bm_unm_w_std, self.tn_bm_unm_w_tv,
+                                self.tn_bm_unm_w_m1) > 0.0
+        for b in range(B):
+            real_ok = (idx >= int(seed_len)) & (((abs0[b] + idx) % 151) > 2)
+            real_b = ride[b].detach().to(dev)
+            tmap_b = tmap
+            with torch.autocast(device_type=dev.type, enabled=False):
+              if bool(getattr(self, "tn_bm_frame", False)):
+                from model.tn_frame_match import frame_match_loss, track_monotone
+                if not track:
+                    raise RuntimeError("tn_bm_frame needs tn_bm_track=true")
+                seq = torch.cat([hist[b].detach().to(dev).float(), sel_image[b].detach().float()], dim=0)
+                _ft, _fdy, _fdx, _fres, _fok, _flk = track_monotone(
+                    seq, real_b, int(hist_lo) - 1, max_step=self.tn_fm_max_step, max_dy=self.tn_fm_max_dy,
+                    max_dx=self.tn_fm_max_dx, lam=self.tn_fm_lam, real_ok=real_ok, t_min=int(seed_len),
+                    lost_resid=self.tn_fm_lost_resid)
+                _wt, _wdy, _wdx, _wok = _ft[-F_:], _fdy[-F_:], _fdx[-F_:], _fok[-F_:]
+                loss_b, logs_b = frame_match_loss(
+                    pred_image[b].float(), real_b, _wt, _wdy, _wdx, _wok, block=self.tn_bm_block,
+                    w_level=self.tn_bm_w_level, w_contrast=self.tn_bm_w_contrast, w_pattern=self.tn_bm_w_pattern,
+                    tau=self.tn_fm_tau, w_m1=float(getattr(self, "tn_fm_w_m1", 0.0)),
+                    carn_local=bool(getattr(self, "tn_fm_carn_local", False)))
+                logs_b = dict(logs_b)
+                _okf = _wok.float()
+                _nk = float(_okf.sum().clamp_min(1.0))
+                _lag = (_wt - tmap).float()                                  # latent steps; < 0 = the rollout lags the ride
+                logs_b["stat/fm_dt_first"] = float(_lag[0]); logs_b["stat/fm_dt_last"] = float(_lag[-1])
+                logs_b["stat/fm_dy"] = float((_wdy.float() * _okf).sum()) / _nk
+                logs_b["stat/fm_dx"] = float((_wdx.float() * _okf).sum()) / _nk
+                logs_b["stat/fm_abs_dy"] = float((_wdy.abs().float() * _okf).sum()) / _nk
+                logs_b["stat/fm_abs_dx"] = float((_wdx.abs().float() * _okf).sum()) / _nk
+                logs_b["stat/fm_resid"] = float((torch.nan_to_num(_fres[-F_:], nan=0.0) * _okf).sum()) / _nk
+                # real frames advanced per generated frame over the whole tracked rollout (1.0 = real speed)
+                logs_b["stat/fm_speed"] = float(int(_ft[-1]) - (int(hist_lo) - 1)) / float(int(seq.shape[0]))
+                logs_b["stat/fm_hist_chunks"] = float(n_hist_chunks)
+                logs_b["stat/fm_locked_win"] = float(_flk[-F_:].float().mean())     # window frames that found a real frame
+                logs_b["stat/fm_locked_all"] = float(_flk.float().mean())           # ... over the whole tracked rollout
+              elif track:
+                seq = torch.cat([hist[b].detach().to(dev).float(), sel_image[b].detach().float()], dim=0)
+                offs, locks, cnts = track_consensus(
+                    seq, real_b, hist_lo, d0=0, rt_track=self.tn_bm_track_rt,
+                    min_blocks=self.tn_bm_track_min_blocks, chunk=3, ry=self.tn_bm_ry, rx=self.tn_bm_rx,
+                    lam=self.tn_bm_lam, block=self.tn_bm_block, tau=self.tn_bm_tau,
+                    min_neighbours=self.tn_bm_min_neighbours, neighbour_tol=self.tn_bm_neighbour_tol,
+                    real_ok=real_ok, monotone=bool(getattr(self, "tn_bm_track_monotone", False)))
+                d_win = torch.tensor([offs[n_hist_chunks + f // 3] for f in range(F_)], device=dev, dtype=tmap.dtype)
+                tmap_b = tmap + d_win
+              _out = None if bool(getattr(self, "tn_bm_frame", False)) else block_match_split_loss(
+                pred_image[b].float(), sel_image[b].detach().float(), real_b, tmap_b,
+                ry=self.tn_bm_ry, rx=self.tn_bm_rx, rt=self.tn_bm_rt, block=self.tn_bm_block,
+                lam=self.tn_bm_lam, tau=self.tn_bm_tau,
+                min_neighbours=self.tn_bm_min_neighbours, neighbour_tol=self.tn_bm_neighbour_tol,
+                w_level=self.tn_bm_w_level, w_contrast=self.tn_bm_w_contrast,
+                w_pattern=self.tn_bm_w_pattern, real_ok=real_ok, return_cell_mask=track,
+              )
+              if bool(getattr(self, "tn_bm_frame", False)):
+                pass                                                         # loss_b / logs_b set above
+              elif track:
+                loss_b, logs_b, _cellm = _out
+                logs_b = dict(logs_b)
+                logs_b["stat/bm_matched_loss"] = float(loss_b.detach())
+                if _unm_on:
+                    _fok = (tmap_b >= 0) & (tmap_b < T)
+                    _tc = tmap_b.clamp(0, T - 1)
+                    _fok = _fok & real_ok[_tc]
+                    loss_u, logs_u = unmatched_stats_loss(
+                        pred_image[b].float(), real_b[_tc], _cellm, _fok,
+                        w_mean=self.tn_bm_unm_w_mean, w_std=self.tn_bm_unm_w_std, w_tv=self.tn_bm_unm_w_tv,
+                        min_cells=self.tn_bm_unm_min_cells, w_m1=self.tn_bm_unm_w_m1)
+                    loss_b = loss_b + loss_u
+                    logs_b.update(logs_u)
+                _w_offs = offs[n_hist_chunks:]
+                _w_locks = locks[n_hist_chunks:]
+                logs_b["stat/bm_trk_d_first"] = float(_w_offs[0])           # latent steps (5 per second); < 0 = lags
+                logs_b["stat/bm_trk_d_last"] = float(_w_offs[-1])
+                logs_b["stat/bm_trk_locked_win"] = float(sum(_w_locks)) / max(len(_w_locks), 1)
+                logs_b["stat/bm_trk_locked_all"] = float(sum(locks)) / max(len(locks), 1)
+                logs_b["stat/bm_trk_count_win"] = float(sum(cnts[n_hist_chunks:])) / max(len(_w_locks), 1)
+                logs_b["stat/bm_trk_hist_chunks"] = float(n_hist_chunks)
+              else:
+                loss_b, logs_b = _out
+            total = loss_b if total is None else total + loss_b
+            for k, v in logs_b.items():
+                logs_acc[k] = logs_acc.get(k, 0.0) + float(v) / B
+            logs_acc["stat/bm_real_ok_frac"] = logs_acc.get("stat/bm_real_ok_frac", 0.0) + float(
+                real_ok[max(int(chunk_lo) - self.tn_bm_rt, 0):min(int(chunk_lo) + F_ + self.tn_bm_rt, T)]
+                .float().mean()) / B
+        logs_acc["stat/bm_chunk_lo"] = float(chunk_lo)
+        logs_acc["stat/bm_chunk_len"] = float(F_)
+        logs_acc["stat/bm_pool_len"] = float(T)
+        logs_acc["stat/bm_seed_len"] = float(seed_len)
+        logs_acc["stat/bm_loss_unweighted"] = float((total / B).detach())
+        return total / B, logs_acc
 
     # ------------------------------------------------------------------
     # DMD SELF-FINGERPRINT (docs/DMD_FINGERPRINT_PROBE.md)
@@ -8537,6 +9269,25 @@ class ActionForcingDMD(SelfForcingModel):
         # be worse than one that tracks the real gradient. Off by default, so
         # every existing arm's telemetry is unchanged.
         self._latest_pred_real_image = pred_real_image.detach()
+        if bool(getattr(self, "probe_flip_enabled", False)) and getattr(self, "_probe_cond_flip", None) is not None:
+            with torch.no_grad():
+                _, _prf = self.real_score(
+                    noisy_image_or_video=noisy_image_or_video, conditional_dict=self._probe_cond_flip,
+                    timestep=timestep, **tf_kwargs_real,
+                )
+                # 2026-12-11 fake-score review: the FAKE score's response to the same throttle flip (same input,
+                # same kwargs as the fake query above) -- is the fake score command-sensitive like the teacher?
+                _, _pff = self.fake_score(
+                    noisy_image_or_video=noisy_image_or_video, conditional_dict=self._probe_cond_flip,
+                    timestep=timestep, **tf_kwargs_fake,
+                )
+            self._latest_pred_real_image_flip = _prf.detach()
+            self._latest_pred_fake_image_flip = _pff.detach()
+            self._probe_cond_flip = None
+        # Dec-10 loss-motion probe: the fake-score x0 and the DMD timestep beside the teacher's x0 (detached; read only
+        # by the trainer's opt-in probe_loss_motion).
+        self._latest_pred_fake_image = pred_fake_image.detach()
+        self._latest_dmd_timestep = timestep.detach() if torch.is_tensor(timestep) else timestep
 
         # Expose a one-shot teacher denoiser for the self-fingerprint
         # probe (docs/DMD_FINGERPRINT_PROBE.md). Captured HERE, at the one
@@ -8800,6 +9551,9 @@ class ActionForcingDMD(SelfForcingModel):
                 # at grid index 2 instead of 0 (13 steps, not 15) and the first
                 # Euler step read sigma at the wrong node.
                 self._last_sampled_rung = int(timestep.flatten()[0].item())
+                _probe_t = getattr(self, "probe_dmd_t", None)
+                if _probe_t is not None:                       # Dec-10 loss-motion probe: pin t here too
+                    timestep = torch.full_like(timestep, int(_probe_t))
                 return timestep
         _shift = self.timestep_shift if shift is None else float(shift)
         if _shift != 1.0:
@@ -8809,6 +9563,10 @@ class ActionForcingDMD(SelfForcingModel):
             )
             timestep = (t_shifted * 1000.0).long()
         timestep = timestep.clamp(self.min_step, self.max_step)
+        # Dec-10 loss-motion probe (opt-in, set per step by the trainer): pin the DMD timestep.
+        _probe_t = getattr(self, "probe_dmd_t", None)
+        if _probe_t is not None:
+            timestep = torch.full_like(timestep, int(_probe_t))
         return timestep
 
     def _ar_unwrap_dit(self, score_module, *, require_cache_capable: bool = True) -> Any:
@@ -10665,6 +11423,8 @@ class ActionForcingDMD(SelfForcingModel):
                     M1_long_weight=self.stat_anchor_M1_long_weight,
                     MEAN_short_weight=self.stat_anchor_MEAN_short_weight,
                     MEAN_long_weight=self.stat_anchor_MEAN_long_weight,
+                    STDC_short_weight=self.stat_anchor_STDC_short_weight,
+                    STDC_long_weight=self.stat_anchor_STDC_long_weight,
                     rel_tol_short=self.stat_anchor_rel_tol_short,
                     rel_tol_long=self.stat_anchor_rel_tol_long,
                     std_one_sided=bool(getattr(
@@ -10672,6 +11432,10 @@ class ActionForcingDMD(SelfForcingModel):
                 )
                 # Anchor SOURCE by mode: 'target_matching' -> per-chunk
                 # k-closest-GT anchors for ALL stats; else -> the GT seed.
+                if getattr(self, "stat_anchor_mode", "seed_anchor") in ("gt_window_match", "block_match"):
+                    raise NotImplementedError(
+                        "stat_anchor_mode='gt_window_match' / 'block_match' is implemented on the "
+                        "streaming path only (compute_generator_loss_streaming)")
                 _matched = (
                     self._matched_gt_stat_anchors(pred_image.float())
                     if getattr(self, "stat_anchor_mode", "seed_anchor")
@@ -10685,7 +11449,8 @@ class ActionForcingDMD(SelfForcingModel):
                         seed_TV_anchor=_matched["TV"],
                         seed_SOS_anchor=_matched["SOS"],
                         seed_M1_anchor=_matched["M1"],
-                        seed_MEAN_anchor=_matched["MEAN"], **_wk,
+                        seed_MEAN_anchor=_matched["MEAN"],
+                        seed_STDC_anchor=_matched.get("STDC"), **_wk,
                     )
                 elif seed_latents is not None:
                     stat_loss, stat_logs = compute_stat_anchor_loss(
@@ -12619,6 +13384,15 @@ class ActionForcingDMD(SelfForcingModel):
                 f"seed_latents has {cf} frames; expected "
                 f"dmd_context_clean_frames={self.dmd_context_clean_frames}."
             )
+        # Dec-10 loss-motion probe (opt-in, set per step by the trainer): replace every GENERATED frame's command with a
+        # constant (throttle, steer); the seed frames keep their recorded actions.
+        _probe_cmd = getattr(self, "probe_cmd", None)
+        if _probe_cmd is not None:
+            ride_actions_window = ride_actions_window.clone()
+            ride_actions_window[:, cf:, :] = 0
+            ride_actions_window[:, cf:, 0] = float(_probe_cmd[0])
+            if int(ride_actions_window.shape[-1]) > 1:
+                ride_actions_window[:, cf:, 1] = float(_probe_cmd[1])
         if ride_latents_window.shape[1] < cf:
             raise ValueError(
                 f"ride_latents_window has only {ride_latents_window.shape[1]} "
@@ -12690,6 +13464,12 @@ class ActionForcingDMD(SelfForcingModel):
         # POST-roll on the tail only. Default OFF keeps the setup prebuild.
         if getattr(self, "ftv3_postbuild_enabled", False):
             _need_rollout2 = False
+        self._carn_gap_ref = None   # Dec-08 cutoff: no reference while rollout2 itself is built
+        if bool(getattr(self, "rollout_frame_locked_noise", False)):
+            # one seed per ride (rank-local RNG); rollout 2 (prebuilt next) and rollout 1 both use it
+            pipe._frame_lock_seed = int(torch.randint(0, 2 ** 62, (1,)).item())
+        else:
+            pipe._frame_lock_seed = None
         if _need_rollout2:
             rollout2_x0, rollout2_abs_frame_start = (
                 self._prebuild_rollout2_for_v24(
@@ -12701,6 +13481,33 @@ class ActionForcingDMD(SelfForcingModel):
                 )
             )
 
+        if (float(getattr(self, "reverse_noiser_commit_gap_cutoff", 0.0)) > 0.0
+                and rollout2_x0 is not None and rollout2_abs_frame_start is not None):
+            self._carn_gap_ref = {
+                "r2": rollout2_x0, "abs0": int(rollout2_abs_frame_start),
+                "cut": torch.zeros(int(rollout2_x0.shape[0]), dtype=torch.bool),
+                "cut_chunk": [None] * int(rollout2_x0.shape[0]),
+                "open": {}, "D": {}, "npb": int(self.num_frame_per_block),
+            }
+            _Bref = int(rollout2_x0.shape[0])
+            self._carn_gap_ref["dmin"] = torch.full((_Bref,), float("inf"))
+            self._carn_gap_ref["early"] = {}
+            if getattr(self, "reverse_noiser_correction_source", "g") in ("f_forward", "seed_fnoise"):
+                # all-or-none per ride row for this step (rank-local RNG; no collectives depend on it)
+                self._carn_gap_ref["fnoise"] = torch.rand(_Bref) < float(self.carn_fnoise_prob)
+                self._carn_gap_ref["fnoise2"] = self._carn_gap_ref["fnoise"] & (
+                    torch.rand(_Bref) < float(getattr(self, "carn_fnoise_double_prob", 0.0)))
+            if int(getattr(self, "carn_early_pairs_max_chunk", 0)) > 0:
+                # seed pairs: real seed chunk c (r1 = 3-real-chunk entry, still real there) vs rollout2's chunk c
+                # (generated, c drift levels): the GT->1, GT->2 maps F needs for the seed application.
+                _npb = int(self.num_frame_per_block); _a0r2 = int(rollout2_abs_frame_start)
+                for _c in range(1, cf // _npb):
+                    _f = _c * _npb
+                    if _f >= _a0r2 and _f - _a0r2 + _npb <= int(rollout2_x0.shape[1]):
+                        self._carn_gap_ref["early"][_f] = (
+                            seed_latents[:, _f:_f + _npb].detach().to("cpu"),
+                            rollout2_x0[:, _f - _a0r2:_f - _a0r2 + _npb].detach().to("cpu"),
+                            torch.ones(_Bref, dtype=torch.bool))
         # Reset + initialise persistent caches.
         pipe.reset_cache_state()
         pipe._initialize_kv_cache(
@@ -12727,8 +13534,29 @@ class ActionForcingDMD(SelfForcingModel):
             )
         num_seed_chunks = cf // npb
         current_start_frame = 0
+        _a2_ref = getattr(self, "_carn_gap_ref", None)
+        _a2_on = ((getattr(self, "reverse_noiser_correction_source", "g") == "seed_fnoise"
+                   or (getattr(self, "reverse_noiser_correction_source", "g") == "f_forward"
+                       and bool(getattr(self, "carn_fnoise_seed", False))))
+                  and _a2_ref is not None and bool(_a2_ref.get("fnoise", torch.zeros(1, dtype=torch.bool)).any()))
+        pipe._last_commit_raw = None                 # as-designed DMD: no previous chunk yet on this ride
         for sc in range(num_seed_chunks):
             seed_chunk = seed_latents[:, sc * npb : (sc + 1) * npb]
+            _seed_raw = seed_chunk                   # real seed, before any CARN F
+            if _a2_on and bool(getattr(self, "carn_fnoise_seed_last", False)):
+                # Dec-09 A5.1: only the last real seed chunk, on noised rows, with probability carn_fnoise_chunk_prob
+                if sc == num_seed_chunks - 1:
+                    _pc = float(getattr(self, "carn_fnoise_chunk_prob", 0.0)) or 1.0
+                    _rows = _a2_ref["fnoise"] & (torch.rand(int(_a2_ref["fnoise"].shape[0])) < _pc)
+                    if bool(_rows.any()):
+                        with torch.no_grad():                  # output only feeds the no-grad prefill
+                            seed_chunk = self._carn_seed_fnoise(
+                                seed_chunk, {"fnoise": _rows, "fnoise2": torch.zeros_like(_rows)})
+            elif _a2_on:
+                # Dec-08 A2: the real seed chunks of the noised rows go through F (gap drift levels; twice for the
+                # fnoise2 rows) before the KV prefill. ride_latents_window (the DMD teacher's real context) is untouched.
+                with torch.no_grad():
+                    seed_chunk = self._carn_seed_fnoise(seed_chunk, _a2_ref)
             seed_block_cond = _slice_per_frame_streams(
                 seed_cond_dict, frame_start=current_start_frame, frame_count=npb,
             )
@@ -12737,6 +13565,7 @@ class ActionForcingDMD(SelfForcingModel):
                 seed_block_cond=seed_block_cond,
                 current_start_frame=current_start_frame,
             )
+            pipe._last_commit_raw = _seed_raw.detach()   # the student conditioned on the real seed here
             current_start_frame += npb
         del seed_cond_dict  # release the no_grad cond dict before iter 1
 
@@ -12788,10 +13617,12 @@ class ActionForcingDMD(SelfForcingModel):
                 )
             del anchor_cond_dict
             anchor_chunk = anchor_gt.detach()
+            pipe._last_commit_raw = anchor_chunk      # as-designed DMD: the chunk before the window is this GT anchor
+            anchor_chunk_finished = anchor_chunk      # a real chunk: nothing unfinished about it
         else:
-            anchor_noise = torch.randn(
-                [batch_size, npb, *seed_latents.shape[2:]],
-                device=device, dtype=dtype,
+            anchor_noise = pipe._frame_locked_randn(
+                [batch_size, npb, *seed_latents.shape[2:]], cf, "init",
+                device, dtype,
             )
             with torch.no_grad():
                 anchor_full_cond, _ = self.build_action_conditional(
@@ -12810,6 +13641,14 @@ class ActionForcingDMD(SelfForcingModel):
                 )
             del anchor_full_cond
             anchor_chunk = anchor_chunk.detach()
+            # 2026-12-18 (user: "fix your unfinished pass stuff"): generate_chunk_with_cache RETURNS the random exit
+            # pass's estimate; what it wrote to the cache is the finished chunk, kept in pipe._last_commit_raw. Publish
+            # that one too, for the rollout video's first chunk and the critic teacher's decoder context. The
+            # exit-pass ``anchor_chunk`` itself is left as it was for every existing consumer.
+            _anc_fin = getattr(pipe, "_last_commit_raw", None)
+            anchor_chunk_finished = (
+                _anc_fin.detach() if torch.is_tensor(_anc_fin) and tuple(_anc_fin.shape) == tuple(anchor_chunk.shape)
+                else None)
 
         self.streaming_state = {
             "current_length": int(npb),  # anchor counts toward the cumulative sdn
@@ -12829,6 +13668,7 @@ class ActionForcingDMD(SelfForcingModel):
             # pure noise + the full denoising ladder.
             "abs_frame_after_seed": cf,  # absolute pipeline frame index after seed prefill (anchor adds npb on top)
             "anchor_chunk": anchor_chunk,  # [B, npb, C, H, W] — iter 1's clean_x_self anchor
+            "anchor_chunk_finished": anchor_chunk_finished,   # the same chunk as committed (finished pass); None if unavailable
             # v24: pre-rolled noisier student rollout (fewer seed chunks).
             # ``None`` when fake_alt_target_mode != "rollout2_student".
             # When set: tensor [B, n_gen, C, H, W] with abs frame index
@@ -12882,6 +13722,15 @@ class ActionForcingDMD(SelfForcingModel):
             if G is None:
                 return z
             _source = "forward_noiser_reverse"
+        elif (not bool(getattr(self, "forward_noiser_cycle_enabled", False))
+              and getattr(self, "reverse_noiser_correction_source", "g") == "f_forward"):
+            # Dec-15 "1d without G (only F)" ablation: no reverse noiser exists, but the f_forward commit correction
+            # only needs F (called under no_grad below). F is the dtype/freeze carrier here; with the cycle on
+            # (run 1d) this branch is never taken, so 1d is unchanged.
+            G = getattr(self, "forward_noiser", None)
+            if G is None:
+                return z
+            _source = "f_forward_no_cycle"
         else:
             if not bool(getattr(self, "forward_noiser_cycle_enabled", False)):
                 return z
@@ -12908,6 +13757,9 @@ class ActionForcingDMD(SelfForcingModel):
             # R ~= I near the manifold (zero-init out_proj => F(x,0)~=x): skip
             # the ~30M-param conv and keep the low-drift path byte-identical.
             return z
+        if (getattr(self, "reverse_noiser_correction_source", "g") == "f_forward"
+                and int(getattr(self, "carn_fnoise_early_reps", 0)) > 0):
+            return self._carn_fnoise_scheduled(z, levels, min_level)
         G_inner = G.module if hasattr(G, "module") else G
         n_steps = max(1, int(getattr(self, "reverse_noiser_dedrift_steps", 1)))
         a0 = float(getattr(self, "reverse_noiser_dedrift_alpha0", 1.0))
@@ -12928,7 +13780,35 @@ class ActionForcingDMD(SelfForcingModel):
                 cs = lvl.clamp_min(0)
                 # residual=False -> raw increment delta; cur + alpha*delta is an
                 # explicit relaxed (decelerating) Euler step toward the manifold.
-                delta = G_inner(cur.to(dtype=g_dtype), cs, residual=False)
+                _src = getattr(self, "reverse_noiser_correction_source", "g")
+                if _src == "f_forward":
+                    # Variant A: ADD `gap` steps of this chunk's own drift (F conditioned on the output level).
+                    _F = getattr(self, "forward_noiser", None)
+                    _F_inner = _F.module if hasattr(_F, "module") else _F
+                    _gap = max(1, int(getattr(self, "forward_noiser_rollout2_seed_gap", 2)))
+                    _f_dtype = next(_F_inner.parameters()).dtype
+                    with torch.no_grad():
+                        delta = _F_inner(cur.to(dtype=_f_dtype), cs + _gap, residual=False).to(dtype=g_dtype)
+                    delta = self._carn_lp(delta)
+                    if getattr(self, "carn_fnoise_kind", "f") == "gauss":
+                        # Dec-09 ablation: same place / rides / schedule as F, but plain Gaussian noise of a fixed relative size
+                        # (Dec-15: carn_fnoise_gauss_rel<0 -> each row's Gaussian has the norm of F's delta it replaces)
+                        delta = self._carn_gauss_like(cur, match=delta).to(dtype=g_dtype)
+                    if k == 0:
+                        self._carn_log_f_rel(delta, cur, active)
+                elif _src == "f_inverse":
+                    # Variant B: minus the drift the forward noiser would ADD to this chunk. F is trained on
+                    # (3-entry chunk -> same chunk entered with `gap` fewer real chunks) conditioned on the OUTPUT
+                    # level, so it is queried at L + gap for an input at level L.
+                    _F = getattr(self, "forward_noiser", None)
+                    _F_inner = _F.module if hasattr(_F, "module") else _F
+                    _gap = max(1, int(getattr(self, "forward_noiser_rollout2_seed_gap", 2)))
+                    _f_dtype = next(_F_inner.parameters()).dtype
+                    with torch.no_grad():
+                        delta = -_F_inner(cur.to(dtype=_f_dtype), cs + _gap, residual=False).to(dtype=g_dtype)
+                    delta = self._carn_lp(delta)
+                else:
+                    delta = self._carn_lp(G_inner(cur.to(dtype=g_dtype), cs, residual=False))
                 active_view = active.view(
                     -1, *([1] * (delta.dim() - 1))
                 ).to(dtype=delta.dtype)
@@ -13201,6 +14081,10 @@ class ActionForcingDMD(SelfForcingModel):
             if not bool(m.any()):
                 return values.sum() * 0.0
             return values[m].mean()
+        _l2 = getattr(self, "reverse_noiser_internalize_loss_type", "l1") == "l2"
+
+        def _dist(d):
+            return d.pow(2) if _l2 else d.abs()
         if getattr(self, "fn_pair_mode", "r1_vs_r2") == "rollout_to_gt":
             # Pair-swap test: F is the corrector and no cycle exists, so the
             # cycle-consistency confidence gate is unavailable — use w=1
@@ -13218,7 +14102,7 @@ class ActionForcingDMD(SelfForcingModel):
             # Literal aux direction target for a directly-trained R2->R1 FN.
             self._internalize_resid_mean = None
             self._internalize_gate_mean = 1.0
-            return w_int * _reduce((z_raw - z_dedrifted.detach()).abs())
+            return w_int * _reduce(_dist(z_raw - z_dedrifted.detach()))
         if not bool(getattr(self, "forward_noiser_cycle_enabled", False)):
             return z_raw.new_zeros(())
         G = getattr(self, "reverse_noiser", None)
@@ -13242,8 +14126,8 @@ class ActionForcingDMD(SelfForcingModel):
             # ungated — lower reverse_noiser_internalize_tau toward resid_mean.
             self._internalize_resid_mean = float(resid.mean().item())
             self._internalize_gate_mean = float(w.mean().item())
-        l1 = (z_raw - z_dedrifted.detach()).abs()                     # grad via z_raw
-        return w_int * _reduce(w * l1)
+        dist = _dist(z_raw - z_dedrifted.detach())                    # grad via z_raw
+        return w_int * _reduce(w * dist)
 
     def _forward_noiser_ddp_anchor(
         self, src: torch.Tensor, npb: int,
@@ -13756,6 +14640,22 @@ class ActionForcingDMD(SelfForcingModel):
         max_length_r2 = min(
             int(max_length), int(self.num_training_frames)
         ) + npb
+        _r2_extra = int(getattr(self, "forward_noiser_rollout2_extra_chunks", 0))
+        if _r2_extra > 0 and int(max_length) > int(self.num_training_frames):
+            # Dec-08: deeper no_grad reference for the CARN depth cutoff (rolling setup only; capped to the ride).
+            _base_r2 = max_length_r2
+            max_length_r2 = min(int(max_length) + npb, max_length_r2 + _r2_extra * npb)
+            _hint = getattr(self, "_carn_r2_depth_hint", None)
+            if _hint is not None:
+                # Window-per-step: the terminal window of a depth-D step spans abs chunks [D+3, D+9]; stop the
+                # reference one chunk after it (rank-uniform: D is broadcast) instead of always paying all extra chunks.
+                _need = (int(_hint) + 11) * npb - int(cf_r2)
+                max_length_r2 = max(_base_r2, min(max_length_r2, _need))
+            if getattr(self, "_carn_r2_len_dbg", 0) < 6:
+                self._carn_r2_len_dbg = getattr(self, "_carn_r2_len_dbg", 0) + 1
+                import sys as _sys
+                print(f"[CARN-R2] depth_hint={_hint} rollout2 frames [{int(cf_r2)},{int(cf_r2) + max_length_r2}) "
+                      f"(base {_base_r2}, extra {_r2_extra} chunks)", file=_sys.stderr, flush=True)
         device = seed_latents.device
         dtype = seed_latents.dtype
         batch_size = int(seed_latents.shape[0])
@@ -13779,6 +14679,24 @@ class ActionForcingDMD(SelfForcingModel):
         saved_force = self.streaming_force_new_frame_chunks
         self.streaming_min_new_frame = npb
         self.streaming_force_new_frame_chunks = 0
+        # Dec-14 seed pinning: the generator's sink pins the first sink_size buffer frames, sized for rollout 1's
+        # seed. Rollout 2 starts from only cf_r2 real frames, so for its duration pin at most its own real seed
+        # (never generated frames); restored in the finally block. No-op when sink_size == 0.
+        _r2_sink_mods = [m for m in self.generator.modules()
+                         if hasattr(m, "sink_size") and hasattr(m, "max_attention_size")]
+        _r2_sink_saved = [int(m.sink_size) for m in _r2_sink_mods]
+        _r2_span_saved = [int(m.max_attention_size) for m in _r2_sink_mods]
+        _r2_fsl = int(getattr(pipe, "frame_seq_length", 1561))
+        for _m in _r2_sink_mods:
+            _s_new = min(int(_m.sink_size), int(cf_r2))
+            if _s_new != int(_m.sink_size):
+                # keep the SAME number of recent frames as rollout 1 (span - sink), only the pinned part shrinks
+                _m.max_attention_size = int(_m.max_attention_size) - (int(_m.sink_size) - _s_new) * _r2_fsl
+            _m.sink_size = _s_new
+        if any(_r2_sink_saved) and not getattr(self, "_r2_sink_logged", False):
+            self._r2_sink_logged = True
+            print(f"[SINK-R2] rollout2 pins its own {min(max(_r2_sink_saved), int(cf_r2))} real seed frames "
+                  f"(rollout1 sink {max(_r2_sink_saved)}); restored after the prebuild", flush=True)
 
         rollout2_chunks: list = []
         r2_source = str(getattr(
@@ -13820,9 +14738,9 @@ class ActionForcingDMD(SelfForcingModel):
                 del seed_cond_dict
 
                 # 3) Anchor chunk at cf_r2.
-                anchor_noise = torch.randn(
-                    [batch_size, npb, *seed_latents.shape[2:]],
-                    device=device, dtype=dtype,
+                anchor_noise = pipe._frame_locked_randn(
+                    [batch_size, npb, *seed_latents.shape[2:]], cf_r2, "init",
+                    device, dtype,
                 )
                 anchor_full_cond, _ = self.build_action_conditional(
                     prompt_embeds=prompt_embeds,
@@ -13935,6 +14853,9 @@ class ActionForcingDMD(SelfForcingModel):
             self.streaming_state = saved_streaming_state
             self.streaming_min_new_frame = saved_min_new
             self.streaming_force_new_frame_chunks = saved_force
+            for _m, _sv, _sp in zip(_r2_sink_mods, _r2_sink_saved, _r2_span_saved):
+                _m.sink_size = _sv
+                _m.max_attention_size = _sp
             # Defrag — prebuild's transient activations leave the heap
             # fragmented, and the upcoming GAN engage at step 80 spikes
             # memory by ~35GB. Without this, v24 OOMs where v25 (no
@@ -14409,9 +15330,216 @@ class ActionForcingDMD(SelfForcingModel):
             for m, prev in saved:
                 m.tf_rope_offset_frames = prev
 
+    def _carn_gap_finalize(self) -> None:
+        """global_min rule: called after the step's rollout (before F/G pairs / the absorption mask are built). Per ride
+        row, find the frame of the minimum D over all measured chunks and close every later chunk (open map + early-pair
+        stash). Idempotent per ride reference."""
+        ref = getattr(self, "_carn_gap_ref", None)
+        if ref is None or getattr(self, "reverse_noiser_commit_gap_rule", "abs") != "global_min" or ref.get("finalized"):
+            return
+        frames = sorted(ref["D"].keys())
+        if not frames:
+            return
+        B = int(ref["cut"].shape[0])
+        vals = torch.tensor([ref["D"][f][-B:] for f in frames])                 # [n_frames, B] (last commit per frame)
+        imin = vals.argmin(dim=0)                                                 # [B]
+        for b in range(B):
+            f0 = frames[int(imin[b])] + int(ref["npb"])                          # first chunk AFTER the minimum
+            ref["cut_chunk"][b] = (f0 // int(ref["npb"])) if f0 <= frames[-1] else None
+            for ff in list(ref["open"].keys()):
+                if ff >= f0:
+                    ref["open"][ff] = ref["open"][ff].clone(); ref["open"][ff][b] = False
+            if isinstance(ref.get("early"), dict):
+                for ff, t in list(ref["early"].items()):
+                    if ff >= f0:
+                        o = t[2].clone(); o[b] = False; ref["early"][ff] = (t[0], t[1], o)
+        ref["finalized"] = True
+        n = int(getattr(self, "_carn_gap_fin_calls", 0)) + 1
+        self._carn_gap_fin_calls = n
+        if n <= 12 or n % 100 == 0:
+            try:
+                _r0 = (not torch.distributed.is_initialized()) or torch.distributed.get_rank() == 0
+            except Exception:
+                _r0 = True
+            if _r0:
+                import sys as _sys
+                print(f"[CARN-GAP-MIN] step-rollout minimum per row at chunk {[frames[int(i)] // int(ref['npb']) for i in imin]} "
+                      f"(measured chunks {frames[0] // int(ref['npb'])}..{frames[-1] // int(ref['npb'])}); open after cut -> "
+                      f"cut_chunk={ref['cut_chunk']}", file=_sys.stderr, flush=True)
+
+    def _carn_lp(self, delta: torch.Tensor) -> torch.Tensor:
+        """A3.1 coarse grain: low-pass an F/G delta [N,F,C,H,W]; identity otherwise."""
+        if getattr(self, "carn_fg_mode", "pixel") != "coarse":
+            return delta
+        from model.carn_align import lowpass
+        return lowpass(delta)
+
+    @torch.no_grad()
+    def _carn_log_f_rel(self, delta: torch.Tensor, cur: torch.Tensor, active: torch.Tensor) -> None:
+        """Dec-11 telemetry: relative size ||delta|| / ||chunk|| of the commit-time corruption (low-passed F, or the
+        Gaussian in the carn_fnoise_kind=gauss control), per active row, as a running mean since the start of the run.
+        It is the number the Gaussian control's carn_fnoise_gauss_rel must match (that helper scales by the same
+        whole-chunk RMS ratio). Measured on every active row whether or not the row's commit is F-noised."""
+        rows = active.bool().flatten()
+        if not bool(rows.any()):
+            return
+        d = delta.float().flatten(1)[rows].norm(dim=1)
+        c = cur.float().flatten(1)[rows].norm(dim=1).clamp_min(1e-8)
+        r = d / c
+        s = getattr(self, "_carn_f_rel_stats", None) or [0.0, 0.0, 0.0, 0]
+        s = [s[0] + float(r.sum()), s[1] + float((r * r).sum()), max(s[2], float(r.max())), s[3] + int(r.numel())]
+        self._carn_f_rel_stats = s
+        n = int(getattr(self, "_carn_f_rel_calls", 0)) + 1
+        self._carn_f_rel_calls = n
+        if n <= 5 or n % 500 == 0:
+            try:
+                _r0 = (not torch.distributed.is_initialized()) or torch.distributed.get_rank() == 0
+            except Exception:
+                _r0 = True
+            if _r0:
+                import sys as _sys
+                m = s[0] / max(s[3], 1)
+                sd = max(s[1] / max(s[3], 1) - m * m, 0.0) ** 0.5
+                print(f"[CARN-FREL] call {n} kind={getattr(self, 'carn_fnoise_kind', 'f')} this-call mean "
+                      f"{float(r.mean()):.4f}; running mean {m:.4f} sd {sd:.4f} max {s[2]:.4f} over {s[3]} rows "
+                      f"(rank 0)", file=_sys.stderr, flush=True)
+
+    @torch.no_grad()
+    def _carn_gauss_like(self, x: torch.Tensor, match: Optional[torch.Tensor] = None) -> torch.Tensor:
+        """Dec-09 ablation (generic noise instead of CARN's F): i.i.d. Gaussian noise whose norm is carn_fnoise_gauss_rel
+        times each row's norm (default 0.08 = the measured size of A4.1's F change on real chunks, 7-8%).
+        Dec-15 (user: "the run with gaussian noise instead of CARN"): carn_fnoise_gauss_rel < 0 -> size-matched control:
+        each row's noise has exactly the RMS of `match` (F's delta at that place, which it replaces), so only the
+        structure of the corruption differs from CARN, not its size."""
+        rel = float(getattr(self, "carn_fnoise_gauss_rel", 0.08))
+        n = torch.randn_like(x, dtype=torch.float32)
+        dims = tuple(range(1, x.dim()))
+        n_rms = n.pow(2).mean(dim=dims, keepdim=True).sqrt().clamp_min(1e-8)
+        if rel < 0:
+            if match is None:
+                raise RuntimeError("carn_fnoise_gauss_rel<0 (size-matched Gaussian) needs F's delta to match")
+            return n * (match.float().pow(2).mean(dim=dims, keepdim=True).sqrt() / n_rms)
+        xf = x.float()
+        scale = rel * xf.pow(2).mean(dim=dims, keepdim=True).sqrt() / n_rms
+        return n * scale
+
+    @torch.no_grad()
+    def _carn_fnoise_scheduled(self, z: torch.Tensor, levels: torch.Tensor, min_level: int) -> torch.Tensor:
+        """Dec-08 A5 (user: "bump up F early, tone down F late"): variant-A commit F with a depth schedule. Rows whose
+        chunk level <= carn_fnoise_early_level get F applied carn_fnoise_early_reps times in succession (levels L+gap,
+        L+2gap, ...: the context looks as drifted as a ride does much later, while the rollout is still healthy);
+        deeper rows get ONE application scaled by carn_fnoise_late_scale (already self-drifted there)."""
+        Fn = getattr(self, "forward_noiser", None)
+        if Fn is None:
+            return z
+        Fi = Fn.module if hasattr(Fn, "module") else Fn
+        fdt = next(Fi.parameters()).dtype
+        gap = max(1, int(getattr(self, "forward_noiser_rollout2_seed_gap", 2)))
+        maxl = int(getattr(self, "forward_noiser_max_carn_step", 16))
+        early = levels <= int(getattr(self, "carn_fnoise_early_level", 8))
+        reps = torch.where(early, torch.full_like(levels, int(self.carn_fnoise_early_reps)), torch.ones_like(levels))
+        scale = torch.where(early, torch.ones_like(levels, dtype=torch.float32),
+                            torch.full_like(levels, float(getattr(self, "carn_fnoise_late_scale", 0.5)), dtype=torch.float32))
+        active = levels >= int(min_level)
+        cur = z
+        for r in range(int(reps.max())):
+            on = active & (reps > r)
+            if not bool(on.any()):
+                break
+            cs = (levels.clamp_min(0) + gap * (r + 1)).clamp_max(maxl)
+            d = self._carn_lp(Fi(cur.to(fdt), cs, residual=False).to(cur.dtype))
+            w = (on.to(torch.float32) * scale).to(device=cur.device, dtype=cur.dtype).view(-1, *([1] * (cur.dim() - 1)))
+            cur = cur + w * d
+        n = int(getattr(self, "_carn_fsched_calls", 0)) + 1
+        self._carn_fsched_calls = n
+        if n <= 12 or n % 400 == 0:
+            try:
+                _r0 = (not torch.distributed.is_initialized()) or torch.distributed.get_rank() == 0
+            except Exception:
+                _r0 = True
+            if _r0:
+                import sys as _sys
+                rel = ((cur.float() - z.float()).flatten(1).norm(dim=1) / z.float().flatten(1).norm(dim=1).clamp_min(1e-8))
+                print(f"[CARN-FSCHED] call {n} levels={levels.tolist()} reps={reps.tolist()} scale={[round(float(v), 2) for v in scale]} "
+                      f"rel change={[round(float(v), 4) for v in rel]}", file=_sys.stderr, flush=True)
+        return cur
+
+    @torch.no_grad()
+    def _carn_seed_fnoise(self, seed_chunk: torch.Tensor, ref: Dict[str, Any]) -> torch.Tensor:
+        """A2: rows flagged in ref['fnoise'] -> F(x, gap); rows in ref['fnoise2'] -> F(F(x, gap), 2*gap). F is conditioned
+        on the OUTPUT drift level (chain convention: a real chunk is level 0)."""
+        F = getattr(self, "forward_noiser", None)
+        if F is None:
+            raise RuntimeError("seed_fnoise requires the forward noiser")
+        Fi = F.module if hasattr(F, "module") else F
+        gap = max(1, int(getattr(self, "forward_noiser_rollout2_seed_gap", 2)))
+        fdt = next(Fi.parameters()).dtype
+        B = int(seed_chunk.shape[0]); dev = seed_chunk.device
+        rows1 = ref["fnoise"].to(dev); rows2 = ref.get("fnoise2", torch.zeros(B, dtype=torch.bool)).to(dev)
+        x = seed_chunk
+        cs1 = torch.full((B,), gap, dtype=torch.long, device=dev)
+        y1 = x + self._carn_lp(Fi(x.to(fdt), cs1, residual=False).to(x.dtype))
+        if getattr(self, "carn_fnoise_kind", "f") == "gauss":
+            y1 = x + self._carn_gauss_like(x, match=(y1 - x)).to(x.dtype)   # Dec-09 ablation: Gaussian instead of F on the seed chunks
+        out = torch.where(rows1.view(-1, *([1] * (x.dim() - 1))), y1, x)
+        _sr = int(getattr(self, "carn_fnoise_seed_reps", 1))
+        if _sr > 1:
+            # A5: the noised rows' seed chunks get F _sr times in succession (levels gap, 2gap, ...)
+            yk = y1
+            for _k in range(2, _sr + 1):
+                csk = torch.full((B,), min(_k * gap, int(getattr(self, "forward_noiser_max_carn_step", 16))), dtype=torch.long, device=dev)
+                yk = yk + self._carn_lp(Fi(yk.to(fdt), csk, residual=False).to(x.dtype))
+            out = torch.where(rows1.view(-1, *([1] * (x.dim() - 1))), yk, x)
+        if bool(rows2.any()):
+            cs2 = torch.full((B,), 2 * gap, dtype=torch.long, device=dev)
+            y2 = y1 + self._carn_lp(Fi(y1.to(fdt), cs2, residual=False).to(x.dtype))
+            out = torch.where(rows2.view(-1, *([1] * (x.dim() - 1))), y2, out)
+        n = int(getattr(self, "_carn_seed_fnoise_calls", 0)) + 1
+        self._carn_seed_fnoise_calls = n
+        if n <= 9 or n % 300 == 0:
+            try:
+                _r0 = (not torch.distributed.is_initialized()) or torch.distributed.get_rank() == 0
+            except Exception:
+                _r0 = True
+            if _r0:
+                import sys as _sys
+                rel = float((out.float() - x.float()).flatten(1).norm(dim=1).max() / x.float().flatten(1).norm(dim=1).clamp_min(1e-8).max())
+                print(f"[CARN-A2] seed F-noise call {n}: rows once={rows1.int().tolist()} twice={rows2.int().tolist()} "
+                      f"max rel change {rel:.4f}", file=_sys.stderr, flush=True)
+        return out
+
     def reset_streaming_state(self) -> None:
         """Tear down the open sequence (typically when collapse gate
         fires or ``can_generate_more`` returns False)."""
+        _ref = getattr(self, "_carn_gap_ref", None)
+        if _ref is not None:
+            try:
+                _r0 = (not torch.distributed.is_initialized()) or torch.distributed.get_rank() == 0
+            except Exception:
+                _r0 = True
+            self._carn_gap_rides = int(getattr(self, "_carn_gap_rides", 0)) + 1
+            if _r0:
+                import sys as _sys
+                _ds = sorted(_ref["D"].items())
+                _curve = " ".join(f"c{f // _ref['npb']}:{sum(v) / len(v):.3f}" for f, v in _ds[:40])
+                print(f"[CARN-GAP] ride {self._carn_gap_rides} end: cut_chunk per row={_ref['cut_chunk']} "
+                      f"mean D by chunk: {_curve}", file=_sys.stderr, flush=True)
+        if _ref is not None:
+            # Dec-08 moving window: remember where each ride was cut (rides never cut count at their deepest measured
+            # chunk) for the trainer's depth draw (rolling_depth_follow_cutoff).
+            _hist = getattr(self, "_carn_cut_history", None)
+            if _hist is None:
+                _hist = []; self._carn_cut_history = _hist
+            _deepest = (max(_ref["D"].keys()) // int(_ref["npb"])) if _ref["D"] else None
+            for _cc in _ref["cut_chunk"]:
+                if isinstance(_cc, int):
+                    _hist.append(_cc)
+                elif _deepest is not None:
+                    _hist.append(int(_deepest))
+            del _hist[:-256]
+        self._carn_gap_ref = None
+        if self.inference_pipeline is not None:
+            self.inference_pipeline._frame_lock_seed = None   # sample / eval rollouts after the ride: global RNG
         self.streaming_state = None
         if self.inference_pipeline is not None:
             self.inference_pipeline.reset_cache_state()
@@ -14649,9 +15777,9 @@ class ActionForcingDMD(SelfForcingModel):
         # frames will be written.
         abs_frame_start = s["abs_frame_after_seed"] + s["current_length"]
 
-        noise_chunk = torch.randn(
+        noise_chunk = self.inference_pipeline._frame_locked_randn(
             [batch_size, new_frames, *s["seed_latents"].shape[2:]],
-            device=device, dtype=dtype,
+            abs_frame_start, "init", device, dtype,
         )
         # GT slice (for per-chunk MAE) covering the new-frame range.
         # Built only when the caller wants baseline_last_chunk_mae
@@ -14765,6 +15893,7 @@ class ActionForcingDMD(SelfForcingModel):
         # commit forward.  Unlike ``info_ladder_endpoint`` this includes
         # every correction that recurrence really consumed.
         info_committed_endpoint = getattr(pipe, "_committed_chunk", None)
+        info_prev_committed_raw = getattr(pipe, "_prev_call_last_commit_raw", None)
         # A23 grad twin (pipeline gate ``pix_finish_grad_enabled``).
         # The LADDER-ENDPOINT x0 WITH a graph back to the generator --
         # the tensor utils/eval_causal_AR.py commits and renders, i.e.
@@ -14924,6 +16053,8 @@ class ActionForcingDMD(SelfForcingModel):
         info: Dict[str, Any] = {
             "denoised_timestep_from": denoised_t_from,
             "denoised_timestep_to": denoised_t_to,
+            # As-designed critic: scheduler time of the LAST denoising call (the one whose x0 is committed).
+            "final_timestep": int(round(float(pipe.denoising_step_list[-1]))),
             "new_frames": int(new_frames),
             "overlap": int(overlap),
             "current_length": int(s["current_length"]),
@@ -14987,6 +16118,11 @@ class ActionForcingDMD(SelfForcingModel):
             "committed_ladder_endpoint_chunk": (
                 info_committed_endpoint.detach()
                 if info_committed_endpoint is not None else None
+            ),
+            # As-designed DMD: the student's previous raw committed chunk (the chunk before this call's window).
+            "prev_committed_raw_chunk": (
+                info_prev_committed_raw.detach()
+                if info_prev_committed_raw is not None else None
             ),
             # True when ``finish_denoised_chunk`` is the flash slab
             # rather than the ladder endpoint (i.e. flash is on and the
@@ -16117,39 +17253,34 @@ class ActionForcingDMD(SelfForcingModel):
         # so clean and noisy AGREE -> kills the conflict, keeps all N clean
         # frames (more v14-faithful than dropping a key, which the flash
         # kernel can't do for a mid-sequence frame anyway).
-        if bool(getattr(self, "dmd_42f_fix_clean_counterpart", False)):
-            if _rolling:
-                # Rolling: the noisy half is student from frame 0 (ctx +
-                # new chunks); only the gt_after scaffold tail is GT. The
-                # whole student span needs its clean counterparts
-                # replaced, not just [n_ctx:...] (which assumes GT ctx).
-                stu_lo = 0
-                stu_hi = n_ctx + sup_frames
-            else:
-                stu_lo = n_ctx
-                # Student frames in noisy_x = supervised block, plus the
-                # after-block when it is student-rolled (not seed_last GT).
-                stu_hi = n_ctx + sup_frames + (
-                    0 if seed_last else gt_after_frames
-                )
-            # Drift-aware counterpart slot. clean[i] world = clean_lo + i =
-            # noisy_lo + drift_off + i; it equals student noisy[j] world
-            # (= noisy_lo + j) when i = j - drift_off. So the clean slot
-            # holding the band's OWN GT is (j - drift_off): the legacy
-            # j + npb at the back-shift (drift_off=-npb), and it MOVES as the
-            # clean half drifts forward. Mask whichever slot it currently is,
-            # else the bidirectional teacher reads the band's GT (leak).
-            raw_lo = stu_lo - drift_off
-            raw_hi = stu_hi - drift_off
-            dst_lo = max(0, raw_lo)
-            dst_hi = min(N, raw_hi)
-            if dst_hi > dst_lo:
-                src_lo = stu_lo + (dst_lo - raw_lo)
-                n_rep = dst_hi - dst_lo
-                clean_x = clean_x.clone()
-                clean_x[:, dst_lo:dst_hi] = (
-                    noisy_x[:, src_lo:src_lo + n_rep].detach()
-                )
+        # As-designed teacher context (2026-12-10; v14e's training contract, see docs/PAPER2_REVIEW_1012.md).
+        # v14e trained on [clean = video shifted back one chunk | noisy = video], both halves the SAME video. For
+        # the student that video is its own rollout, so the clean half is what the student actually conditioned
+        # on: its previous RAW committed chunk (pre-CARN-F; the real seed when the window follows the seed) then
+        # this window's raw committed chunks 0..N-npb. With v14e's block-causal mask, noisy block i sees clean
+        # blocks 0..i = exactly the student's history, never its own time step or the future.
+        if not supervise_last:
+            raise NotImplementedError(
+                "as-designed DMD supports the supervise_last layout only (all 21 noisy frames = the student window)")
+        _bad = [k for k in ("dmd_42f_rolling_sup_new", "dmd_42f_allroll_student_ctx", "dmd_42f_clean_self",
+                            "dmd_42f_clean_self_forward", "dmd_42f_clean_match_enabled", "dmd_42f_clean_drift_enabled")
+                if bool(getattr(self, k, False))]
+        if _bad or int(info.get("overlap", 0)) != 0 or int(clean_lo) != int(noisy_lo) - npb \
+                or int(getattr(self, "dmd_42f_clean_shift_fwd", 0) or 0) != 0:
+            raise NotImplementedError(f"as-designed DMD: unsupported 42f geometry (flags={_bad}, "
+                                      f"overlap={info.get('overlap')}, clean_lo={clean_lo}, noisy_lo={noisy_lo})")
+        _comm = info.get("committed_ladder_endpoint_chunk")
+        _prev = info.get("prev_committed_raw_chunk")
+        if _comm is None or _prev is None:
+            raise RuntimeError("as-designed DMD needs info['committed_ladder_endpoint_chunk'] and "
+                               "info['prev_committed_raw_chunk'] (pipeline commit tracking)")
+        if int(_comm.shape[1]) < N - npb or int(_prev.shape[1]) != npb or int(noisy_x.shape[1]) != N:
+            raise RuntimeError(f"as-designed DMD: unexpected shapes committed={tuple(_comm.shape)} "
+                               f"prev={tuple(_prev.shape)} noisy={tuple(noisy_x.shape)} N={N} npb={npb}")
+        clean_x = torch.cat([
+            _prev.to(dtype=noisy_x.dtype, device=noisy_x.device),
+            _comm[:, :N - npb].to(dtype=noisy_x.dtype, device=noisy_x.device),
+        ], dim=1).detach()
         # Clean-self: put the student's OWN rolled chunks into the clean
         # after-region (clean[n_ctx+npb : N] = supervised chunk's clean
         # counterpart + the gt_after slots), sourced from ``chunk`` directly
@@ -16166,16 +17297,27 @@ class ActionForcingDMD(SelfForcingModel):
             dtype=chunk.dtype, device=chunk.device,
         )
         prompt = s["prompt_embeds"]
-        noisy_cond, noisy_uncond = self.build_action_conditional(
+        noisy_cond, noisy_uncond = self._build_scorer_conditional(
             prompt_embeds=prompt,
             gt_actions=ride_act[:, noisy_lo + match_m:noisy_hi + match_m],
         )
-        clean_cond, clean_uncond = self.build_action_conditional(
+        clean_cond, clean_uncond = self._build_scorer_conditional(
             prompt_embeds=prompt, gt_actions=ride_act[:, clean_lo:clean_lo + N],
         )
         cond = dict(noisy_cond)
         cond["_action_modulation_clean"] = clean_cond.get("_action_modulation")
         cond["_action_tokens_clean"] = clean_cond.get("_action_tokens")
+        if bool(getattr(self, "probe_flip_enabled", False)):
+            # Dec-10 paired probe: same inputs, noisy-half throttle sign-flipped (clean-half commands unchanged).
+            _fa = ride_act[:, noisy_lo + match_m:noisy_hi + match_m].clone()
+            _fa[..., 0] = -_fa[..., 0]
+            if int(_fa.shape[-1]) > 1:                         # Dec-12: flip steer too (L/R probe commands)
+                _fa[..., 1] = -_fa[..., 1]
+            _fc, _ = self._build_scorer_conditional(prompt_embeds=prompt, gt_actions=_fa)
+            _fc = dict(_fc)
+            _fc["_action_modulation_clean"] = cond["_action_modulation_clean"]
+            _fc["_action_tokens_clean"] = cond["_action_tokens_clean"]
+            self._probe_cond_flip = _fc
         uncond = dict(noisy_uncond)
         uncond["_action_modulation_clean"] = clean_uncond.get("_action_modulation")
         uncond["_action_tokens_clean"] = clean_uncond.get("_action_tokens")
@@ -16492,6 +17634,7 @@ class ActionForcingDMD(SelfForcingModel):
         # graph is by then freed and whose GT window belongs to a
         # different position in the ride).
         self._of_band = None
+        self._probe_stat_pred = None        # Dec-18: the TN's finished-chunk stash is per call, never carried over
         # Same discipline for the LADD divergence-3 band
         # (``ladd_fake_sample_source='dmd'``): drop last roll's stash
         # FIRST so the trainer's GAN block hits ``ladd_dmd_band``'s loud
@@ -17040,6 +18183,65 @@ class ActionForcingDMD(SelfForcingModel):
         #     (``_matched_gt_stat_anchors`` -> compute_stat_anchor_loss's
         #     precomputed-anchor path). ONE compute call either way.
         _mode = getattr(self, "stat_anchor_mode", "seed_anchor")
+        # gt_window_match selector (spec bullet 6): the detached committed
+        # clean output, aligned to ``chunk`` by absolute frame index. Checked
+        # HERE, outside the try below, so a missing or misaligned selector
+        # RAISES instead of being counted as a stat-anchor exception.
+        # Alignment: the pipeline slices ``_committed_chunk`` exactly like
+        # its output, so committed frame j is ride position chunk_lo + j iff
+        # there is no overlap and the lengths match; anything else raises.
+        _gwm_sel = None
+        if _mode in ("gt_window_match", "block_match") and stat_anchor_w_resolved > 0.0:
+            _comm = info.get("committed_ladder_endpoint_chunk")
+            if _comm is None:
+                raise RuntimeError(
+                    f"{_mode} needs info['committed_ladder_endpoint_chunk']")
+            if (int(info.get("overlap", 0)) != 0
+                    or tuple(_comm.shape) != tuple(chunk.shape)):
+                raise RuntimeError(
+                    f"{_mode}: committed/train_chunk misaligned: "
+                    f"committed={tuple(_comm.shape)} chunk={tuple(chunk.shape)} "
+                    f"overlap={info.get('overlap')} new_frames={info.get('new_frames')}")
+            _gwm_sel = _comm.detach()
+            # Everything below is checked HERE, outside the try/except that only counts stat-anchor failures: a
+            # missing input must stop the run on the first step, on every rank, not silently drop the TN.
+            if _mode == "block_match" and bool(getattr(self, "tn_bm_track", False)):
+                _hist = self.streaming_state.get("tn_track_history") if self.streaming_state is not None else None
+                if _hist is None:
+                    raise RuntimeError("block_match tracking: streaming_state lacks 'tn_track_history'")
+                _fh = int(_hist.shape[1])
+                if (_hist.dim() != 5 or int(_hist.shape[0]) != int(chunk.shape[0]) or _fh % 3 != 0
+                        or tuple(_hist.shape[2:]) != tuple(chunk.shape[2:]) or int(chunk.shape[1]) % 3 != 0):
+                    raise RuntimeError(
+                        f"block_match tracking: history {tuple(_hist.shape)} does not fit the window {tuple(chunk.shape)}")
+                _seed_len = int(self.streaming_state.get("stat_anchor_match_seed_len", 0))
+                if int(chunk_lo) - _fh < _seed_len:
+                    raise RuntimeError(
+                        f"block_match tracking: history start {int(chunk_lo) - _fh} inside the seed [0, {_seed_len})")
+            _tn_pred = chunk
+            if _mode == "block_match" and bool(getattr(self, "tn_bm_final_pass", False)):
+                _fin = info.get("finish_denoised_chunk_grad_raw")
+                if _fin is None:
+                    _fin = info.get("finish_denoised_chunk_grad")
+                _fmask = info.get("finish_denoised_chunk_grad_mask")
+                if _fin is None or not _fin.requires_grad or _fmask is None:
+                    raise RuntimeError("tn_bm_final_pass needs a graph-bearing finish_denoised_chunk_grad "
+                                       "(pix_finish_grad_enabled=true)")
+                if tuple(_fin.shape) != tuple(_comm.shape):
+                    raise RuntimeError(f"tn_bm_final_pass: finished chunk {tuple(_fin.shape)} vs committed {tuple(_comm.shape)}")
+                if not bool(torch.as_tensor(_fmask).reshape(-1).bool().all().item()):
+                    raise RuntimeError("tn_bm_final_pass needs every finished frame graph-live "
+                                       "(exit_exclude_last_rung=true and aux_train_trailing_chunk=true)")
+                if not bool(self.gan_carn_commit_straight_through):
+                    raise NotImplementedError("tn_bm_final_pass is built for gan_carn_commit_straight_through=true")
+                # The GAN's surface: the committed values, gradient straight through to the last pass's output.
+                _tn_pred = straight_through_value(_fin, _comm.detach().to(device=_fin.device, dtype=_fin.dtype))
+            if _mode == "block_match":
+                dmd_log["stat/tn_final_pass"] = float(_tn_pred is not chunk)
+            self._probe_stat_pred = _tn_pred if _tn_pred is not chunk else None
+            dmd_log["stat/match_sel_src"] = 1.0       # 1 = committed endpoint
+            dmd_log["stat/match_sel_len"] = float(_comm.shape[1])
+            dmd_log["stat/match_chunk_len"] = float(chunk.shape[1])
         if stat_anchor_w_resolved > 0.0:
             try:
                 from model.anti_collapse import (
@@ -17059,6 +18261,8 @@ class ActionForcingDMD(SelfForcingModel):
                     M1_long_weight=self.stat_anchor_M1_long_weight,
                     MEAN_short_weight=self.stat_anchor_MEAN_short_weight,
                     MEAN_long_weight=self.stat_anchor_MEAN_long_weight,
+                    STDC_short_weight=self.stat_anchor_STDC_short_weight,
+                    STDC_long_weight=self.stat_anchor_STDC_long_weight,
                     rel_tol_short=self.stat_anchor_rel_tol_short,
                     rel_tol_long=self.stat_anchor_rel_tol_long,
                     std_one_sided=bool(getattr(
@@ -17079,9 +18283,78 @@ class ActionForcingDMD(SelfForcingModel):
                     dmd_log["stat_anchor_match_offset"] = float(
                         getattr(self, "_stat_anchor_applied_offset", 0)
                     )
+                elif _mode == "gt_window_match":
+                    _matched = self._gt_window_match_stat_anchors(
+                        chunk.float(), _gwm_sel.float(), chunk_lo,
+                    )
                 else:
                     _matched = None
-                if _matched is not None:
+                if _mode == "block_match":
+                    # Own loss (no compute_stat_anchor_loss, no stat weights):
+                    # model/tn_block_match.py. Same add/telemetry path below.
+                    stat_loss, stat_logs = self._block_match_tn_loss(
+                        _tn_pred, _gwm_sel, chunk_lo,
+                    )
+                    if "stat/fm_frames" in stat_logs:
+                        logging.log(        # every rank prints this one (non-main ranks log at WARNING level)
+                            logging.INFO if _is_main() else logging.WARNING,
+                            "[tn-fm] step=%d lo=%d F=%d final_pass=%d pool=%d hist_chunks=%d frames=%.2f locked_win=%.2f locked_all=%.2f gate_pass=%.3f flat=%.3f "
+                            "corr=%.3f dt_first=%+.1f dt_last=%+.1f speed=%.2f dy=%+.2f dx=%+.2f |dy|=%.2f |dx|=%.2f resid=%.3f "
+                            "overlap=%.3f level=%.5f contrast=%.5f pattern=%.5f contrast_ratio=%.3f detail_ratio=%.3f "
+                            "veto=%.3f m1=%.5f m1_loss=%.6f energy_ratio=%.3f local_moved=%.3f local_px=%.3f r_global=%.3f r_local=%.3f loss=%.6f w=%.4g",
+                            int(current_step), int(chunk_lo), int(chunk.shape[1]),
+                            int(bool(getattr(self, "tn_bm_final_pass", False))), int(stat_logs.get("stat/bm_pool_len", 0)),
+                            int(stat_logs["stat/fm_hist_chunks"]), stat_logs["stat/fm_frames"], stat_logs["stat/fm_locked_win"],
+                            stat_logs["stat/fm_locked_all"], stat_logs["stat/fm_gate_pass"],
+                            stat_logs["stat/fm_flat"], stat_logs["stat/fm_corr"], stat_logs["stat/fm_dt_first"],
+                            stat_logs["stat/fm_dt_last"], stat_logs["stat/fm_speed"], stat_logs["stat/fm_dy"],
+                            stat_logs["stat/fm_dx"], stat_logs["stat/fm_abs_dy"], stat_logs["stat/fm_abs_dx"],
+                            stat_logs["stat/fm_resid"], stat_logs["stat/fm_overlap"], stat_logs["stat/fm_level"],
+                            stat_logs["stat/fm_contrast"], stat_logs["stat/fm_pattern"], stat_logs["stat/fm_contrast_ratio"],
+                            stat_logs["stat/fm_detail_ratio"], stat_logs["stat/fm_veto"], stat_logs["stat/fm_m1"],
+                            stat_logs["stat/fm_m1_loss"], stat_logs["stat/fm_energy_ratio"], stat_logs["stat/fm_local_moved"],
+                            stat_logs["stat/fm_local_px"], stat_logs["stat/fm_r_global"], stat_logs["stat/fm_r_local"],
+                            stat_logs["stat/bm_loss_unweighted"],
+                            float(stat_anchor_w_resolved),
+                        )
+                    # One text line per rank per generator step (the per-step
+                    # wandb row only carries rank 0): what the search found
+                    # and the monitors for contrast / fine detail.
+                    if "stat/bm_matched" in stat_logs:
+                      logging.info(
+                        "[tn-bm] step=%d lo=%d F=%d matched=%.3f (corr-only %.3f, +neigh %.3f, cand %.3f) edge=%.3f zero=%.3f "
+                        "dt=%+.2f dy=%+.2f dx=%+.2f |dt|=%.2f |dy|=%.2f |dx|=%.2f corr=%.3f level=%.5f contrast=%.5f pattern=%.5f "
+                        "contrast_ratio=%.3f detail_ratio=%.3f loss=%.6f w=%.4g",
+                        int(current_step), int(chunk_lo), int(chunk.shape[1]),
+                        stat_logs["stat/bm_matched"], stat_logs["stat/bm_pass_corr"], stat_logs["stat/bm_pass_neigh"],
+                        stat_logs["stat/bm_has_cand"],
+                        stat_logs["stat/bm_edge"], stat_logs["stat/bm_zero_offset"],
+                        stat_logs["stat/bm_dt"], stat_logs["stat/bm_dy"], stat_logs["stat/bm_dx"],
+                        stat_logs["stat/bm_abs_dt"], stat_logs["stat/bm_abs_dy"], stat_logs["stat/bm_abs_dx"],
+                        stat_logs["stat/bm_corr"], stat_logs["stat/bm_level"], stat_logs["stat/bm_contrast"],
+                        stat_logs["stat/bm_pattern"], stat_logs["stat/bm_contrast_ratio"],
+                        stat_logs["stat/bm_detail_ratio"], stat_logs["stat/bm_loss_unweighted"],
+                        float(stat_anchor_w_resolved),
+                    )
+                    if "stat/bm_trk_d_first" in stat_logs:
+                        logging.log(        # every rank prints this one (non-main ranks log at WARNING level)
+                            logging.INFO if _is_main() else logging.WARNING,
+                            "[tn-trk] step=%d final_pass=%d rt=%d pool=%d hist_chunks=%d d_first=%+.1fs d_last=%+.1fs "
+                            "locked_win=%.2f locked_all=%.2f "
+                            "count_win=%.1f matched_loss=%.6f unm_share=%.3f unm_frames=%.2f unm_mean=%.5f unm_std=%.5f "
+                            "unm_tv=%.5f unm_m1=%.5f unm_std_ratio=%.3f unm_loss=%.6f",
+                            int(current_step), int(bool(getattr(self, "tn_bm_final_pass", False))), int(self.tn_bm_rt),
+                            int(stat_logs.get("stat/bm_pool_len", 0)), int(stat_logs["stat/bm_trk_hist_chunks"]),
+                            stat_logs["stat/bm_trk_d_first"] / 5.0, stat_logs["stat/bm_trk_d_last"] / 5.0,
+                            stat_logs["stat/bm_trk_locked_win"], stat_logs["stat/bm_trk_locked_all"],
+                            stat_logs["stat/bm_trk_count_win"], stat_logs.get("stat/bm_matched_loss", 0.0),
+                            stat_logs.get("stat/bm_unm_share", 0.0), stat_logs.get("stat/bm_unm_frames", 0.0),
+                            stat_logs.get("stat/bm_unm_mean", 0.0), stat_logs.get("stat/bm_unm_std", 0.0),
+                            stat_logs.get("stat/bm_unm_tv", 0.0), stat_logs.get("stat/bm_unm_m1", 0.0),
+                            stat_logs.get("stat/bm_unm_std_ratio", 0.0),
+                            stat_logs.get("stat/bm_unm_loss", 0.0),
+                        )
+                elif _matched is not None:
                     stat_loss, stat_logs = compute_stat_anchor_loss(
                         pred_x0=chunk.float(), seed_latents=None,
                         seed_STD_anchor=_matched["STD"],
@@ -17089,7 +18362,8 @@ class ActionForcingDMD(SelfForcingModel):
                         seed_TV_anchor=_matched["TV"],
                         seed_SOS_anchor=_matched["SOS"],
                         seed_M1_anchor=_matched["M1"],
-                        seed_MEAN_anchor=_matched["MEAN"], **_wk,
+                        seed_MEAN_anchor=_matched["MEAN"],
+                        seed_STDC_anchor=_matched.get("STDC"), **_wk,
                     )
                 elif cf_state > 0 and ride_window.shape[1] >= cf_state:
                     seed_latents_stream = ride_window[:, :cf_state].detach()
@@ -17124,6 +18398,8 @@ class ActionForcingDMD(SelfForcingModel):
                         )
                     )
                     dmd_loss = dmd_loss + stat_loss
+                    if getattr(self, "_probe_want_anchor", False):   # Dec-12 probe: split TN anchor from pure DMD
+                        self._probe_stat_loss = stat_loss
                     dmd_log["stat_anchor_total"] = stat_loss.detach()
                     dmd_log["stat_anchor_total_raw"] = stat_loss_raw.detach()
                     dmd_log["stat_anchor_tail_scale"] = stat_tail_scale
@@ -17132,10 +18408,13 @@ class ActionForcingDMD(SelfForcingModel):
                         self.stat_anchor_tail_threshold
                     )
                     dmd_log["stat_anchor_mode"] = float(
-                        1.0 if _matched is not None else 0.0
+                        2.0 if _mode == "block_match"
+                        else (1.0 if _matched is not None else 0.0)
                     )
                     for k, v in stat_logs.items():
                         dmd_log[k] = v
+                    if _mode == "gt_window_match":
+                        self._log_gwm_diag(dmd_log, chunk, _matched)
                     self._note_stat_anchor_ok(dmd_log)
                 else:
                     # Not an exception, but still a step with NO stat
@@ -18313,8 +19592,10 @@ class ActionForcingDMD(SelfForcingModel):
         ) > 0.0
         # Rate limit: first 3, then every 25th.
         if n_tot <= 3 or (n_tot % 25) == 0:
-            if _is_main():
-                import logging as _logging
+            if True:        # Dec-18: every rank reports (a rank-local drop was invisible); the rank is in the line
+                import logging as _logging, os as _os
+                _logging.warning("[ActionForcingDMD] stat_anchor_loss failure on rank %s (next line)",
+                                 _os.environ.get("RANK", _os.environ.get("LOCAL_RANK", "?")))
                 _logging.warning(
                     "[ActionForcingDMD] stat_anchor_loss (%s) FAILED at "
                     "step %s: %s: %s | failures=%d (consecutive=%d) "

@@ -3,7 +3,7 @@
 # 8 nodes x 4 GPUs/node x one ride/rank = global batch size 32.
 #
 # Submit with exactly one PHASE3_AXIS:
-#   base | base_v2 | no_gan | no_commit | no_aux | no_action_critic | no_stat_anchor
+#   base | base_v2 | base_v3 | base_v3b | no_carn | stat_mean_only | stat_nonmean_only | ...
 #
 # The existing two-node source is executed inside this allocation after a
 # final last-wins override block is injected immediately before run_name.
@@ -19,17 +19,17 @@
 #SBATCH --time=03:00:00
 #SBATCH --requeue
 #SBATCH --open-mode=append
-#SBATCH --output=/scratch/u6ex/as1748.u6ex/ARRWM/logs/%x_%j.out
-#SBATCH --error=/scratch/u6ex/as1748.u6ex/ARRWM/logs/%x_%j.err
+#SBATCH --output=/scratch/u6qf/as1748.u6qf/ARRWM_straggler/ARRWM/logs/%x_%j.out
+#SBATCH --error=/scratch/u6qf/as1748.u6qf/ARRWM_straggler/ARRWM/logs/%x_%j.err
 
 set -euo pipefail
 
-cd /scratch/u6ex/as1748.u6ex/ARRWM
+cd /scratch/u6qf/as1748.u6qf/ARRWM_straggler/ARRWM
 
-: "${PHASE3_AXIS:?set PHASE3_AXIS=base|base_v2|no_gan|no_commit|no_aux|no_action_critic|no_stat_anchor}"
+: "${PHASE3_AXIS:?set PHASE3_AXIS=base|base_v2|base_v3|base_v3b|no_carn|stat_mean_only|stat_nonmean_only|no_gan|no_commit|no_aux|no_action_critic|no_stat_anchor}"
 
 case "$PHASE3_AXIS" in
-  base|base_v2|no_gan|no_commit|no_aux|no_action_critic|no_stat_anchor) ;;
+  base|base_v2|base_v3|base_v3b|no_carn|stat_mean_only|stat_nonmean_only|no_gan|no_commit|no_aux|no_action_critic|no_stat_anchor) ;;
   *)
     echo "[P3-8N] invalid PHASE3_AXIS=$PHASE3_AXIS" >&2
     exit 2
@@ -45,10 +45,10 @@ if [ "${PHASE3_PRINT_ONLY:-0}" != "1" ]; then
 fi
 
 SRC=sbatch/carncommit_long.sbatch
-BUNDLE=/scratch/u6ex/as1748.u6ex/ARRWM_data/gan_aligned_discrimination/surrogate_field_2708/local_vjp_granular_audit_r0_h6158256/exact_residual_ladder_2808/decoder_shaped_all_residual_seed0.pt
+BUNDLE=/scratch/u6qf/as1748.u6qf/ARRWM_straggler/ARRWM_data/gan_aligned_discrimination/surrogate_field_2708/local_vjp_granular_audit_r0_h6158256/exact_residual_ladder_2808/decoder_shaped_all_residual_seed0.pt
 EXPECTED_BUNDLE_SHA=de82ec3211ec408f34cca883be53c15d835e19d5a3860a0b7fe8840dad450357
 EXPECTED_EXACT_STAGES=1,2,3,5,6,7,9,10,11,13,14,15
-ARRWM_PYTHON=/scratch/u6ex/as1748.u6ex/miniforge3/envs/arrwm/bin/python3.10
+ARRWM_PYTHON=/scratch/u6qf/as1748.u6qf/ARRWM_straggler/miniforge3/envs/arrwm/bin/python3.10
 
 [ -f "$SRC" ] || {
   echo "[P3-8N] missing source launcher: $SRC" >&2
@@ -99,6 +99,9 @@ GEOMETRY_COMMON="num_training_frames=21 rollout_frames=21 streaming_chunk_size=2
 
 ABLATION_EXTRA=""
 COMMITDEDRIFT_ENV=true
+# Final definitive base_v2 surface.  Every new ablation below starts from
+# this exact recipe, so only the named mechanism changes.
+BASE_V2_EXTRA="pix_finish_grad_enabled=true ladd_fake_sample_source=commit reverse_noiser_commit_alpha=0.125 reverse_noiser_commit_start_step=150 reverse_noiser_commit_ramp_steps=100 reverse_noiser_commit_max_relative_shift=0.015 gan_carn_commit_align_enabled=true gan_carn_commit_straight_through=true gen_aux_losses_x0_source=commit ladd_gt_vs_fake_enabled=true ladd_gt_vs_fake_weight=1.0 ladd_gt_transition_enabled=false ladd_gt_transition_weight=0.0 ladd_gt_transition_carn_bridge=false ladd_gt_transition_carn_former=false ladd_gt_transition_carn_latter_reverse=false ladd_gt_transition_gen_detach_former=false ladd_gt_transition_match=false ladd_adjacent_chunks_enabled=false"
 case "$PHASE3_AXIS" in
   base)
     ;;
@@ -109,7 +112,32 @@ case "$PHASE3_AXIS" in
     # endpoint. This matches the current rolling base_v2 loss surface from the
     # first stationary step instead of inheriting the historical transition
     # bridge checkpoint.
-    ABLATION_EXTRA="pix_finish_grad_enabled=true ladd_fake_sample_source=commit reverse_noiser_commit_alpha=0.125 reverse_noiser_commit_start_step=150 reverse_noiser_commit_ramp_steps=100 reverse_noiser_commit_max_relative_shift=0.015 gan_carn_commit_align_enabled=true gan_carn_commit_straight_through=true gen_aux_losses_x0_source=commit ladd_gt_vs_fake_enabled=true ladd_gt_vs_fake_weight=1.0 ladd_gt_transition_enabled=false ladd_gt_transition_weight=0.0 ladd_gt_transition_carn_bridge=false ladd_gt_transition_carn_former=false ladd_gt_transition_carn_latter_reverse=false ladd_gt_transition_gen_detach_former=false ladd_gt_transition_match=false ladd_adjacent_chunks_enabled=false"
+    ABLATION_EXTRA="$BASE_V2_EXTRA"
+    ;;
+  base_v3)
+    # Dedicated stationary parent; only the internalisation target changes.
+    ABLATION_EXTRA="$BASE_V2_EXTRA reverse_noiser_internalize_post_commit_target=true"
+    ;;
+  base_v3b)
+    # Interaction-only revision. Preserve the original base/no_aux commit,
+    # GAN and action recipes; change only the internalisation target. Its
+    # final-rung gradient requires this otherwise inert graph capture.
+    ABLATION_EXTRA="pix_finish_grad_enabled=true reverse_noiser_internalize_post_commit_target=true"
+    ;;
+  no_carn)
+    # Remove the complete learned CARN path: pair/cycle training, generator
+    # internalisation, recurrent commit correction and GAN/commit alignment.
+    # DMD, pixel GAN, action guidance, stat anchor and geometry remain base_v2.
+    ABLATION_EXTRA="$BASE_V2_EXTRA forward_noiser_enabled=false forward_noiser_cycle_enabled=false forward_noiser_pair_loss_weight=0.0 reverse_noiser_dedrift_enabled=false reverse_noiser_internalize_weight=0.0 reverse_noiser_dedrift_apply_to_commit=false reverse_noiser_commit_alpha=0.0 gan_carn_commit_align_enabled=false gan_carn_commit_straight_through=false ladd_fake_sample_source=flash gen_aux_losses_x0_source=flash"
+    COMMITDEDRIFT_ENV=false
+    ;;
+  stat_mean_only)
+    # Mean block: per-channel raw energy (M1) plus signed mean/DC.
+    ABLATION_EXTRA="$BASE_V2_EXTRA stat_anchor_M2_short_weight=0.0 stat_anchor_TV_short_weight=0.0 stat_anchor_M1_short_weight=6e-8 stat_anchor_MEAN_short_weight=0.9 stat_anchor_SOS_short_weight=0.0 stat_anchor_STD_short_weight=0.0"
+    ;;
+  stat_nonmean_only)
+    # Non-mean block: spatial variance (M2) plus spatial total variation.
+    ABLATION_EXTRA="$BASE_V2_EXTRA stat_anchor_M2_short_weight=0.1 stat_anchor_TV_short_weight=0.1 stat_anchor_M1_short_weight=0.0 stat_anchor_MEAN_short_weight=0.0 stat_anchor_SOS_short_weight=0.0 stat_anchor_STD_short_weight=0.0"
     ;;
   no_gan)
     # Remove the discriminator, decoder pullback, and every LADD pair loss.

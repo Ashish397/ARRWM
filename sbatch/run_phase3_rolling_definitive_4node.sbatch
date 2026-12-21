@@ -26,14 +26,14 @@
 #SBATCH --time=16:00:00
 #SBATCH --requeue
 #SBATCH --open-mode=append
-#SBATCH --output=/scratch/u6ex/as1748.u6ex/ARRWM/logs/%x_%j.out
-#SBATCH --error=/scratch/u6ex/as1748.u6ex/ARRWM/logs/%x_%j.err
+#SBATCH --output=/scratch/u6qf/as1748.u6qf/ARRWM_straggler/ARRWM/logs/%x_%j.out
+#SBATCH --error=/scratch/u6qf/as1748.u6qf/ARRWM_straggler/ARRWM/logs/%x_%j.err
 
 set -euo pipefail
 
-cd /scratch/u6ex/as1748.u6ex/ARRWM
+cd /scratch/u6qf/as1748.u6qf/ARRWM_straggler/ARRWM
 
-: "${PHASE3_AXIS:?set PHASE3_AXIS=base|base_v2|base_stabilized|no_gan|no_commit|no_aux|no_action_critic|no_stat_anchor}"
+: "${PHASE3_AXIS:?set PHASE3_AXIS=base|base_v2|base_v3|base_v3b|base_stabilized|no_gan|no_commit|no_aux|no_action_critic|no_stat_anchor}"
 SMOKE_MODE="${PHASE3_SMOKE:-0}"
 if [ "$SMOKE_MODE" = "1" ]; then
   PHASE3_PARENT_JOB="${PHASE3_PARENT_JOB:-holder-smoke}"
@@ -42,7 +42,7 @@ else
 fi
 
 case "$PHASE3_AXIS" in
-  base|base_v2|base_stabilized|no_gan|no_commit|no_aux|no_action_critic|no_stat_anchor) ;;
+  base|base_v2|base_v3|base_v3b|base_stabilized|no_carn|stat_mean_only|stat_nonmean_only|no_gan|no_commit|no_aux|no_action_critic|no_stat_anchor) ;;
   *)
     echo "[P3-ROLL-4N] invalid PHASE3_AXIS=$PHASE3_AXIS" >&2
     exit 2
@@ -58,10 +58,10 @@ if [ "${PHASE3_PRINT_ONLY:-0}" != "1" ]; then
 fi
 
 SRC=sbatch/carncommit_long.sbatch
-BUNDLE=/scratch/u6ex/as1748.u6ex/ARRWM_data/gan_aligned_discrimination/surrogate_field_2708/local_vjp_granular_audit_r0_h6158256/exact_residual_ladder_2808/decoder_shaped_all_residual_seed0.pt
+BUNDLE=/scratch/u6qf/as1748.u6qf/ARRWM_straggler/ARRWM_data/gan_aligned_discrimination/surrogate_field_2708/local_vjp_granular_audit_r0_h6158256/exact_residual_ladder_2808/decoder_shaped_all_residual_seed0.pt
 EXPECTED_BUNDLE_SHA=de82ec3211ec408f34cca883be53c15d835e19d5a3860a0b7fe8840dad450357
 EXPECTED_EXACT_STAGES=1,2,3,5,6,7,9,10,11,13,14,15
-ARRWM_PYTHON=/scratch/u6ex/as1748.u6ex/miniforge3/envs/arrwm/bin/python3.10
+ARRWM_PYTHON=/scratch/u6qf/as1748.u6qf/ARRWM_straggler/miniforge3/envs/arrwm/bin/python3.10
 
 [ -f "$SRC" ] || {
   echo "[P3-ROLL-4N] missing source launcher: $SRC" >&2
@@ -160,6 +160,17 @@ case "$PHASE3_AXIS" in
     # ROLLING_COMMON stands, exactly like every non-base axis.
     ABLATION_EXTRA=""
     ;;
+  base_v3)
+    # Roll only from this axis's own stationary step-200 checkpoint.
+    ABLATION_EXTRA="reverse_noiser_internalize_post_commit_target=true"
+    ;;
+  base_v3b)
+    # Continue v3b's OWN stationary checkpoint without switching it to the
+    # v2 GAN/commit treatment. The only objective difference from original
+    # base is the post-commit internalisation target; all other overrides
+    # restore the stationary base/no_aux recipe from the rolling common block.
+    ABLATION_EXTRA="reverse_noiser_internalize_post_commit_target=true ladd_fake_sample_source=flash gen_aux_losses_x0_source=flash reverse_noiser_commit_alpha=0.25 reverse_noiser_commit_start_step=100 reverse_noiser_commit_ramp_steps=100 reverse_noiser_commit_max_relative_shift=0.0 gan_carn_commit_align_enabled=false gan_carn_commit_straight_through=false ladd_gt_vs_fake_weight=0.5 ladd_gt_transition_enabled=true ladd_gt_transition_weight=0.5 ladd_gt_transition_carn_bridge=true ladd_gt_transition_gen_detach_former=true"
+    ;;
   base_stabilized)
     # Main-only, post-hoc robustness continuation. Threshold 4.0 was fixed
     # from the four concurrently running ablations BEFORE this restart:
@@ -169,6 +180,21 @@ case "$PHASE3_AXIS" in
     # stat gradient by (4/L)^2. This is a new, explicitly named treatment;
     # the four ablations remain loaded/running and therefore untouched.
     ABLATION_EXTRA="stat_anchor_tail_threshold=4.0"
+    ;;
+  no_carn)
+    # Complete CARN removal, matched to the stationary no-CARN parent. Both
+    # adversarial and auxiliary consumers read the raw flash output because
+    # there is no corrected commit surface in this arm.
+    ABLATION_EXTRA="forward_noiser_enabled=false forward_noiser_cycle_enabled=false forward_noiser_pair_loss_weight=0.0 reverse_noiser_dedrift_enabled=false reverse_noiser_internalize_weight=0.0 reverse_noiser_dedrift_apply_to_commit=false reverse_noiser_commit_alpha=0.0 gan_carn_commit_align_enabled=false gan_carn_commit_straight_through=false ladd_fake_sample_source=flash gen_aux_losses_x0_source=flash"
+    COMMITDEDRIFT_ENV=false
+    ;;
+  stat_mean_only)
+    # Mean block: per-channel energy plus signed per-channel mean/DC.
+    ABLATION_EXTRA="stat_anchor_M2_short_weight=0.0 stat_anchor_TV_short_weight=0.0 stat_anchor_M1_short_weight=6e-8 stat_anchor_MEAN_short_weight=0.9 stat_anchor_SOS_short_weight=0.0 stat_anchor_STD_short_weight=0.0"
+    ;;
+  stat_nonmean_only)
+    # Non-mean block: summed spatial variance plus total variation.
+    ABLATION_EXTRA="stat_anchor_M2_short_weight=0.1 stat_anchor_TV_short_weight=0.1 stat_anchor_M1_short_weight=0.0 stat_anchor_MEAN_short_weight=0.0 stat_anchor_SOS_short_weight=0.0 stat_anchor_STD_short_weight=0.0"
     ;;
   no_gan)
     # Keep action guidance on the same commit-aligned surface as base so GAN
@@ -239,12 +265,11 @@ else
     exit 2
   fi
   PARENT_STEP_PADDED=$(printf '%07d' "$PARENT_STEP")
-  # base_v2 is a redo of the base rolling recipe, so it continues from the SAME
-  # stationary base parent; there is no stationary base_v2 run. Only the parent
-  # axis is remapped -- the rolling DARM/run name keeps base_v2 and stays a
-  # distinct run directory.
+  # base_v2 now has its own completed stationary step-200 checkpoint.  Do not
+  # remap it to the older base parent: that mismatch is the reason for this
+  # corrected rolling continuation.
   PARENT_AXIS="$PHASE3_AXIS"
-  if [ "$PHASE3_AXIS" = base_v2 ] || [ "$PHASE3_AXIS" = base_stabilized ]; then
+  if [ "$PHASE3_AXIS" = base_stabilized ]; then
     PARENT_AXIS=base
   fi
   PARENT_DARM="${PHASE3_PARENT_DARM_OVERRIDE:-phase3_stationary_definitive_8n_${PARENT_AXIS}_gbs32_2808}"
@@ -259,7 +284,7 @@ else
   # missing-checkpoint guard below still reports a concrete path and exit 6.
   PARENT_CKPT=""
   for _cand in $(printf '%s' "$PHASE3_PARENT_JOB" | tr ',' ' '); do
-    _cand_ckpt="/scratch/u6ex/as1748.u6ex/ARRWM/logs/dmd10k_${PARENT_DARM}/dmd10k_${PARENT_DARM}_j${_cand}/phase1_step${PARENT_STEP_PADDED}.pt"
+    _cand_ckpt="/scratch/u6qf/as1748.u6qf/ARRWM_straggler/ARRWM/logs/dmd10k_${PARENT_DARM}/dmd10k_${PARENT_DARM}_j${_cand}/phase1_step${PARENT_STEP_PADDED}.pt"
     if [ -z "$PARENT_CKPT" ]; then
       PARENT_CKPT="$_cand_ckpt"
       PARENT_JOB_SELECTED="$_cand"
@@ -290,7 +315,11 @@ bash -n "$TMP_LAUNCH"
 echo "[P3-ROLL-4N] axis=$PHASE3_AXIS parent_job=$PHASE3_PARENT_JOB nodes=${SLURM_NNODES:-$EXPECTED_NODES} ranks_per_node=4 global_batch=$((EXPECTED_NODES * 4)) max_steps=$MAXSTEPS time_limit=16:00:00 smoke=$SMOKE_MODE"
 echo "[P3-ROLL-4N] random_context=min4 first_max10 increment=3 cap160 terminal_window=7 supervise=S1..S7"
 echo "[P3-ROLL-4N] samples=15 checkpoint_interval=200 save_full_checkpoint=true"
-echo "[P3-ROLL-4N] gan_pairs=gt_vs_fake:$([ "$PHASE3_AXIS" = no_gan ] && printf off || printf 1.0) transition:off adjacent:off carn_consumers=aux_minus+commit"
+if [ "$PHASE3_AXIS" = base_v3b ]; then
+  echo "[P3-ROLL-4N] gan_pairs=gt_vs_fake:0.5 transition:0.5 adjacent:off carn_consumers=aux_minus+commit"
+else
+  echo "[P3-ROLL-4N] gan_pairs=gt_vs_fake:$([ "$PHASE3_AXIS" = no_gan ] && printf off || printf 1.0) transition:off adjacent:off carn_consumers=aux_minus+commit"
+fi
 echo "[P3-ROLL-4N] parent_candidates=[$PHASE3_PARENT_JOB] parent_selected=${PARENT_JOB_SELECTED:-n/a}"
 echo "[P3-ROLL-4N] parent_checkpoint=$PARENT_CKPT"
 echo "[P3-ROLL-4N] bundle_sha=$ACTUAL_BUNDLE_SHA exact_residual_stages=[$BUNDLE_STAGES]"
@@ -307,7 +336,7 @@ if [ "$SMOKE_MODE" != "1" ] && [ ! -f "$PARENT_CKPT" ]; then
 fi
 
 if [ "$SMOKE_MODE" != "1" ]; then
-  ROLL_LOGDIR="/scratch/u6ex/as1748.u6ex/ARRWM/logs/dmd10k_${DARM}"
+  ROLL_LOGDIR="/scratch/u6qf/as1748.u6qf/ARRWM_straggler/ARRWM/logs/dmd10k_${DARM}"
   ROLL_RUN="dmd10k_${DARM}_j${SLURM_JOB_ID}"
   ROLL_RUN_DIR="$ROLL_LOGDIR/$ROLL_RUN"
   RESUME_LINK="$ROLL_RUN_DIR/phase1_step${PARENT_STEP_PADDED}.pt"

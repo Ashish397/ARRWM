@@ -702,7 +702,7 @@ class ActionForcingDMDTrainer(RollingStaircaseDMDTrainer):
         if getattr(model, "state_probe", None) is not None:
             model.state_probe.to(device=self.device, dtype=self.dtype)
         if getattr(model, "action_critic", None) is not None:
-            model.action_critic.to(device=self.device, dtype=self.dtype)
+            model.action_critic.to(device=self.device, dtype=torch.float32)   # as-designed: fp32 weights, bf16 autocast compute
         if getattr(model, "vae", None) is not None:
             try:
                 model.vae.to(device=self.device)
@@ -732,6 +732,41 @@ class ActionForcingDMDTrainer(RollingStaircaseDMDTrainer):
         # The same attachment point is what makes them round-trip
         # ``state["fake_score"]`` on checkpoint save/restore for free.
         # ------------------------------------------------------------------
+        # 2026-12-12 (user: flash DMD off, "make sure the settings that break are fixed"): with flash_dmd_enabled=false the
+        # t=flash_dmd_gan_t slab is never produced. Every setting that reads it either raised mid-run or SILENTLY fell
+        # back to a different tensor (random-exit chunk / raw rollout). Refuse all of them here, before step 0.
+        if not bool(getattr(self.config, "flash_dmd_enabled", True)):
+            _cfg = self.config
+            _bad = []
+            if bool(getattr(_cfg, "forward_noiser_enabled", False)):
+                if str(getattr(_cfg, "forward_noiser_train_source", "flash")).lower() == "flash":
+                    _bad.append("forward_noiser_train_source=flash (would silently train F on the raw rollout chunk)")
+            # rollout 2 is built for F/G and for the fake score's rollout2_student target (review Dec-12)
+            if (bool(getattr(_cfg, "forward_noiser_enabled", False))
+                    or (bool(getattr(_cfg, "fake_alt_head_enabled", False))
+                        and str(getattr(_cfg, "fake_alt_target_mode", "")).lower() == "rollout2_student")):
+                if str(getattr(_cfg, "forward_noiser_rollout2_source", "legacy")).lower() in ("flash", "legacy"):
+                    _bad.append("forward_noiser_rollout2_source=flash/legacy (flash raises; legacy silently uses the raw chunk)")
+            if bool(getattr(_cfg, "action_critic_aux_enabled", False)):
+                _gx = str(getattr(_cfg, "gen_aux_losses_x0_source", "auto")).lower()
+                if _gx == "flash":
+                    _bad.append("gen_aux_losses_x0_source=flash (raises at the first step)")
+                elif _gx == "auto" and bool(getattr(_cfg, "gen_aux_losses_use_paper_aligned_x0", True)):
+                    _bad.append("gen_aux_losses_x0_source=auto (would silently read the exit-rung chunk instead of flash)")
+            if (bool(getattr(_cfg, "gan_enabled", False))
+                    and str(getattr(_cfg, "ladd_fake_sample_source", "flash") or "flash").lower() == "flash"):
+                _bad.append("gan_enabled=true with ladd_fake_sample_source=flash (the disc would silently fall back to the "
+                            "random exit-rung pred_image as its fake)")
+            _no_finish = not bool(getattr(_cfg, "pix_finish_grad_enabled", False))
+            if _no_finish and bool(getattr(_cfg, "gan_pixel_texture_enabled", False)):
+                _bad.append("gan_pixel_texture_enabled=true with pix_finish_grad_enabled=false (raises at the first step)")
+            if _no_finish and bool(getattr(_cfg, "surrogate_critic_enabled", False)):
+                _bad.append("surrogate_critic_enabled=true with pix_finish_grad_enabled=false (raises once the disc starts)")
+            if (_no_finish and float(getattr(_cfg, "style_gram_loss_weight", 0.0) or 0.0) > 0.0
+                    and str(getattr(_cfg, "style_gram_fake_source", "")).lower() == "pix"):
+                _bad.append("style_gram_fake_source=pix with pix_finish_grad_enabled=false (raises at the first step)")
+            if _bad:
+                raise RuntimeError("flash_dmd_enabled=false but these settings need the flash slab: " + "; ".join(_bad))
         self.gan_of_cfg = dict(getattr(model, "of_cfg", {}))
         self.gan_of_enabled = bool(getattr(model, "gan_of_enabled", False))
         if self.gan_of_enabled:
@@ -1182,7 +1217,7 @@ class ActionForcingDMDTrainer(RollingStaircaseDMDTrainer):
                 if fs_model is not None:
                     fs_param = next(fs_model.parameters(), None)
                     if fs_param is not None:
-                        noiser_dtype = fs_param.dtype
+                        noiser_dtype = torch.float32   # 2026-12-10: fp32 F/G weights (bf16 AdamW steps of ~5e-5 round to zero for |w|>~0.016)
                 model.forward_noiser = model.forward_noiser.to(
                     device=self.device, dtype=noiser_dtype,
                 )
@@ -1214,7 +1249,7 @@ class ActionForcingDMDTrainer(RollingStaircaseDMDTrainer):
                 if fs_model is not None:
                     fs_param = next(fs_model.parameters(), None)
                     if fs_param is not None:
-                        noiser_dtype = fs_param.dtype
+                        noiser_dtype = torch.float32   # 2026-12-10: fp32 F/G weights (bf16 AdamW steps of ~5e-5 round to zero for |w|>~0.016)
                 model.reverse_noiser = model.reverse_noiser.to(
                     device=self.device, dtype=noiser_dtype,
                 )
@@ -2047,6 +2082,42 @@ class ActionForcingDMDTrainer(RollingStaircaseDMDTrainer):
                         file=sys.stderr, flush=True,
                     )
 
+        # ------------------------------------------------------------------
+        # CARN standalone projector (2026-12-06). CARN's teacher_feat loss is
+        # computed in the FROZEN teacher's feature space (WanFeatureProjector
+        # = forward hooks on real_score at ``ladd_feature_blocks``), but that
+        # projector used to be built ONLY inside the GAN discriminator. With
+        # gan_enabled=false CARN found no projector and took a zero-loss
+        # anchor every step (out_proj and Adam moments stayed exactly 0).
+        # ``carn_standalone_projector=true`` builds the same projector without
+        # the discriminator: same teacher, same taps, no trainable parameters.
+        # Default false => byte-identical to before.
+        # ------------------------------------------------------------------
+        self.carn_projector = None
+        if (bool(getattr(self.config, "carn_standalone_projector", False))
+                and self.r3gan_disc is None
+                and bool(getattr(self.model, "forward_noiser_enabled", False))
+                and str(getattr(self.model, "forward_noiser_loss_mode",
+                                "mse")).lower() == "teacher_feat"):
+            from model.ladd_disc import WanFeatureProjector
+            _cp_blocks = [int(b) for b in (
+                getattr(self.config, "ladd_feature_blocks", []) or [])]
+            if not _cp_blocks:
+                raise ValueError(
+                    "carn_standalone_projector=true needs explicit "
+                    "ladd_feature_blocks (the GAN-on recipe used [0,2,4,8,29])."
+                )
+            self.carn_projector = WanFeatureProjector(
+                real_score=self.model.real_score,
+                block_indices=_cp_blocks,
+                backbone=None,
+            )
+            if self.is_main_process:
+                print(
+                    "[CARN-PROJ] standalone frozen-teacher projector built: "
+                    f"taps={_cp_blocks} (gan_enabled={self.gan_enabled})",
+                    file=sys.stderr, flush=True,
+                )
 
         # ------------------------------------------------------------------
         # WP-PIXGAN (B1 / T3) — pixel-space texture PatchGAN critic.
@@ -2478,6 +2549,10 @@ class ActionForcingDMDTrainer(RollingStaircaseDMDTrainer):
         self.streaming_max_length: int = int(
             getattr(self.config, "streaming_max_length", 57)
         )
+        if bool(getattr(self.config, "exclude_block_seams", True)) and \
+                not bool(getattr(self.config, "direction_sampler_enabled", False)):
+            logging.warning("exclude_block_seams is only enforced by the direction window sampler, which is OFF here: "
+                            "training windows MAY contain encoder block seams (docs/block_seams.md)")
         # Phase-B streaming-mode aux wiring is in
         # ``_fwdbwd_streaming_step`` (action-critic z-guidance, R3GAN,
         # SC-DMD all mirror the legacy gen-with-aux block; sliced to
@@ -2647,6 +2722,8 @@ class ActionForcingDMDTrainer(RollingStaircaseDMDTrainer):
             kv_cache_seed_headroom=bool(
                 getattr(cfg, "kv_cache_seed_headroom", False)),
         )
+        # Dec-14 seed pinning: extra KV buffer depth (default 0 = unchanged); see ActionForcingTrainingPipeline.kv_cache_frames.
+        self.pipeline.kv_cache_extra_frames = int(getattr(cfg, "kv_cache_extra_frames", 0) or 0)
         # The ActionForcingDMD model needs the pipeline reference for backward
         # simulation inside generator_loss / critic_loss.
         self.model.inference_pipeline = self.pipeline
@@ -2739,8 +2816,12 @@ class ActionForcingDMDTrainer(RollingStaircaseDMDTrainer):
         # streaming exit draw so the A23 grad path always has a finish rung
         # to attach to. Default False = byte-identical (the pipeline call
         # site's previous hardcoded value). This CHANGES THE DMD EXIT
-        # DISTRIBUTION when on -- probe/diagnostic use only, never a
-        # default. Same set-unconditionally + WARNING-echo discipline as
+        # DISTRIBUTION when on. NOTE (2026-12-11 audit): despite the original
+        # "probe only" intent, the PRODUCTION recipe sets it (August BASE_COMMON):
+        # the commit-aligned GAN/critic path requires every generated frame to have
+        # a live finish graph (see _gan_carn_commit_align). Consequence: DMD exits
+        # at rungs {1000,625,357}; the final 208 step is shaped only by the critic
+        # and GAN on the commit. Same set-unconditionally + WARNING-echo discipline as
         # the A23 gate above (same silent-no-op plumbing hazard).
         # ------------------------------------------------------------------
         self.pipeline.exit_exclude_last_rung = bool(
@@ -2956,6 +3037,14 @@ class ActionForcingDMDTrainer(RollingStaircaseDMDTrainer):
             getattr(cfg, "critic_updates_per_step", 1)
         )
         self.critic_optimizer: Optional[torch.optim.Optimizer] = None
+        if bool(getattr(cfg, "action_critic_pass1_train", False)) and (
+            not self.action_critic_loss_active
+            or bool(getattr(self, "action_critic_freeze", False))
+            or self.model.action_critic is None
+        ):
+            raise RuntimeError(
+                "action_critic_pass1_train=true needs the ONLINE critic: action_critic_aux_enabled=true, "
+                "action_critic_freeze=false and action_teacher_mode != off (otherwise the action loss is silently off)")
         # ``action_critic_freeze`` (default False) keeps ``critic_
         # optimizer is None``: the frozen critic must never step, and
         # its params carry ``requires_grad=False`` so the
@@ -2971,6 +3060,8 @@ class ActionForcingDMDTrainer(RollingStaircaseDMDTrainer):
             critic_betas = tuple(
                 getattr(cfg, "critic_betas", getattr(cfg, "betas", [0.9, 0.999]))
             )
+            if getattr(cfg, "critic_beta1", None) is not None:      # scalar keys (no list on the command line)
+                critic_betas = (float(cfg.critic_beta1), float(getattr(cfg, "critic_beta2", critic_betas[1])))
             critic_eps = float(getattr(cfg, "critic_eps", getattr(cfg, "eps", 1e-8)))
             critic_wd = float(
                 getattr(cfg, "critic_weight_decay", getattr(cfg, "weight_decay", 0.0))
@@ -2996,6 +3087,8 @@ class ActionForcingDMDTrainer(RollingStaircaseDMDTrainer):
             )
             if self.is_main_process:
                 n_params = sum(p.numel() for p in critic_params)
+                logging.info("[ActionForcing] Action critic optimizer: betas=%s eps=%.1e max_grad_norm=%.2f",
+                             tuple(float(b) for b in critic_betas), critic_eps, self.critic_max_grad_norm)
                 logging.info(
                     "[ActionForcing] Action critic optimizer built: "
                     "AdamW lr=%.2e wd=%.4f params=%d (z_loss_weight=%.4f, "
@@ -3170,6 +3263,68 @@ class ActionForcingDMDTrainer(RollingStaircaseDMDTrainer):
             )
         self.disc_holdout_probe_every = _dhp_every
         self.r3gan_optimizer: Optional[torch.optim.Optimizer] = None
+        # As-designed minimal pixel GAN (2026-12-10, docs/PAPER2_REVIEW_1012.md): frozen VGG relu1_2/2_2 x3 scales,
+        # orderless texture head, relativistic loss + exact R1/R2 (R3GAN), generator gradient through the REAL VAE
+        # decoder at full frame. Replaces the LADD/surrogate GAN when pixel_gan_minimal=true (gan_enabled must be false).
+        self.pixel_gan = None
+        self.pixel_gan_optimizer = None
+        if bool(getattr(self.config, "pixel_gan_minimal", False)):
+            if bool(getattr(self.config, "gan_enabled", False)):
+                raise ValueError("pixel_gan_minimal=true requires gan_enabled=false (the old LADD GAN)")
+            from model.pixel_gan import PixelGAN
+            _crop = getattr(self.config, "pixel_gan_crop_hw", [192, 256])
+            self.pixel_gan = PixelGAN(
+                vgg_weights=getattr(self.config, "pixel_gan_vgg_weights", None),
+                scales=int(getattr(self.config, "pixel_gan_scales", 3)),
+                crop_hw=(int(_crop[0]), int(_crop[1])),
+                crops_per_image=int(getattr(self.config, "pixel_gan_crops_per_image", 4)),
+                frames_per_clip=int(getattr(self.config, "pixel_gan_frames_per_clip", 5)),
+                gamma=float(getattr(self.config, "pixel_gan_gamma", 1.0)),
+                vgg_taps=tuple(getattr(self.config, "pixel_gan_vgg_taps", ["relu1_2", "relu2_2"])),
+                stat_proj=int(getattr(self.config, "pixel_gan_stat_proj", 32)),
+                stat_hidden=int(getattr(self.config, "pixel_gan_stat_hidden", 128)),
+                patch_taps=tuple(getattr(self.config, "pixel_gan_patch_taps", []) or []),
+                patch_dim=int(getattr(self.config, "pixel_gan_patch_dim", 256)),
+                # Dec-12 (user): frozen DINOv2 ViT-S/14 branch next to VGG on the same pixel crops (default off).
+                dino_enabled=bool(getattr(self.config, "pixel_gan_dino_enabled", False)),
+                dino_repo=getattr(self.config, "pixel_gan_dino_repo",
+                                  "/scratch/u6ye/as1748.u6ye/torch_home/hub/facebookresearch_dinov2_main"),
+                dino_weights=getattr(self.config, "pixel_gan_dino_weights",
+                                     "/scratch/u6ye/as1748.u6ye/torch_home/hub/checkpoints/dinov2_vits14_pretrain.pth"),
+                dino_layers=tuple(int(i) for i in (getattr(self.config, "pixel_gan_dino_layers", [2, 5, 8, 11]) or [])),
+                dino_head_dim=int(getattr(self.config, "pixel_gan_dino_head_dim", 256)),
+                dino_gamma=(None if getattr(self.config, "pixel_gan_dino_gamma", None) is None
+                            else float(getattr(self.config, "pixel_gan_dino_gamma"))),
+                dino_weight=float(getattr(self.config, "pixel_gan_dino_weight", 1.0)),
+                # Dec-13 (user): DINO-only pixel GAN (no VGG branch at all) when pixel_gan_vgg_enabled=false
+                vgg_enabled=bool(getattr(self.config, "pixel_gan_vgg_enabled", True)),
+                # Dec-14: context-conditioned D (projection term on the patch head + mismatched-context negatives)
+                cond_enabled=bool(getattr(self.config, "pixel_gan_cond_enabled", False)),
+            ).to(self.device)
+            if self.is_main_process:
+                _np = sum(p_.numel() for p_ in self.pixel_gan.head_parameters())
+                print(f"[pixel-gan] dino={self.pixel_gan.dino_enabled} dino_weight={self.pixel_gan.dino_weight} dino_gamma={self.pixel_gan.dino_gamma} "
+                      f"dino_head params={(sum(p_.numel() for p_ in self.pixel_gan.dino_head.parameters()) / 1e6) if self.pixel_gan.dino_head is not None else 0:.2f}M")
+                print(f"[pixel-gan] vgg={self.pixel_gan.vgg_enabled} head params={_np/1e6:.2f}M "
+                      f"taps={list(self.pixel_gan.head.tap_names) if self.pixel_gan.head is not None else []} "
+                      f"patch={list(getattr(self.config, 'pixel_gan_patch_taps', []) or [])} "
+                      f"d_steps={int(getattr(self.config, 'pixel_gan_d_steps', 1))} gamma={self.pixel_gan.gamma}")
+            if dist.is_initialized() and dist.get_world_size() > 1:
+                with torch.no_grad():
+                    for _p in list(self.pixel_gan.head_parameters()) + list(self.pixel_gan.buffers()):
+                        dist.broadcast(_p.data, src=0)     # one discriminator, not one per rank
+            self.pixel_gan_optimizer = torch.optim.Adam(
+                list(self.pixel_gan.head_parameters()),
+                lr=float(getattr(self.config, "gan_lr", 2e-4)), betas=(0.0, 0.9),
+            )
+            if (int(getattr(self.config, "gan_grad_telemetry_every", 0) or 0) > 0
+                    or float(getattr(self.config, "pixel_gan_target_ratio", 0.0) or 0.0) > 0):
+                self.model._probe_want_anchor = True     # Dec-12: lets the telemetry / adaptive weight split pure DMD
+            if self.is_main_process:
+                logging.info("[PixelGAN] minimal R3GAN built: head params=%d weight=%.4g start=%d",
+                             sum(p.numel() for p in self.pixel_gan.head_parameters()),
+                             float(getattr(self.config, "pixel_gan_weight", 0.0)),
+                             int(getattr(self.config, "pixel_gan_start_step", 0)))
         if self.gan_enabled and self.r3gan_disc is not None:
             disc_lr = float(getattr(cfg, "gan_lr", 2e-4))
             disc_betas = tuple(
@@ -3692,6 +3847,7 @@ class ActionForcingDMDTrainer(RollingStaircaseDMDTrainer):
         # opens (no-op when no schedule configured).
         self._apply_attn_size_if_changed()
 
+        generator_log_dict = {}   # 2026-12-11: defined before the first iter (a resume can start on a critic-only step)
         while self.step < max_steps:
             # CF-parity #5: put the whole DMD module in eval mode at the
             # start of each iter to suppress any latent randomness
@@ -3716,6 +3872,9 @@ class ActionForcingDMDTrainer(RollingStaircaseDMDTrainer):
                     max_total_rollout_frames=max_total_rollout_frames,
                     cf_dmdctx=cf_dmdctx,
                 )
+                if getattr(self, "_update_guard_pending", None) and isinstance(generator_log_dict, dict):
+                    generator_log_dict.update(self._update_guard_pending)   # review r2 #1: surface guard windows
+                    self._update_guard_pending = None
 
             # Always run the critic step (CF parity).
             critic_log_dict = self._fwdbwd_one_step(
@@ -3861,6 +4020,12 @@ class ActionForcingDMDTrainer(RollingStaircaseDMDTrainer):
                 and self.fake_score_ema_weight > 0.0
             ):
                 self._maybe_ema_fake_score_from_generator()
+
+            # 2026-12-11 weight-update guard (utils/update_guard.py): fail FAST if a module that should train stopped
+            # moving (the bf16 rounding bug froze ~72% of the student for a whole 8-node run) or a frozen one moved.
+            _guard_logs = self._update_guard_check()
+            if _guard_logs and isinstance(generator_log_dict, dict):
+                generator_log_dict.update(_guard_logs)
 
             # ----- Online real_teacher: clip + step + zero -----
             real_teacher_grad_norm_val = 0.0
@@ -4332,7 +4497,9 @@ class ActionForcingDMDTrainer(RollingStaircaseDMDTrainer):
                             self._gan_dwins_tripwire = _tw
                         if _tw.observe(
                             int(self.step),
-                            gan_log_lookup(generator_log_dict, "d_loss"),
+                            # 2026-12-07: was "d_loss", which matches no logged key (the keys are
+                            # train/r3gan_d_loss[_<mode>]), so the D-wins alarm never observed anything.
+                            gan_log_lookup(generator_log_dict, "train/r3gan_d_loss"),
                         ):
                             logging.warning(_tw.message())
                         generator_log_dict.update(_tw.logs())
@@ -4626,7 +4793,11 @@ class ActionForcingDMDTrainer(RollingStaircaseDMDTrainer):
 
         if self.is_main_process:
             logging.info("[ActionForcing] Training complete (step=%d).", self.step)
-            self._save_checkpoint()
+            # Dec-13 (user: smokes must not write checkpoints -- 47 GB each): save_final_checkpoint=false skips it.
+            if bool(getattr(self.config, "save_final_checkpoint", True)):
+                self._save_checkpoint()
+            else:
+                logging.info("[ActionForcing] save_final_checkpoint=false: no end-of-training checkpoint.")
 
     # ------------------------------------------------------------------
     # Checkpoint save/resume — extend the parent to persist auxiliary
@@ -4636,6 +4807,15 @@ class ActionForcingDMDTrainer(RollingStaircaseDMDTrainer):
     # multi-GB checkpoint at every save.
     # ------------------------------------------------------------------
     def _save_checkpoint(self) -> None:
+        # Dec-12: the final step used to be written up to THREE times to the same path (the periodic save when
+        # max_steps % checkpoint_interval == 0, the "Training complete" save, then the parent train()'s save); 40-47 GB
+        # each, and the duplicate write died mid-file on a near-full scratch (smoke j9313280). Save each step once.
+        if getattr(self, "_ckpt_saved_step", None) == int(self.step):
+            if self.is_main_process:
+                logging.info("[ActionForcing] checkpoint for step %d already written; skipping duplicate save.",
+                             int(self.step))
+            return
+        self._ckpt_saved_step = int(self.step)
         eval_path_template = getattr(
             self.config, "eval_checkpoint_path", None,
         )
@@ -4681,8 +4861,19 @@ class ActionForcingDMDTrainer(RollingStaircaseDMDTrainer):
                 )
             return
 
+        # Dec-16 (speed review): checkpoint_single_write=true folds the auxiliary state below into the parent's
+        # dict before its one torch.save (via _aux_checkpoint_state), instead of writing the ~47 GB file, loading it
+        # back and writing it again (3 I/O passes -> 1). Same keys, same tensors. Default false = old path, unchanged.
+        self._aux_appended_inline = None
         super()._save_checkpoint()
         if not self.is_main_process:
+            return
+        if bool(getattr(self.config, "checkpoint_single_write", False)):
+            _inl = self._aux_appended_inline
+            self._aux_appended_inline = None
+            if _inl:
+                logging.info("[ActionForcing] Auxiliary state written inline (single write) to %s: %s",
+                             self._checkpoint_path(self.step), ", ".join(_inl))
             return
         # Fast-path for the common DMD/GAN recipe: all of its state was
         # already written by the parent.
@@ -4690,6 +4881,7 @@ class ActionForcingDMDTrainer(RollingStaircaseDMDTrainer):
             self.action_critic_loss_active
             or self.real_teacher_train_online
             or self.state_probe_aux_active
+            or getattr(self, "pixel_gan", None) is not None    # 2026-12-11 (review M7): never skip the pixel-GAN state
         ):
             return
         path = self._checkpoint_path(self.step)
@@ -4703,6 +4895,34 @@ class ActionForcingDMDTrainer(RollingStaircaseDMDTrainer):
                 "auxiliary append: %s. Skipping.", exc,
             )
             return
+        appended = self._append_aux_state(state)
+        if not appended:
+            return
+        torch.save(state, path)
+        logging.info(
+            "[ActionForcing] Appended state to %s: %s",
+            path, ", ".join(appended),
+        )
+
+    def _aux_checkpoint_needed(self) -> bool:
+        return bool(
+            self.action_critic_loss_active
+            or self.real_teacher_train_online
+            or self.state_probe_aux_active
+            or getattr(self, "pixel_gan", None) is not None
+        )
+
+    def _aux_checkpoint_state(self, state: dict) -> None:
+        """Hook called by the parent _save_checkpoint just before its torch.save (rank 0 only).
+        Active only with checkpoint_single_write=true; otherwise the old load-append-rewrite path runs."""
+        if not bool(getattr(self.config, "checkpoint_single_write", False)):
+            return
+        if not self._aux_checkpoint_needed():
+            return
+        self._aux_appended_inline = self._append_aux_state(state)
+
+    def _append_aux_state(self, state: dict) -> list:
+        """Add the auxiliary modules the parent does not own to ``state``; return the keys added."""
         appended = []
         if self.action_critic_loss_active:
             ac = self.model.action_critic
@@ -4756,13 +4976,11 @@ class ActionForcingDMDTrainer(RollingStaircaseDMDTrainer):
                     self.real_teacher_optimizer.state_dict()
                 )
                 appended.append("real_teacher_optimizer")
-        if not appended:
-            return
-        torch.save(state, path)
-        logging.info(
-            "[ActionForcing] Appended state to %s: %s",
-            path, ", ".join(appended),
-        )
+        if getattr(self, "pixel_gan", None) is not None:          # as-designed minimal GAN (2026-12-10)
+            state["pixel_gan"] = self.pixel_gan.state_dict()
+            state["pixel_gan_optimizer"] = self.pixel_gan_optimizer.state_dict()
+            appended += ["pixel_gan", "pixel_gan_optimizer"]
+        return appended
 
     def _of_verify_disc_resume(self) -> None:
         """Say out loud whether the One-Forcing disc actually resumed.
@@ -4900,6 +5118,7 @@ class ActionForcingDMDTrainer(RollingStaircaseDMDTrainer):
             or getattr(self, "surrogate_critic_enabled", False)
             or self.real_teacher_train_online
             or self.state_probe_aux_active
+            or getattr(self, "pixel_gan", None) is not None    # 2026-12-11 (review r2 #6): never drop the pixel GAN
         ):
             return
         if not bool(getattr(self.config, "auto_resume", False)):
@@ -4920,7 +5139,12 @@ class ActionForcingDMDTrainer(RollingStaircaseDMDTrainer):
         if self.action_critic_loss_active:
             ac = self.model.action_critic
             ac_module = ac.module if isinstance(ac, DDP) else ac
-            if ac_module is not None and "action_critic" in state:
+            if bool(getattr(self, "action_critic_freeze", False)):
+                # As-designed (2026-12-10): a frozen critic is ALWAYS v14e's (loaded at init); never overwrite it from a
+                # run/parent checkpoint (the paper-2 parents saved a 2-wide critic that cannot load into the 8-wide one).
+                if self.is_main_process:
+                    logging.info("resume: action_critic NOT reloaded (frozen v14e critic)")
+            elif ac_module is not None and "action_critic" in state:
                 ac_missing, ac_unexpected = ac_module.load_state_dict(
                     state["action_critic"], strict=False,
                 )
@@ -4968,6 +5192,11 @@ class ActionForcingDMDTrainer(RollingStaircaseDMDTrainer):
                             "resume: state_probe_optimizer load failed: %s. "
                             "Starting state_probe optim from fresh state.", exc,
                         )
+        if getattr(self, "pixel_gan", None) is not None and "pixel_gan" in state:   # as-designed minimal GAN
+            self.pixel_gan.load_state_dict(state["pixel_gan"], strict=True)
+            self.pixel_gan_optimizer.load_state_dict(state["pixel_gan_optimizer"])
+            if self.is_main_process:
+                logging.info("resume: pixel_gan + optimizer restored")
         if self.gan_enabled and self.r3gan_disc is not None:
             disc_module = (
                 self.r3gan_disc_ddp.module if self.r3gan_disc_ddp is not None
@@ -5189,16 +5418,75 @@ class ActionForcingDMDTrainer(RollingStaircaseDMDTrainer):
                         )
         # CARN-cycle: restore the reverse noiser G + its optimizer.
         _rn = getattr(self.model, "reverse_noiser", None)
+        _rn_init = str(getattr(self.config, "reverse_noiser_init_path", "") or "")
+        _rn_fresh = True
         if _rn is not None and "reverse_noiser" in state:
             _rn_mod = _rn.module if hasattr(_rn, "module") else _rn
-            rn_missing, rn_unexpected = _rn_mod.load_state_dict(
-                state["reverse_noiser"], strict=False,
-            )
+            _cur = _rn_mod.state_dict()
+            _same = all(k in _cur and tuple(_cur[k].shape) == tuple(v.shape) for k, v in state["reverse_noiser"].items())
+            if _same:
+                rn_missing, rn_unexpected = _rn_mod.load_state_dict(
+                    state["reverse_noiser"], strict=False,
+                )
+            else:
+                # 2026-12-10: a checkpoint G of a different architecture (e.g. the conv G vs the new multi-scale G)
+                # is not loaded; G stays at its identity initialisation and its optimiser starts fresh.
+                rn_missing, rn_unexpected = list(_cur.keys()), []
+                state = dict(state)
+                state.pop("reverse_noiser_optimizer", None)
+                if self.is_main_process:
+                    logging.info("resume: reverse_noiser architecture differs from the checkpoint -> fresh G")
+            # The arm's OWN checkpoint matches G exactly (no missing keys); a parent with a different G (e.g. the conv
+            # G of the CW parent) leaves every key missing.
+            _rn_fresh = len(rn_missing) > 0
             if self.is_main_process:
                 logging.info(
                     "resume: reverse_noiser missing=%d unexpected=%d",
                     len(rn_missing), len(rn_unexpected),
                 )
+        # Dec-08: force the warm start when the resumed G is inert (e.g. the paper model's never-trained CARN) -- but ONLY
+        # when resuming from the staged PARENT (a symlink in the run dir), never from this run's own checkpoint.
+        _from_parent = bool(getattr(path, "is_symlink", lambda: False)())
+        _force_init = bool(getattr(self.config, "reverse_noiser_init_force", False)) and _from_parent
+        if _force_init:
+            _rn_fresh = True
+        if _rn is not None and _rn_init and _rn_fresh:
+            # 2026-12-08 (opt-in): warm-start G from an offline-pretrained state dict (CARN trained on matched 3- vs
+            # 2-real-seed-chunk rollout pairs). Applied ONLY when G did not come from this arm's own checkpoint, so an
+            # in-allocation resume keeps the online-trained G. Strict: the shapes must match exactly.
+            _rn_mod = _rn.module if hasattr(_rn, "module") else _rn
+            _init_sd = torch.load(_rn_init, map_location="cpu", weights_only=False)
+            if isinstance(_init_sd, dict) and "state_dict" in _init_sd:
+                _init_sd = _init_sd["state_dict"]
+            _rn_mod.load_state_dict(_init_sd, strict=True)
+            state = dict(state)
+            state.pop("reverse_noiser_optimizer", None)   # fresh G optimiser for the warm-started G
+            if self.is_main_process:
+                logging.info("resume: reverse_noiser WARM-START from %s (%d tensors)", _rn_init, len(_init_sd))
+                import sys as _sys
+                print(f"[CARN-INIT] reverse_noiser warm-started from {_rn_init}", file=_sys.stderr, flush=True)
+        elif _rn is not None and _rn_init and self.is_main_process:
+            import sys as _sys
+            print(f"[CARN-INIT] NOT applied: reverse_noiser loaded from the resumed checkpoint (all keys matched); "
+                  f"init path {_rn_init} ignored", file=_sys.stderr, flush=True)
+        _fn_init = str(getattr(self.config, "forward_noiser_init_path", "") or "")
+        _fn_net = getattr(self.model, "forward_noiser", None)
+        if _fn_net is not None and _fn_init:
+            # Dec-08 (opt-in): warm-start F as well (same file format as reverse_noiser_init_path). Always applied when
+            # set together with reverse_noiser_init_force, else only when G was warm-started (a fresh branch).
+            if _force_init or (_rn_init and _rn_fresh):
+                _fn_mod = _fn_net.module if hasattr(_fn_net, "module") else _fn_net
+                _fsd = torch.load(_fn_init, map_location="cpu", weights_only=False)
+                if isinstance(_fsd, dict) and "state_dict" in _fsd:
+                    _fsd = _fsd["state_dict"]
+                _fn_mod.load_state_dict(_fsd, strict=True)
+                _fopt = getattr(self, "forward_noiser_optimizer", None)
+                if _fopt is not None:
+                    _fopt.state.clear()   # fresh Adam moments for the warm-started F
+                if self.is_main_process:
+                    import sys as _sys
+                    print(f"[CARN-INIT] forward_noiser warm-started from {_fn_init}", file=_sys.stderr, flush=True)
+        if _rn is not None and "reverse_noiser" in state:
             _rn_opt = getattr(self, "reverse_noiser_optimizer", None)
             if _rn_opt is not None and "reverse_noiser_optimizer" in state:
                 try:
@@ -5286,9 +5574,19 @@ class ActionForcingDMDTrainer(RollingStaircaseDMDTrainer):
     # ------------------------------------------------------------------
     def _weighted_z_mse(self, pred_z: torch.Tensor, target_z: torch.Tensor) -> torch.Tensor:
         w = torch.ones(pred_z.shape[-1], device=pred_z.device, dtype=pred_z.dtype)
-        for dim_idx in self.action_critic_dims:
-            w[dim_idx] = 2.0
+        if bool(getattr(self.config, "critic_v14e_8d", True)):
+            w[0:2] = 2.0                    # v14e: the two commanded dims (throttle, steer) at 2, scene dims at 1
+        else:
+            for dim_idx in self.action_critic_dims:
+                w[dim_idx] = 2.0
         return (w * (pred_z - target_z) ** 2).mean()
+
+    def _v14e_guidance_mse(self, gen_pred_z: torch.Tensor, chunk_actions: torch.Tensor) -> torch.Tensor:
+        """Dec-10: v14e generator guidance = MSE(dims 0-1) + extra_w * MSE(dims 2-7), each vs the chunk's GT code."""
+        extra_w = float(getattr(self.config, "action_critic_extra_dim_weight", 0.3333))
+        ca = chunk_actions.to(gen_pred_z.dtype)
+        return (F.mse_loss(gen_pred_z[:, :, 0:2], ca[:, :, 0:2])
+                + extra_w * F.mse_loss(gen_pred_z[:, :, 2:8], ca[:, :, 2:8]))
 
     def _slice_actions_for_critic(self, actions: torch.Tensor) -> torch.Tensor:
         """Slice the action stream's last dim down to ``action_critic_dims``.
@@ -5523,8 +5821,14 @@ class ActionForcingDMDTrainer(RollingStaircaseDMDTrainer):
         n_chunks: int,
         current_step: int,
         zero: torch.Tensor,
+        live: bool = False,
     ):
         """Gen-side z-guidance with a FROZEN critic (no critic update).
+
+        ``live=True`` (2026-12-18, action_critic_pass1_train): the same guidance through the ONLINE critic on an
+        iteration that does not train it. The critic's parameters are switched to requires_grad=False for the
+        forward (as the online branch does) so the generator's backward leaves no gradient on them, and the online
+        branch's warm-up scale applies.
 
         Reached only when ``action_critic_freeze=true``. Identical
         arithmetic to the guidance branch of
@@ -5549,35 +5853,41 @@ class ActionForcingDMDTrainer(RollingStaircaseDMDTrainer):
             if isinstance(self.model.action_critic, DDP)
             else self.model.action_critic
         )
-        warmup_start = self.warmup_steps_for_guidance
-        if current_step < warmup_start:
-            guidance_scale = 0.0
-        elif self.z_guidance_warmup_steps > 0:
-            ramp = min(
-                1.0,
-                (current_step - warmup_start)
-                / max(1, self.z_guidance_warmup_steps),
-            )
-            guidance_scale = ramp * self.generator_action_z_guidance_weight
-        else:
-            guidance_scale = self.generator_action_z_guidance_weight
+        # As-designed (2026-12-10, user): the frozen v14e critic guides from the first step -- no warmup, no ramp.
+        guidance_scale = (
+            self._online_guidance_scale(current_step) if live
+            else self.generator_action_z_guidance_weight
+        )
 
         if guidance_scale > 0:
-            # No requires_grad_ toggling: the critic was frozen once in
+            # No requires_grad_ toggling for the FROZEN critic: it was frozen once in
             # ``_build_model`` and must STAY frozen. (The online path's
             # ``finally: requires_grad_(True)`` would otherwise re-arm
-            # grad accumulation on ~57M params every step.)
+            # grad accumulation on ~57M params every step.) The LIVE critic is switched off for this
+            # forward only and re-armed in the finally below.
+            if live:
+                critic_for_guidance.requires_grad_(False)
             with torch.amp.autocast(
                 device_type="cuda", dtype=torch.bfloat16, enabled=True,
             ):
+              try:
                 gen_pred_z = critic_for_guidance(
                     pred_x0, chunk_t, chunk_actions,
                 )
+              finally:
+                if live:
+                    critic_for_guidance.requires_grad_(True)
+            with torch.amp.autocast(
+                device_type="cuda", dtype=torch.bfloat16, enabled=True,
+            ):
                 gen_pred_z = gen_pred_z[:, :n_chunks]
-                gen_z2z7 = gen_pred_z[:, :, self.action_critic_dims]
-                gen_z_loss = F.mse_loss(
-                    gen_z2z7, chunk_actions.to(gen_z2z7.dtype),
-                )
+                if bool(getattr(self.config, "critic_v14e_8d", True)):
+                    gen_z_loss = self._v14e_guidance_mse(gen_pred_z, chunk_actions)
+                else:
+                    gen_z2z7 = gen_pred_z[:, :, self.action_critic_dims]
+                    gen_z_loss = F.mse_loss(
+                        gen_z2z7, chunk_actions.to(gen_z2z7.dtype),
+                    )
                 generator_action_loss = guidance_scale * gen_z_loss
         else:
             gen_z_loss = zero
@@ -5596,9 +5906,20 @@ class ActionForcingDMDTrainer(RollingStaircaseDMDTrainer):
             "train/teacher_z7_mean": 0.0,
             "train/z_guidance_scale": float(guidance_scale),
             "train/teacher_unavailable": 0.0,
-            "train/action_critic_frozen": 1.0,
+            "train/action_critic_frozen": 0.0 if live else 1.0,
         }
         return generator_action_loss, logs, None
+
+    def _online_guidance_scale(self, current_step: int) -> float:
+        """Generator-side action-guidance weight of the ONLINE critic at ``current_step`` (warm-up, then ramp):
+        the same rule as the guidance branch of ``_compute_action_critic_losses``."""
+        warmup_start = self.warmup_steps_for_guidance
+        if current_step < warmup_start:
+            return 0.0
+        if self.z_guidance_warmup_steps > 0:
+            ramp = min(1.0, (current_step - warmup_start) / max(1, self.z_guidance_warmup_steps))
+            return float(ramp * self.generator_action_z_guidance_weight)
+        return float(self.generator_action_z_guidance_weight)
 
     def _compute_action_critic_losses(
         self,
@@ -5606,8 +5927,14 @@ class ActionForcingDMDTrainer(RollingStaircaseDMDTrainer):
         target_action_z: torch.Tensor,
         chunk_t: torch.Tensor,
         current_step: int,
+        train_critic: bool = True,
+        teacher_context: Optional[torch.Tensor] = None,
     ):
         """Train the action critic and return generator z-guidance loss.
+
+        2026-12-18: ``train_critic=False`` with an online critic = guidance only through the live critic (no
+        teacher, no critic update). ``teacher_context`` = the K true preceding latents of ``pred_x0``: the teacher
+        then decodes warm (never cold) instead of the parent's cold fp32 decode. Both must be rank-uniform.
 
         Args:
             pred_x0: ``[B, F, C, H, W]`` student rollout pred (graph-
@@ -5661,7 +5988,7 @@ class ActionForcingDMDTrainer(RollingStaircaseDMDTrainer):
         # flag, so it is rank-uniform by construction: every rank takes
         # the same branch and the collective count stays matched.
         frozen_critic = bool(getattr(self, "action_critic_freeze", False))
-        if frozen_critic:
+        if frozen_critic or not train_critic:
             teacher_z_8d = None
             chunk_actions = chunk_actions[:, :n_chunks]
             chunk_t = chunk_t[:, :n_chunks]
@@ -5672,9 +5999,18 @@ class ActionForcingDMDTrainer(RollingStaircaseDMDTrainer):
                 n_chunks=n_chunks,
                 current_step=current_step,
                 zero=zero,
+                live=not frozen_critic,
             )
 
-        teacher_z_8d = self._compute_teacher_z_per_slot(pred_x0.detach())
+        _teacher_err = None
+        if teacher_context is not None:
+            try:
+                teacher_z_8d = self._compute_teacher_z_per_slot(pred_x0.detach(), context=teacher_context)
+            except Exception as _te:        # raised below on EVERY rank, after the flag all-reduce (no one-rank hang)
+                teacher_z_8d, _teacher_err = None, f"{type(_te).__name__}: {_te}"   # text only: no traceback kept alive
+                logging.error("action teacher failed on this rank: %s: %s", type(_te).__name__, _te)
+        else:
+            teacher_z_8d = self._compute_teacher_z_per_slot(pred_x0.detach())
         # Cross-rank coordination: if ANY rank's teacher failed
         # (cotracker / VAE / ss_vae error on this rank's pred_x0), ALL
         # ranks must skip aux training together. Otherwise the failing
@@ -5692,6 +6028,10 @@ class ActionForcingDMDTrainer(RollingStaircaseDMDTrainer):
             any_unavailable = bool(int(flag_t.item()))
         else:
             any_unavailable = bool(local_unavailable)
+        if any_unavailable and teacher_context is not None:
+            raise RuntimeError(
+                "action_critic_pass1_train: the action teacher produced no reading on at least one rank "
+                f"(this rank: {'ok' if not local_unavailable else (_teacher_err or getattr(self, '_teacher_failure_reasons', None))})")
         if any_unavailable:
             # Skip aux loss on every rank this iter; teacher_unavailable
             # log fires only on the rank(s) that actually failed.
@@ -5734,6 +6074,7 @@ class ActionForcingDMDTrainer(RollingStaircaseDMDTrainer):
         critic_z_loss = zero
         critic_loss_k = zero
         pred_z = None
+        _critic_z_loss_first = None
         for _k in range(max(1, self.critic_updates_per_step)):
             self.critic_optimizer.zero_grad(set_to_none=True)
             with torch.amp.autocast(
@@ -5751,12 +6092,15 @@ class ActionForcingDMDTrainer(RollingStaircaseDMDTrainer):
                 critic_loss_k = (
                     self.action_critic_z_loss_weight * critic_z_loss
                 )
+            if _critic_z_loss_first is None:
+                _critic_z_loss_first = float(critic_z_loss.detach().item())
             critic_loss_k.backward()
             if self.critic_max_grad_norm is not None and self.critic_max_grad_norm > 0:
-                torch.nn.utils.clip_grad_norm_(
+                self._critic_last_grad_norm = float(torch.nn.utils.clip_grad_norm_(
                     critic_for_guidance.parameters(), self.critic_max_grad_norm,
-                )
+                ))
             self.critic_optimizer.step()
+            self._critic_updates_total = int(getattr(self, "_critic_updates_total", 0)) + 1
 
         # --- Generator z-guidance (frozen critic, grad through pred) ---
         warmup_start = self.warmup_steps_for_guidance
@@ -5783,11 +6127,14 @@ class ActionForcingDMDTrainer(RollingStaircaseDMDTrainer):
                         pred_x0, chunk_t, chunk_actions,
                     )
                     gen_pred_z = gen_pred_z[:, :n_chunks]
-                    gen_z2z7 = gen_pred_z[:, :, self.action_critic_dims]
-                    target_z2z7 = chunk_actions
-                    gen_z_loss = F.mse_loss(
-                        gen_z2z7, target_z2z7.to(gen_z2z7.dtype),
-                    )
+                    if bool(getattr(self.config, "critic_v14e_8d", True)):
+                        gen_z_loss = self._v14e_guidance_mse(gen_pred_z, chunk_actions)
+                    else:
+                        gen_z2z7 = gen_pred_z[:, :, self.action_critic_dims]
+                        target_z2z7 = chunk_actions
+                        gen_z_loss = F.mse_loss(
+                            gen_z2z7, target_z2z7.to(gen_z2z7.dtype),
+                        )
                     generator_action_loss = guidance_scale * gen_z_loss
             finally:
                 critic_for_guidance.requires_grad_(True)
@@ -5821,6 +6168,25 @@ class ActionForcingDMDTrainer(RollingStaircaseDMDTrainer):
             "train/z_guidance_scale": float(guidance_scale),
             "train/teacher_unavailable": 0.0,
         }
+        # 2026-12-18: what the smoke must see -- the critic's error BEFORE this iteration's updates, and the
+        # teacher's (tracker's) reading of this rollout against the ride's true code, throttle (dim 0) / steer (dim 1).
+        logs["train/critic_z_loss_first"] = float(_critic_z_loss_first) if _critic_z_loss_first is not None else 0.0
+        logs["train/critic_grad_norm"] = float(getattr(self, "_critic_last_grad_norm", 0.0))
+        logs["train/critic_updates_total"] = float(getattr(self, "_critic_updates_total", 0))
+        logs["train/critic_lr"] = float(self.critic_optimizer.param_groups[0]["lr"])
+        _tm = getattr(self, "_teacher_last_ms", None)
+        if isinstance(_tm, dict):
+            logs["train/teacher_ms_decode"] = float(_tm.get("decode", 0.0))
+            logs["train/teacher_ms_tracker"] = float(_tm.get("tracker", 0.0))
+        if int(teacher_z_8d.shape[-1]) >= 2 and int(chunk_actions.shape[-1]) >= 2:
+            with torch.no_grad():
+                _tz, _ya = teacher_z_8d.float(), chunk_actions.float()
+                logs["train/teacher_true_mae_thr"] = float((_tz[..., 0] - _ya[..., 0]).abs().mean().item())
+                logs["train/teacher_true_mae_steer"] = float((_tz[..., 1] - _ya[..., 1]).abs().mean().item())
+                logs["train/teacher_thr_mean"] = float(_tz[..., 0].mean().item())
+                logs["train/true_thr_mean"] = float(_ya[..., 0].mean().item())
+                logs["train/teacher_steer_mean"] = float(_tz[..., 1].mean().item())
+                logs["train/true_steer_mean"] = float(_ya[..., 1].mean().item())
         return generator_action_loss, logs, teacher_z_8d
 
     # ------------------------------------------------------------------
@@ -6358,6 +6724,497 @@ class ActionForcingDMDTrainer(RollingStaircaseDMDTrainer):
             )
         return model
 
+    def _update_guard_check(self) -> dict:
+        """Build (lazily, once every module/optimizer exists) and run the weight-update guard. Off with
+        update_guard=false (e.g. probes that run with lr 0). Must run on EVERY rank every step (it all-reduces a
+        cross-rank weight checksum and the failure flag, so all ranks abort together)."""
+        if not bool(getattr(self.config, "update_guard", True)):
+            return {}
+        if getattr(self, "_update_guard", None) is None:
+            from utils.update_guard import UpdateGuard
+            unwrap = lambda m: (m.module if hasattr(m, "module") else m) if m is not None else None
+            gen = unwrap(self.generator_ddp) if getattr(self, "generator_ddp", None) is not None else \
+                self.model.generator.model
+            M = self.model
+            trainable = {"generator": gen,
+                         "action_projection": getattr(M, "action_projection", None),
+                         "action_token_projection": getattr(M, "action_token_projection", None)}
+            opts = {"generator": self.optimizer, "action_projection": self.optimizer,
+                    "action_token_projection": self.optimizer}
+            if getattr(self, "fake_optimizer", None) is not None:
+                trainable["fake_score"] = M.fake_score.model; opts["fake_score"] = self.fake_optimizer
+            if getattr(self, "forward_noiser_optimizer", None) is not None:
+                trainable["carn_F"] = unwrap(getattr(M, "forward_noiser", None))
+                opts["carn_F"] = self.forward_noiser_optimizer
+            if getattr(self, "reverse_noiser_optimizer", None) is not None:
+                trainable["carn_G"] = unwrap(getattr(M, "reverse_noiser", None))
+                opts["carn_G"] = self.reverse_noiser_optimizer
+            if getattr(self, "pixel_gan", None) is not None:
+                if self.pixel_gan.head is not None:
+                    trainable["pixel_gan_head"] = self.pixel_gan.head
+                    opts["pixel_gan_head"] = getattr(self, "pixel_gan_optimizer", None)
+                if getattr(self.pixel_gan, "dino_head", None) is not None:     # Dec-12 DINO branch (same optimizer)
+                    trainable["pixel_gan_dino_head"] = self.pixel_gan.dino_head
+                    opts["pixel_gan_dino_head"] = getattr(self, "pixel_gan_optimizer", None)
+            frozen = {}
+            if not bool(getattr(self, "real_teacher_train_online", False)):     # review r2 #5
+                frozen["teacher"] = getattr(getattr(M, "real_score", None), "model", None)
+            if getattr(self, "pixel_gan", None) is not None:
+                if self.pixel_gan.features is not None:
+                    frozen["pixel_gan_vgg"] = self.pixel_gan.features
+                if getattr(self.pixel_gan, "dino", None) is not None:
+                    frozen["pixel_gan_dino"] = self.pixel_gan.dino
+            if bool(getattr(self.config, "action_critic_freeze", False)):
+                frozen["action_critic"] = getattr(M, "action_critic", None)
+            # Only modules with trainable params count as trainable (e.g. projections may be frozen in some recipes).
+            trainable = {k: v for k, v in trainable.items()
+                         if v is not None and any(p.requires_grad for p in v.parameters())}
+            self._update_guard = UpdateGuard(
+                trainable, frozen, optimizers=opts, every=int(getattr(self.config, "update_guard_every", 20)),
+                min_frac=float(getattr(self.config, "update_guard_min_frac", 0.9)),
+                min_move=float(getattr(self.config, "update_guard_min_move", 0.05)),
+                max_idle_windows=int(getattr(self.config, "update_guard_max_idle_windows", 5)),
+                early_steps=int(getattr(self.config, "update_guard_early_steps", 10)),
+                abort=bool(getattr(self.config, "update_guard_abort", True)),
+                max_resyncs=int(getattr(self.config, "update_guard_max_resyncs", 0)),
+                move_patience=int(getattr(self.config, "update_guard_move_patience", 1)))
+            if self.is_main_process:
+                logging.info("[update-guard] watching trainable=%s frozen=%s every=%d steps",
+                             sorted(self._update_guard.tr), sorted(self._update_guard.fr), self._update_guard.every)
+        logs = self._update_guard.maybe_check(int(self.step))
+        if logs:
+            # review r2 #1: windows land on non-generator steps, whose log dict is never emitted -> keep the latest
+            # window's numbers until the next generator step logs them, and print a one-line summary now.
+            self._update_guard_pending = dict(logs)
+            if self.is_main_process and any(k.endswith("changed_frac_>=0.01") or "move_over" in k for k in logs):
+                _brief = {k.replace("guard/", ""): round(v, 4) for k, v in logs.items()
+                          if ("changed_frac_>=0.01" in k or "move_over" in k or "steps_in_window" in k
+                              or k in ("guard/failures", "guard/rank_checksum_mismatch"))}
+                logging.info("[update-guard] step %d OK: %s", int(self.step), _brief)
+        return logs
+
+    def _pixel_gan_adaptive_weight(self, pg_w, pg_raw, gen_loss_dmd, generator_loss, targets, out):
+        """Dec-13 (user: "a strong GAN, 3:1 GAN to DMD ... make sure that is possible"): adaptive GAN weight, the
+        VQGAN / LDM-autoencoder rule (taming/modules/losses/vqperceptual.py calculate_adaptive_weight:
+        w = ||grad L_rec|| / ||grad L_GAN||, every step) applied to OUR measure: gradient norms at the generated chunk
+        (the same tensors as term_gradnorm_chunk_*). Every ``pixel_gan_adaptive_every`` steps:
+            w_target = pixel_gan_target_ratio * ||grad pure DMD|| / ||grad L_GAN (unweighted)||
+        (pure DMD = DMD minus the TN anchor; both norms averaged over ranks -> identical weight on every rank),
+        smoothed in log space (EMA ``pixel_gan_adaptive_ema``), clamped to [pixel_gan_w_min, pixel_gan_w_max]. The
+        delay/ramp of the fixed path still applies (ramp = pg_w / pixel_gan_weight). Off when target_ratio <= 0."""
+        tr = float(getattr(self.config, "pixel_gan_target_ratio", 0.0) or 0.0)
+        if tr <= 0:
+            return pg_w
+        base = float(getattr(self.config, "pixel_gan_weight", 0.0) or 0.0)
+        if base <= 0:
+            raise ValueError("pixel_gan_target_ratio needs pixel_gan_weight > 0 (initial weight and ramp reference)")
+        ramp = float(pg_w) / base
+        every = max(1, int(getattr(self.config, "pixel_gan_adaptive_every", 5)))
+        due = getattr(self, "_pg_adapt_logw", None) is None or int(self.step) % every == 0
+        if due:
+            def _gnorm(L):
+                if not (torch.is_tensor(L) and L.requires_grad):
+                    return 0.0
+                for _t in targets:
+                    if torch.is_tensor(_t) and _t.requires_grad:
+                        try:
+                            _g = torch.autograd.grad(L, _t, retain_graph=True, allow_unused=True)[0]
+                        except RuntimeError:
+                            return 0.0
+                        if _g is not None and float(_g.abs().sum()) > 0:
+                            return float(_g.float().norm())
+                return 0.0
+            psa = getattr(self.model, "_probe_stat_loss", None)
+            dmd_pure = (gen_loss_dmd - psa) if (torch.is_tensor(psa) and psa.requires_grad
+                                                and torch.is_tensor(gen_loss_dmd)) else gen_loss_dmd
+            ok = bool(generator_loss.requires_grad)
+            v = torch.tensor([_gnorm(dmd_pure) if ok else 0.0, _gnorm(pg_raw) if ok else 0.0,
+                              1.0 if ok else 0.0], device=self.device, dtype=torch.float64)
+            if dist.is_initialized() and dist.get_world_size() > 1:
+                dist.all_reduce(v)                 # every rank reaches this when due (step-only condition)
+            n_d, n_g, n_ok = float(v[0]), float(v[1]), float(v[2])
+            if n_ok > 0 and n_d > 0 and n_g > 0:
+                lw_new = math.log(tr * n_d / n_g)
+                ema = float(getattr(self.config, "pixel_gan_adaptive_ema", 0.8))
+                prev = getattr(self, "_pg_adapt_logw", None)
+                self._pg_adapt_logw = lw_new if prev is None else ema * prev + (1.0 - ema) * lw_new
+                out["train/pixel_gan_adapt_w_instant"] = math.exp(lw_new)
+                out["train/pixel_gan_adapt_norm_dmdpure"] = n_d / max(n_ok, 1.0)
+                out["train/pixel_gan_adapt_norm_gan_unit"] = n_g / max(n_ok, 1.0)
+        if getattr(self, "_pg_adapt_logw", None) is None:
+            return pg_w                            # no measurement yet: fixed initial weight
+        w = min(max(math.exp(self._pg_adapt_logw), float(getattr(self.config, "pixel_gan_w_min", 1e-6))),
+                float(getattr(self.config, "pixel_gan_w_max", 0.1)))
+        out["train/pixel_gan_adapt_w"] = w
+        out["train/pixel_gan_adapt_ramp"] = ramp
+        return ramp * w
+
+    # Dec-14 scene groups for the conditional-D diagnostics (within- vs cross-group mismatch accuracy)
+    _PGC_GROUP = {"green": 0, "indoor": 1, "residential": 2, "street": 3, "urban_other": 3, "plaza": 3, "campus": 3}
+
+    def _pixel_gan_cond_context(self, state, current_step: int, rank: int):
+        """Dec-14 conditional pixel-GAN D: the condition of this step's window and its mismatched partner.
+        v_ctx = frozen pooled-VGG embedding (``PixelGAN.context_embedding``) of the window's REAL seed: the last seed
+        latent (4 pixel frames) decoded with its 6 true preceding latents (never cold). Every rank all-gathers
+        (v_ctx, ride id, scene group) into a FIFO (256 entries, identical on every rank: rank-ordered gather, newest
+        first; this step's entries are inserted BEFORE partners are chosen). Each row's partner = a queue entry from a
+        DIFFERENT ride (any scene), drawn with a separately seeded generator (the GAN's own crop/chunk draws are
+        untouched). If any rank lacks a partner (possible only in the first step) all ranks skip the term together.
+        Collectives: always reached on every rank (called right after the step-uniform start check)."""
+        pg = self.pixel_gan
+        from utils.wan_wrapper import decode_chunk_with_context
+        scn = getattr(self, "_dirsamp_scene", None)
+        cur = getattr(self, "_dirsamp_cur", None)
+        if scn is None or not isinstance(cur, dict) or "idx" not in cur:
+            raise RuntimeError("pixel_gan_cond_enabled needs the direction/scene sampler (scene_sampler_enabled=true)")
+        cf = int(state["cf"])
+        k_ctx = 6
+        if cf < k_ctx + 1:
+            raise RuntimeError(f"pixel_gan_cond: seed of {cf} latents < {k_ctx + 1} (context + 1)")
+        win = state["ride_latents_window"]
+        lat = win[:, cf - k_ctx - 1:cf]
+        _abs0 = getattr(self, "_ride_win_abs_start", None)
+        _head = (_abs0 is not None) and (int(_abs0) + cf - k_ctx - 1 == 0)
+        _vdt = self._pix_vae_dtype()
+        with torch.no_grad(), torch.autocast(device_type="cuda", dtype=torch.bfloat16):
+            px = decode_chunk_with_context(self.model.vae, lat[:, :k_ctx].detach().to(_vdt),
+                                           lat[:, k_ctx:].detach().to(_vdt), use_checkpoint=False,
+                                           context_is_head=_head)
+        v_ctx = pg.context_embedding(px.float()).detach()                     # [B, ctx_dim]
+        del px
+        B, dev = int(v_ctx.shape[0]), v_ctx.device
+        idx = int(cur["idx"])
+        grp = int(self._PGC_GROUP.get(str(scn[idx]), 4))
+        ids = torch.full((B,), idx, device=dev, dtype=torch.long)
+        grps = torch.full((B,), grp, device=dev, dtype=torch.long)
+        if dist.is_initialized() and dist.get_world_size() > 1:
+            ws = dist.get_world_size()
+            gv = [torch.zeros_like(v_ctx) for _ in range(ws)]
+            gi = [torch.zeros_like(ids) for _ in range(ws)]
+            gg = [torch.zeros_like(grps) for _ in range(ws)]
+            dist.all_gather(gv, v_ctx.contiguous())
+            dist.all_gather(gi, ids)
+            dist.all_gather(gg, grps)
+            av, ai, ag = torch.cat(gv), torch.cat(gi), torch.cat(gg)
+        else:
+            av, ai, ag = v_ctx, ids, grps
+        qn = 256
+        if getattr(self, "_pgc_q_v", None) is None:
+            self._pgc_q_v, self._pgc_q_i, self._pgc_q_g = av[:0], ai[:0], ag[:0]
+        self._pgc_q_v = torch.cat([av, self._pgc_q_v])[:qn]
+        self._pgc_q_i = torch.cat([ai, self._pgc_q_i])[:qn]
+        self._pgc_q_g = torch.cat([ag, self._pgc_q_g])[:qn]
+        gen = torch.Generator(device="cpu")
+        gen.manual_seed(7777781 * (int(current_step) + 1) + 104729 * int(rank) + 5)
+        wrong, same, ok = [], [], 1.0
+        for b in range(B):
+            cand = (self._pgc_q_i != ids[b]).nonzero(as_tuple=False).view(-1)
+            if int(cand.numel()) == 0:
+                ok = 0.0
+                break
+            j = int(cand[int(torch.randint(int(cand.numel()), (1,), generator=gen).item())].item())
+            wrong.append(self._pgc_q_v[j])
+            same.append(float(int(self._pgc_q_g[j].item()) == grp))
+        okt = torch.tensor([ok], device=dev)
+        if dist.is_initialized() and dist.get_world_size() > 1:
+            dist.all_reduce(okt, op=dist.ReduceOp.MIN)
+        valid = bool(okt.item() > 0.5)
+        return {"v": v_ctx, "v_wrong": (torch.stack(wrong) if valid else None),
+                "same": (torch.tensor(same, device=dev) if valid else None), "cf": cf,
+                "queue": float(int(self._pgc_q_i.numel())), "valid": float(valid), "group": float(grp)}
+
+    @staticmethod
+    def _pixel_gan_cond_for(cc, plan, chunk_lo: int, c: int, npb: int):
+        """Per-crop condition from a crop plan [(row, frame, y, x)]: (own, wrong or None, same-group mask or None).
+        offset = pixel frames after the end of the seed = (chunk_lo + c*npb - cf)*4 + frame, scaled log1p(.)/log(256)."""
+        dev = cc["v"].device
+        bi = torch.tensor([p_[0] for p_ in plan], device=dev, dtype=torch.long)
+        fi = torch.tensor([p_[1] for p_ in plan], device=dev, dtype=torch.float32)
+        off = (float(int(chunk_lo) + int(c) * int(npb) - int(cc["cf"])) * 4.0 + fi).clamp_min(0.0)
+        offs = torch.log1p(off) / math.log(256.0)
+        own = (cc["v"][bi], offs)
+        if cc["v_wrong"] is None:
+            return own, None, None
+        return own, (cc["v_wrong"][bi], offs), cc["same"][bi]
+
+    def _pixel_gan_step(self, train_info, state, chunk_lo: int, current_step: int):
+        """As-designed minimal pixel GAN step (2026-12-10). One random chunk of this step's trained window:
+        real = its GT latents, fake = the committed x0 (graph-on, the same surface the critic reads). Both are
+        decoded at FULL FRAME by the real VAE decoder (fake with grad, checkpointed); D gets one RpGAN + exact
+        R1/R2 update on shared crops (gradients all-reduced over ranks), then the generator gets the RpGAN G loss
+        through the decoder. Returns (weighted_g_loss or None, logs)."""
+        logs = {}
+        pg = self.pixel_gan
+        start = int(getattr(self.config, "pixel_gan_start_step", 0))
+        if current_step < start:
+            return None, {"train/pixel_gan_active": 0.0}
+        surf = train_info.get("gan_carn_commit_aligned_x0")
+        if surf is None or not surf.requires_grad:
+            raise RuntimeError("pixel GAN needs the graph-on committed x0 (gan_carn_commit_aligned_x0)")
+        npb = int(self.config.num_frame_per_block)
+        n_chunks = int(surf.shape[1]) // npb
+        rank = dist.get_rank() if dist.is_initialized() else 0
+        _cond_on = bool(getattr(pg, "cond_enabled", False))
+        _cc = None
+        if _cond_on:
+            _ev_cc = [torch.cuda.Event(enable_timing=True) for _ in range(2)]
+            _ev_cc[0].record()
+            _cc = self._pixel_gan_cond_context(state, current_step, rank)
+            _ev_cc[1].record()
+            torch.cuda.synchronize()
+            logs["train/pixel_gan_ms_cond_ctx"] = float(_ev_cc[0].elapsed_time(_ev_cc[1]))
+        g = torch.Generator(device="cpu")
+        g.manual_seed(1000003 * (int(current_step) + 1) + 7919 * int(rank) + 11)
+        # 2026-12-11 DECODE-CONTEXT FIX (user: "decode errors must not feed the GAN"). The Wan VAE decoder is causal in
+        # time: a chunk decoded on its own has a corrupted start (measured vs the same frames decoded in sequence:
+        # mean |err| 19/255 on its first pixel frame, horizontal banding, decaying over ~8 frames). So each GAN chunk
+        # is decoded with its K TRUE preceding latent frames prepended (real: the GT latents before it; fake: the
+        # student's own preceding latents, detached -- context only) and their pixel frames are dropped.
+        # Measured vs a 12-latent-history decode (bug hunt 2026-12-11): K=3 mean |err| 2.1-2.6/255, K=6 1.2-2.0/255
+        # (floor 0.5-1.0/255) -> default K=6. Chunks are drawn from c >= ceil(K/npb) (in-window history).
+        k_ctx = int(getattr(self.config, "pixel_gan_decode_context", 6))
+        if n_chunks < 2 or npb < 1 or k_ctx < 1 or k_ctx > npb * (n_chunks - 1):
+            raise RuntimeError(f"pixel GAN decode context: need >=2 chunks and K<= in-window history; "
+                               f"n_chunks={n_chunks} npb={npb} K={k_ctx}")
+        c_min = (k_ctx + npb - 1) // npb if k_ctx > 0 else 0
+        c = c_min + int(torch.randint(n_chunks - c_min, (1,), generator=g).item())
+        lo = c * npb - k_ctx
+        fake_lat = torch.cat([surf[:, lo:c * npb].detach(), surf[:, c * npb:(c + 1) * npb]], dim=1)
+        real_lat = state["ride_latents_window"][:, chunk_lo + lo: chunk_lo + (c + 1) * npb].to(
+            device=fake_lat.device, dtype=fake_lat.dtype)
+        if int(real_lat.shape[1]) != int(fake_lat.shape[1]):
+            raise RuntimeError(f"pixel GAN: real/fake latent spans differ {tuple(real_lat.shape)} vs {tuple(fake_lat.shape)}")
+        # 2026-12-18 (user): pixel_gan_extra_chunks = N more chunks, real AND generated, for the DISCRIMINATOR only
+        # (the generator's GAN gradient still comes from chunk c through its own decode). The N chunks are the ones
+        # right after c when they fit in the window, else the ones right before it; real and generated are decoded
+        # without gradient as ONE stream [K context | N+1 chunks] each, which also supplies chunk c's no-grad pixels.
+        n_extra = int(getattr(self.config, "pixel_gan_extra_chunks", 0) or 0)
+        fake_stream = real_stream = None
+        j0 = slo = 0
+        if n_extra > 0:
+            if _cond_on:
+                raise NotImplementedError("pixel_gan_extra_chunks is not implemented for the conditional discriminator")
+            if n_chunks < c_min + 2 * n_extra:           # = every possible c has a valid stream (rank-independent)
+                raise RuntimeError(f"pixel GAN extra chunks: N={n_extra} needs n_chunks >= {c_min + 2 * n_extra}, "
+                                   f"have {n_chunks} (first usable chunk {c_min})")
+            if not bool(getattr(self.config, "pixel_gan_d_all_frames", False)):
+                raise NotImplementedError("pixel_gan_extra_chunks needs pixel_gan_d_all_frames=true")
+            s0 = c if c + n_extra <= n_chunks - 1 else c - n_extra
+            slo = s0 * npb - k_ctx
+            if n_extra > n_chunks - 1 - c_min or s0 < c_min or slo < 0:
+                raise RuntimeError(f"pixel GAN extra chunks: N={n_extra} does not fit (n_chunks={n_chunks}, c={c}, "
+                                   f"first usable chunk {c_min}, K={k_ctx})")
+            shi = (s0 + n_extra + 1) * npb
+            fake_stream = surf[:, slo:shi].detach()
+            real_stream = state["ride_latents_window"][:, chunk_lo + slo: chunk_lo + shi].to(
+                device=fake_stream.device, dtype=fake_stream.dtype)
+            if int(real_stream.shape[1]) != int(fake_stream.shape[1]) or int(fake_stream.shape[1]) != k_ctx + (n_extra + 1) * npb:
+                raise RuntimeError(f"pixel GAN extra chunks: stream spans {tuple(real_stream.shape)} vs {tuple(fake_stream.shape)}")
+            j0 = (c - s0) * 4 * npb                       # first pixel frame of chunk c inside the decoded stream
+        # 2026-12-10 (user): the FULL frame by default (pixel_gan_region=full); pixel_gan_region=half selects a random
+        # half-height x half-width latent region (30x52 -> 240x416 px) decoded with a 4-latent margin trimmed after
+        # decoding. Decoding runs in bf16 autocast (memory). Same region for real and fake.
+        H, W = int(fake_lat.shape[-2]), int(fake_lat.shape[-1])
+        if str(getattr(self.config, "pixel_gan_region", "full")).lower() == "half":
+            rh, rw, m = H // 2, W // 2, int(getattr(self.config, "pixel_gan_region_margin", 6))
+            y0 = int(torch.randint(H - rh + 1, (1,), generator=g).item())
+            x0 = int(torch.randint(W - rw + 1, (1,), generator=g).item())
+        else:                                            # full frame (user's choice), no margin/trim needed
+            rh, rw, m, y0, x0 = H, W, 0, 0, 0
+        ya, yb, xa, xb = max(0, y0 - m), min(H, y0 + rh + m), max(0, x0 - m), min(W, x0 + rw + m)
+        fake_lat_full, real_lat_full = fake_lat, real_lat
+        fake_lat = fake_lat[..., ya:yb, xa:xb]
+        real_lat = real_lat[..., ya:yb, xa:xb]
+        # 2026-12-11 (bug hunt): a cropped-latent decode is NOT the full-frame decode anywhere in the crop -- the Wan
+        # decoder's middle block has frame-wide spatial attention (measured mean 0.24-1.6/255, max 91/255, interior ~
+        # border). With pixel_gan_exact_fullframe (default) D sees the EXACT full-frame decode (no grad), cropped; the
+        # fake keeps its gradient through the region decode but its VALUE is the exact one (straight-through).
+        _exact = (rh, rw) != (H, W) and bool(getattr(self.config, "pixel_gan_exact_fullframe", True))
+        _vdt = self._pix_vae_dtype()                     # VAE weights stay in their dtype; autocast runs it in bf16
+        _g_on = current_step >= start + int(getattr(self.config, "pixel_gan_g_delay", 20))
+        _ev_dec = [torch.cuda.Event(enable_timing=True) for _ in range(2)]
+        _ev_dec[0].record()
+        # Stateless cached decode (utils.wan_wrapper.decode_chunk_with_context): the K context latents only warm the
+        # decoder cache (no grad); the chunk is decoded from a snapshot of that cache, so the graph and the backward
+        # memory cover the chunk alone. Pixels match decode(cat[context, chunk])[4K:] (verified: max 1.3e-3).
+        from utils.wan_wrapper import decode_chunk_with_context
+        _vae = self.model.vae
+        _abs0 = getattr(self, "_ride_win_abs_start", None)
+        _ctx_head = (_abs0 is not None) and (int(_abs0) + int(chunk_lo) + int(lo) == 0)
+        logs["train/pixel_gan_ctx_head"] = float(_ctx_head)
+        _ctx_head_s = (_abs0 is not None) and (int(_abs0) + int(chunk_lo) + int(slo) == 0)
+        def _dec(lat, grad, ckpt, head=None):
+            ctx, chk = lat[:, :k_ctx].detach().to(_vdt), lat[:, k_ctx:].to(_vdt)
+            if not grad:
+                chk = chk.detach()
+            return decode_chunk_with_context(_vae, ctx, chk, use_checkpoint=ckpt,
+                                             context_is_head=_ctx_head if head is None else head)
+
+        ty, tx = (y0 - ya) * 8, (x0 - xa) * 8            # trim the decoded margin (half-frame mode; 0 for full frame)
+        fy, fx = y0 * 8, x0 * 8                          # the same region inside a full-frame decode
+        with torch.autocast(device_type="cuda", dtype=torch.bfloat16):
+            real_all = fake_all = None
+            if n_extra > 0 and not _exact:
+                # chunk c's real pixels would come from the longer stream context while its gradient decode uses K
+                raise NotImplementedError("pixel_gan_extra_chunks is built for pixel_gan_region=half with "
+                                          "pixel_gan_exact_fullframe=true")
+            with torch.no_grad():
+                if n_extra > 0:
+                    if _exact:
+                        real_all = _dec(real_stream, False, False, _ctx_head_s)[..., fy:fy + rh * 8, fx:fx + rw * 8]
+                        fake_all = _dec(fake_stream, False, False, _ctx_head_s)[..., fy:fy + rh * 8, fx:fx + rw * 8]
+                    else:
+                        real_all = _dec(real_stream[..., ya:yb, xa:xb], False, False, _ctx_head_s)[
+                            ..., ty:ty + rh * 8, tx:tx + rw * 8]
+                        fake_all = _dec(fake_stream[..., ya:yb, xa:xb], False, False, _ctx_head_s)[
+                            ..., ty:ty + rh * 8, tx:tx + rw * 8]
+                    if int(real_all.shape[1]) != 4 * npb * (n_extra + 1) or tuple(fake_all.shape) != tuple(real_all.shape):
+                        raise RuntimeError(f"pixel GAN extra chunks: decoded {tuple(real_all.shape)} / {tuple(fake_all.shape)}, "
+                                           f"expected {4 * npb * (n_extra + 1)} frames")
+                    real_px = real_all[:, j0:j0 + 4 * npb]
+                    fake_exact = fake_all[:, j0:j0 + 4 * npb] if _exact else None
+                elif _exact:
+                    real_px = _dec(real_lat_full, False, False)[..., fy:fy + rh * 8, fx:fx + rw * 8]
+                    fake_exact = _dec(fake_lat_full, False, False)[..., fy:fy + rh * 8, fx:fx + rw * 8]
+                else:
+                    real_px = _dec(real_lat, False, False)[..., ty:ty + rh * 8, tx:tx + rw * 8]
+                    fake_exact = None
+            if _g_on:                                     # graph-on through the (region) decoder, chunk frames only
+                fake_px = _dec(fake_lat, True, True)[..., ty:ty + rh * 8, tx:tx + rw * 8]
+                if fake_exact is not None:                # value = exact full-frame decode, gradient = region decode
+                    fake_px = fake_px + (fake_exact.to(fake_px.dtype) - fake_px).detach()
+            else:
+                with torch.no_grad():                    # D-only warm-up: no generator term yet, no graph needed
+                    fake_px = fake_exact if fake_exact is not None else \
+                        _dec(fake_lat, False, False)[..., ty:ty + rh * 8, tx:tx + rw * 8]
+        _ev_dec[1].record()
+        torch.cuda.synchronize()
+        logs["train/pixel_gan_ms_decode"] = float(_ev_dec[0].elapsed_time(_ev_dec[1]))
+        logs["train/pixel_gan_exact_fullframe"] = float(_exact)
+        # (the context latents produced no output frames: decode_chunk_with_context returns the chunk's frames only)
+        real_px = real_px.float()
+        fake_px = fake_px.float()
+        if int(real_px.shape[1]) != 4 * npb:
+            raise RuntimeError(f"pixel GAN: expected {4 * npb} chunk pixel frames after dropping context, got {tuple(real_px.shape)}")
+        logs["train/pixel_gan_decode_ctx"] = float(k_ctx)
+        # Discriminator's frames: chunk c alone, or (pixel_gan_extra_chunks) the whole decoded stream, in which the
+        # generated chunk-c frames are the ones the generator loss sees (same values, detached).
+        if n_extra > 0:
+            real_d_src = real_all.float()
+            fake_d_src = fake_all.float().clone()
+            fake_d_src[:, j0:j0 + 4 * npb] = fake_px.detach()
+        else:
+            real_d_src, fake_d_src = real_px.detach(), fake_px.detach()
+        logs["train/pixel_gan_extra_chunks"] = float(n_extra)
+        logs["train/pixel_gan_d_frames"] = float(real_d_src.shape[1])
+        _ev = [torch.cuda.Event(enable_timing=True) for _ in range(3)]
+        _ev[0].record()
+        # ---- D updates (fresh order: D first, then the G loss reads the updated D).
+        # 2026-12-11 (user): pixel_gan_d_steps updates per generator step, each on a DISJOINT random group of the
+        # decoded frames (all frames of the chunk are used; no extra decoding). pixel_gan_d_steps=1 with
+        # pixel_gan_d_all_frames=false reproduces the old single update on frames_per_clip frames.
+        n_pf = int(real_d_src.shape[1])
+        n_d = max(1, int(getattr(self.config, "pixel_gan_d_steps", 1)))
+        if bool(getattr(self.config, "pixel_gan_d_all_frames", False)):
+            perm = torch.randperm(n_pf, generator=g).tolist()
+            groups = [sorted(perm[i::n_d]) for i in range(min(n_d, n_pf))]
+        else:
+            groups = [None] * n_d
+        _dl = []
+        if _cond_on:                                      # copy trip-wire: frame-to-frame motion, fake / real
+            with torch.no_grad():
+                _mf = (fake_px[:, 1:] - fake_px[:, :-1]).abs().mean()
+                _mr = (real_px[:, 1:] - real_px[:, :-1]).abs().mean()
+            logs["train/pixel_gan_cond_motion_ratio"] = float(_mf / _mr.clamp_min(1e-6))
+            logs["train/pixel_gan_cond_queue"] = _cc["queue"]
+            logs["train/pixel_gan_cond_valid"] = _cc["valid"]
+            logs["train/pixel_gan_cond_group"] = _cc["group"]
+            _mis_w = float(getattr(self.config, "pixel_gan_cond_mis_weight", 1.0))
+        for grp in groups:
+            self.pixel_gan_optimizer.zero_grad(set_to_none=True)
+            if _cond_on:
+                real_d, fake_d, _plan = pg.sample_crops(real_px.detach(), fake_px.detach(), g, frames=grp,
+                                                        return_plan=True)
+                _own, _wrong, _same = self._pixel_gan_cond_for(_cc, _plan, chunk_lo, c, npb)
+                d_loss, d_logs = pg.d_loss(real_d, fake_d, cond=_own, cond_wrong=_wrong, mis_weight=_mis_w,
+                                           wrong_same_group=_same)
+            else:
+                real_d, fake_d = pg.sample_crops(real_d_src, fake_d_src, g, frames=grp)
+                d_loss, d_logs = pg.d_loss(real_d, fake_d)
+            d_loss.backward()
+            if dist.is_initialized() and dist.get_world_size() > 1:
+                # 2026-12-12: run 1 (j9293584) saw pixel_gan_head weights drift apart across ranks by ~1e-8 relative
+                # (update-guard DIVERGED at step 259; the same unattributed mismatch killed j9290113 at step 199): the
+                # per-parameter small-message all-reduces are not guaranteed bitwise identical on every rank. Fix: ONE
+                # flat all-reduce, then broadcast rank 0's averaged gradient so every rank applies the same bits.
+                ws = float(dist.get_world_size())
+                _hp = list(pg.head_parameters())
+                for p_ in _hp:
+                    if p_.grad is None:
+                        p_.grad = torch.zeros_like(p_)
+                _flat = torch.cat([p_.grad.reshape(-1).float() for p_ in _hp])
+                dist.all_reduce(_flat)
+                _flat.div_(ws)
+                dist.broadcast(_flat, src=0)
+                _o = 0
+                for p_ in _hp:
+                    _n = p_.grad.numel()
+                    p_.grad.copy_(_flat[_o:_o + _n].view_as(p_.grad))
+                    _o += _n
+                del _flat
+            # Dec-13 (lit review: SenseFlow / Pixel-Diffusion clip D at 1.0, Radian at 10): D gradient-norm clipping on
+            # the (already rank-identical) head gradients -> identical clipped update on every rank. 0 = off.
+            _dclip = float(getattr(self.config, "pixel_gan_d_clip", 0.0) or 0.0)
+            if _dclip > 0:
+                _gn = torch.nn.utils.clip_grad_norm_(list(pg.head_parameters()), _dclip)
+                d_logs["d_grad_norm"] = float(_gn)
+                d_logs["d_clipped"] = float(float(_gn) > _dclip)
+            self.pixel_gan_optimizer.step()
+            _dl.append(d_logs)
+            del real_d, fake_d, d_loss
+        for k in _dl[0]:
+            logs[f"train/pixel_gan_{k}"] = float(sum(d[k] for d in _dl) / len(_dl))
+        if _cond_on:                                      # pooled over the D steps: correct-pair rate by partner type
+            _wn = sum(d["cond_within_n"] for d in _dl)
+            _xn = sum(d["cond_cross_n"] for d in _dl)
+            if _wn > 0:
+                logs["train/pixel_gan_cond_acc_within"] = float(sum(d["cond_acc_within_sum"] for d in _dl) / _wn)
+            if _xn > 0:
+                logs["train/pixel_gan_cond_acc_cross"] = float(sum(d["cond_acc_cross_sum"] for d in _dl) / _xn)
+        logs["train/pixel_gan_d_loss_last"] = float(_dl[-1]["d_loss"])
+        logs["train/pixel_gan_d_updates"] = float(len(_dl))
+        _ev[1].record()
+        torch.cuda.synchronize()
+        logs["train/pixel_gan_ms_d_updates"] = float(_ev[0].elapsed_time(_ev[1]))
+        # the G term reads frames_per_clip evenly spaced frames (graph-on through the decoder)
+        if _cond_on:
+            real_c, fake_c, _plan_g = pg.sample_crops(real_px, fake_px, g, return_plan=True)
+            _own_g = self._pixel_gan_cond_for(_cc, _plan_g, chunk_lo, c, npb)[0]
+        else:
+            real_c, fake_c = pg.sample_crops(real_px, fake_px, g)
+        # ---- generator term, after a short delay and ramp (D must be trained before it is queried)
+        delay = int(getattr(self.config, "pixel_gan_g_delay", 20))
+        ramp_n = int(getattr(self.config, "pixel_gan_g_ramp", 30))
+        if current_step < start + delay:
+            logs["train/pixel_gan_active"] = 0.5
+            return None, logs
+        # 2026-12-10 (user): COSINE ramp 0 -> 1 over ramp_n steps, 0.5 * (1 - cos(pi * x)) -- gentle while D is weak,
+        # eases into full weight without a kink.
+        _x = min(1.0, max(0.0, (current_step - start - delay + 1) / max(1, ramp_n)))
+        ramp = 0.5 * (1.0 - math.cos(math.pi * _x))
+        w = float(getattr(self.config, "pixel_gan_weight", 0.0)) * ramp
+        if _cond_on:
+            g_loss, g_logs = pg.g_loss(real_c.detach(), fake_c, cond=_own_g)
+        else:
+            g_loss, g_logs = pg.g_loss(real_c.detach(), fake_c)
+        _ev[2].record()
+        torch.cuda.synchronize()
+        logs["train/pixel_gan_ms_g_forward"] = float(_ev[1].elapsed_time(_ev[2]))
+        logs.update({f"train/pixel_gan_{k}": float(v) for k, v in g_logs.items()})
+        logs.update({"train/pixel_gan_active": 1.0, "train/pixel_gan_w": w, "train/pixel_gan_chunk": float(c),
+                     "train/pix_g_weight": w})
+        return (w, g_loss), logs
+
     def _vae_decode_grad(
         self,
         latent: torch.Tensor,
@@ -6508,6 +7365,122 @@ class ActionForcingDMDTrainer(RollingStaircaseDMDTrainer):
         logs["train/lpips_n_frames"] = float(n_pick)
         return loss.to(pred_image.dtype), logs
 
+    def _probe_loss_motion(self, out, *, raw, train, surface, losses, extra=None):
+        """Dec-10 loss-motion probe (user: find WHICH loss loses the actions, why and how, early vs late in the rollout).
+
+        On this step's trained chunk (fixed depth + constant command set by probe_depths / probe_cmd), measures forward
+        motion = mean affine flow divergence (> 0 = forward), the same estimator as rec/action_follow.py, of:
+          raw      the generator's x0 for the chunk,  surface  the post-CARN committed value the critic reads,
+          teacher  the DMD real score's x0 (CFG 3),   fake     the DMD fake score's x0,
+        and, for each loss L in {dmd, gan, action}, the chunk moved a fixed 5 % of its norm DOWN L's gradient
+        (x - 0.05 |x| g/|g|): d_div_L = div(moved) - div(raw) says which way gradient descent on L pushes the motion.
+        Also logs gradient norms and pairwise cosines at the chunk. One JSON line per rank: "[PROBE] {...}"."""
+        import json, cv2, numpy as np
+
+        def affine_fit(flow, step=8, iters=5):
+            h, w = flow.shape[:2]; ys, xs = np.mgrid[step // 2:h:step, step // 2:w:step]; m = 2 * step
+            keep = (xs > m) & (xs < w - m) & (ys > m) & (ys < h - m); xs, ys = xs[keep], ys[keep]; sc = w / 2.0
+            xn, yn = (xs - w / 2.0) / sc, (ys - h / 2.0) / sc; u, v = flow[ys, xs, 0] / sc, flow[ys, xs, 1] / sc
+            Am = np.c_[np.ones_like(xn), xn, yn]; wt = np.ones_like(xn)
+            for _ in range(iters):
+                W = np.sqrt(wt)[:, None]
+                pu = np.linalg.lstsq(Am * W, u * W[:, 0], rcond=None)[0]; pv = np.linalg.lstsq(Am * W, v * W[:, 0], rcond=None)[0]
+                r = np.hypot(u - Am @ pu, v - Am @ pv); c = 1.345 * (np.median(r) / 0.6745 + 1e-9)
+                wt = np.where(r <= c, 1.0, c / np.maximum(r, 1e-12))
+            return pu, pv
+
+        def motion(lat):
+            if lat is None:
+                return None
+            lat = lat.detach()
+            if lat.dim() == 4:
+                lat = lat.unsqueeze(0)
+            px = self._vae_decode_nograd(lat[:1])[0]                          # whole window, [F, 3, H, W], row 0
+            fr = ((px.float().clamp(-1, 1) + 1) * 127.5).round().byte().permute(0, 2, 3, 1).cpu().numpy()
+            g = [cv2.resize(cv2.cvtColor(f, cv2.COLOR_RGB2GRAY), (416, 240), interpolation=cv2.INTER_AREA) for f in fr]
+            d, y = [], []
+            for i in range(1, len(g) - 2, 2):                                  # skip the self-seeded first frame
+                fl = cv2.calcOpticalFlowFarneback(g[i], g[i + 2], None, 0.5, 4, 21, 3, 5, 1.1, 0)
+                pu, pv = affine_fit(fl); d.append((pu[1] + pv[2]) / 0.125); y.append(-pu[0] / 0.125)
+            # Dec-12: also yaw (right > 0), stashed per call; return value stays forward divergence.
+            _last_yaw[0] = round(float(np.mean(y)), 4) if y else None
+            return round(float(np.mean(d)), 4) if d else None
+
+        _last_yaw = [None]
+
+        def motion2(lat):
+            dv = motion(lat)
+            return dv, (_last_yaw[0] if dv is not None else None)
+
+        rank = dist.get_rank() if dist.is_initialized() else 0
+        cmd = getattr(self.model, "probe_cmd", None)
+        rec = {"step": int(self.step), "rank": int(rank), "depth": getattr(self, "_probe_depth", None),
+               "probe_t": getattr(self.model, "probe_dmd_t", None),
+               "cmd": list(cmd) if cmd is not None else None,
+               "shape_raw": list(raw.shape) if torch.is_tensor(raw) else None}
+        rec["div_raw"], rec["yaw_raw"] = motion2(raw)
+        rec["div_surface"], rec["yaw_surface"] = motion2(surface) if torch.is_tensor(surface) else (None, None)
+        pr = getattr(self.model, "_latest_pred_real_image", None); pf = getattr(self.model, "_latest_pred_fake_image", None)
+        rec["shape_teacher"] = list(pr.shape) if torch.is_tensor(pr) else None
+        rec["div_teacher"], rec["yaw_teacher"] = motion2(pr) if torch.is_tensor(pr) else (None, None)
+        rec["div_fake"], rec["yaw_fake"] = motion2(pf) if torch.is_tensor(pf) else (None, None)
+        prf = getattr(self.model, "_latest_pred_real_image_flip", None)          # same input, throttle flipped
+        rec["div_teacher_flip"], rec["yaw_teacher_flip"] = motion2(prf) if torch.is_tensor(prf) else (None, None)
+        if prf is not None:
+            self.model._latest_pred_real_image_flip = None
+        pff = getattr(self.model, "_latest_pred_fake_image_flip", None)           # fake score, same flip
+        rec["div_fake_flip"], rec["yaw_fake_flip"] = motion2(pff) if torch.is_tensor(pff) else (None, None)
+        if isinstance(extra, dict):                                              # Dec-12: GT motion + critic reference
+            gt = extra.pop("gt_chunk", None)
+            if torch.is_tensor(gt):
+                rec["div_gt"], rec["yaw_gt"] = motion2(gt)
+            rec.update(extra)
+        if pff is not None:
+            self.model._latest_pred_fake_image_flip = None
+        # x0 agreement on the same input (latent space): how far the fake score sits from the teacher and from the
+        # student's own x0 -- a well-trained fake score should be close to the STUDENT, not to the teacher.
+        try:
+            if torch.is_tensor(pr) and torch.is_tensor(pf) and torch.is_tensor(raw) and pr.shape == pf.shape:
+                _r = raw.detach().float(); _r = _r[:, -pr.shape[1]:] if _r.shape[1] >= pr.shape[1] else None
+                rec["x0_fake_minus_teacher"] = float((pf.float() - pr.float()).abs().mean())
+                if _r is not None and _r.shape == pf.shape:
+                    rec["x0_fake_minus_student"] = float((pf.float() - _r).abs().mean())
+                    rec["x0_teacher_minus_student"] = float((pr.float() - _r).abs().mean())
+        except Exception:
+            pass
+        ts = getattr(self.model, "_latest_dmd_timestep", None)
+        rec["dmd_t"] = float(ts.float().mean()) if torch.is_tensor(ts) else ts
+        rec["teacher_z_thr"] = out.get("train/teacher_z2_mean")
+        grads = {}
+        for name, L in losses.items():
+            if not (torch.is_tensor(L) and L.requires_grad):
+                rec[f"{name}_conn"] = "noloss"; continue
+            gr = None
+            for tgt_name, tgt in (("raw", raw), ("train", train), ("surface", surface)):
+                if torch.is_tensor(tgt) and tgt.requires_grad:
+                    gg = torch.autograd.grad(L, tgt, retain_graph=True, allow_unused=True)[0]
+                    if gg is not None and float(gg.abs().sum()) > 0:
+                        gr, base = gg.detach(), tgt.detach(); rec[f"{name}_conn"] = tgt_name; break
+            if gr is None:
+                rec[f"{name}_conn"] = "none"; continue
+            grads[name] = gr.flatten().float()
+            rec[f"{name}_gnorm"] = float(gr.float().norm())
+            step_ = 0.05 * base.float().norm() / gr.float().norm().clamp_min(1e-12)
+            moved = (base.float() - step_ * gr.float()).to(base.dtype)
+            dm, ym = motion2(moved); d0, y0 = motion2(base)
+            rec[f"{name}_ddiv"] = (round(dm - d0, 4) if (dm is not None and d0 is not None) else None)
+            rec[f"{name}_dyaw"] = (round(ym - y0, 4) if (ym is not None and y0 is not None) else None)
+        ks = list(grads)
+        for i in range(len(ks)):
+            for j in range(i + 1, len(ks)):
+                a_, b_ = grads[ks[i]], grads[ks[j]]
+                if a_.numel() == b_.numel():
+                    rec[f"cos_{ks[i]}_{ks[j]}"] = round(float(torch.dot(a_, b_) / (a_.norm() * b_.norm()).clamp_min(1e-12)), 4)
+        print("[PROBE] " + json.dumps(rec), flush=True)
+        for k, v in rec.items():
+            if isinstance(v, (int, float)) and not isinstance(v, bool):
+                out[f"probe/{k}"] = float(v)
+
     def _vae_decode_nograd(self, latent: torch.Tensor) -> torch.Tensor:
         """No-grad VAE decode — the cheap twin of ``_vae_decode_grad``.
 
@@ -6525,7 +7498,7 @@ class ActionForcingDMDTrainer(RollingStaircaseDMDTrainer):
             raise RuntimeError("_vae_decode_nograd requires self.model.vae.")
         with torch.no_grad():
             return vae.decode_to_pixel(
-                latent.detach().to(torch.float32), seed_first=True,
+                latent.detach().to(torch.float32), seed_first=True, seed_reps=3,
             )
 
     def _surrogate_pixel_condition(
@@ -7802,6 +8775,151 @@ class ActionForcingDMDTrainer(RollingStaircaseDMDTrainer):
     # ------------------------------------------------------------------
     # §3.1 / A23 -- the FAKE, mask-selected.
     # ------------------------------------------------------------------
+    def _carn_follow_depth(self, dmin: int, dmax: int) -> int:
+        """Depth draw (rank 0; the caller broadcasts). Default: uniform in [dmin, dmax] (byte-identical RNG use).
+        Dec-08 moving window (opt-in rolling_depth_follow_cutoff=true): centre the step's depth so the trained window
+        (abs chunks D+3 .. D+9) starts `rolling_depth_follow_lead` chunks before the median of the recent rides' CARN
+        cut chunks (model._carn_cut_history, rank-0 rides), +- `rolling_depth_follow_jitter`; clamped to [dmin, dmax].
+        As the generator drifts less and the cutoff moves deeper, the window follows it."""
+        cfg = self.config
+        if bool(getattr(cfg, "rolling_depth_step_seeded", False)):
+            # Dec-08 A4: depth from its own generator seeded by the step, so runs that consume different amounts of the
+            # global RNG (F-noise coins, F/G training) still see the same depth sequence.
+            _g = torch.Generator(); _g.manual_seed(1000003 * int(getattr(self, "step", 0)) + 17)
+            return int(torch.randint(dmin, dmax + 1, (1,), generator=_g).item())
+        if not bool(getattr(cfg, "rolling_depth_follow_cutoff", False)):
+            return int(torch.randint(dmin, dmax + 1, (1,)).item())
+        hist = list(getattr(self.model, "_carn_cut_history", []))[-int(getattr(cfg, "rolling_depth_follow_window", 16)):]
+        if not hist:
+            return int(torch.randint(dmin, dmax + 1, (1,)).item())
+        med = sorted(hist)[len(hist) // 2]
+        lead = int(getattr(cfg, "rolling_depth_follow_lead", 5))
+        jit = int(getattr(cfg, "rolling_depth_follow_jitter", 2))
+        d = int(med) - lead - 3 + int(torch.randint(-jit, jit + 1, (1,)).item())
+        d = max(int(dmin), min(int(dmax), d))
+        n = int(getattr(self, "_carn_follow_dbg", 0)) + 1
+        self._carn_follow_dbg = n
+        if n <= 10 or n % 25 == 0:
+            import sys as _sys
+            print(f"[CARN-FOLLOW] depth {d} (window chunks {d + 3}..{d + 9}) from median recent cut chunk {med} "
+                  f"over {len(hist)} rides, range [{dmin},{dmax}]", file=_sys.stderr, flush=True)
+        return d
+
+    def _carn_gap_internalize_mask(self, info, graph, committed):
+        """Dec-08 CARN depth cutoff: [B,F,1,1,1] bool mask of the (ride row, frame) entries whose chunk was still below
+        the 3-vs-1 cutoff when it was committed (CARN active there). None when the cutoff is off (unchanged loss).
+        Entries of cut chunks are excluded instead of entering the mean as zeros, so the pull on the open chunks keeps
+        its full weight."""
+        m = self.model
+        if float(getattr(m, "reverse_noiser_commit_gap_cutoff", 0.0)) <= 0.0:
+            return None
+        if hasattr(m, "_carn_gap_finalize"):
+            m._carn_gap_finalize()
+        npb = int(m.num_frame_per_block)
+        B, Fr = int(graph.shape[0]), int(graph.shape[1])
+        mask = torch.zeros((B, Fr), dtype=torch.bool)
+        ref = getattr(m, "_carn_gap_ref", None)
+        c0 = int(info.get("abs_frame_start", 0)) - int(info.get("overlap", 0))
+        if ref is not None:
+            for f in range(0, Fr, npb):
+                op = ref["open"].get(c0 + f)
+                if op is not None and int(op.numel()) == B:
+                    mask[:, f:f + npb] = op[:, None]
+        if (getattr(self, "is_main_process", True) and getattr(self, "_carn_gap_int_dbg", 0) < 8):
+            self._carn_gap_int_dbg = getattr(self, "_carn_gap_int_dbg", 0) + 1
+            with torch.no_grad():
+                rel = ((committed.detach().float() - graph.detach().float()).flatten(2).norm(dim=2)
+                       / graph.detach().float().flatten(2).norm(dim=2).clamp_min(1e-8))       # [B,F]
+            import sys as _sys
+            print(f"[CARN-GAP-INT] window abs frames [{c0},{c0 + Fr}) open per chunk="
+                  f"{[mask[:, f].int().tolist() for f in range(0, Fr, npb)]} |commit-raw|/|raw| per chunk="
+                  f"{[round(float(rel[:, f:f + npb].mean()), 4) for f in range(0, Fr, npb)]}", file=_sys.stderr, flush=True)
+        return mask.to(graph.device).view(B, Fr, 1, 1, 1)
+
+    @torch.no_grad()
+    def _carn_g_target(self, info, committed):
+        """Dec-08 A4.2: absorption target = G applied (one step, at the chunk's absolute CARN level, detached) to the RAW
+        committed chunk, chunk by chunk over the trained window. Logs |G delta|/|x| and the fine-texture ratio
+        ||hp(target)|| / ||hp(raw)|| (hp = x - 3x3 box blur) so a blurring G is visible (ratio < 1)."""
+        from model.carn_commit import absolute_carn_level
+        m = self.model
+        G = getattr(m, "reverse_noiser", None)
+        if G is None:
+            raise RuntimeError("reverse_noiser_internalize_target=g requires the reverse noiser G")
+        Gi = G.module if hasattr(G, "module") else G
+        gdt = next(Gi.parameters()).dtype
+        npb = int(m.num_frame_per_block)
+        c0 = int(info.get("abs_frame_start", 0)) - int(info.get("overlap", 0))
+        nseed = int(getattr(m, "dmd_context_clean_frames", 0)) // npb
+        maxl = int(getattr(m, "forward_noiser_max_carn_step", 16))
+        x = committed.detach()
+        out = x.clone()
+        B, Fr = int(x.shape[0]), int(x.shape[1])
+        rels, hps = [], []
+        for f in range(0, Fr - npb + 1, npb):
+            lvl = absolute_carn_level(frame_start=c0 + f, frames_per_block=npb, num_seed_chunks=nseed, max_level=maxl)
+            xc = x[:, f:f + npb]
+            cs = torch.full((B,), int(lvl), dtype=torch.long, device=x.device)
+            d = Gi(xc.to(gdt), cs, residual=False).to(x.dtype)
+            d = m._carn_lp(d) if hasattr(m, "_carn_lp") else d
+            _k = int(getattr(m, "reverse_noiser_internalize_g_smooth", 0))
+            if _k > 1:
+                _sh = d.shape
+                d = torch.nn.functional.avg_pool2d(d.reshape(-1, *_sh[-3:]).float(), _k, stride=1, padding=_k // 2,
+                                                   count_include_pad=False).reshape(_sh).to(d.dtype)
+            tc = xc + d
+            out[:, f:f + npb] = tc
+            xf = xc.float(); tf = tc.float()
+            rels.append(float(d.float().norm() / xf.norm().clamp_min(1e-8)))
+            def _hp(z):
+                zz = z.reshape(-1, *z.shape[-3:])
+                return zz - torch.nn.functional.avg_pool2d(zz, 3, stride=1, padding=1, count_include_pad=False)
+            hps.append(float(_hp(tf).norm() / _hp(xf).norm().clamp_min(1e-8)))
+        self._carn_gtarget_stats = {"train/carn_gtarget_rel": sum(rels) / max(1, len(rels)),
+                                    "train/carn_gtarget_hp_ratio": sum(hps) / max(1, len(hps))}
+        n = int(getattr(self, "_carn_gtarget_dbg", 0)) + 1
+        self._carn_gtarget_dbg = n
+        if getattr(self, "is_main_process", True) and (n <= 10 or n % 50 == 0):
+            import sys as _sys
+            print(f"[CARN-GTARGET] call {n} window [{c0},{c0 + Fr}) |G delta|/|x| per chunk {[round(v, 4) for v in rels]} "
+                  f"texture ratio per chunk {[round(v, 3) for v in hps]}", file=_sys.stderr, flush=True)
+        return out
+
+    def _post_commit_internalize_tensors(
+        self, info: Dict[str, Any],
+    ) -> tuple[torch.Tensor, torch.Tensor]:
+        """Return the live final endpoint and the exact detached KV write."""
+        graph = info.get("finish_denoised_chunk_grad")
+        committed = info.get("committed_ladder_endpoint_chunk")
+        mask = info.get("finish_denoised_chunk_grad_mask")
+        if graph is None or not graph.requires_grad:
+            raise RuntimeError(
+                "post-commit internalization requires a graph-bearing "
+                "finish_denoised_chunk_grad (enable pix_finish_grad_enabled)."
+            )
+        if committed is None or committed.requires_grad:
+            raise RuntimeError(
+                "post-commit internalization requires the detached literal "
+                "committed_ladder_endpoint_chunk."
+            )
+        if graph.shape != committed.shape:
+            raise RuntimeError(
+                "post-commit internalization endpoint shape mismatch: "
+                f"{tuple(graph.shape)} vs {tuple(committed.shape)}."
+            )
+        if mask is None:
+            raise RuntimeError(
+                "post-commit internalization requires "
+                "finish_denoised_chunk_grad_mask."
+            )
+        live = torch.as_tensor(mask, device=graph.device).reshape(-1).bool()
+        if live.numel() != graph.shape[1] or not bool(live.all().item()):
+            raise RuntimeError(
+                "post-commit internalization requires every final endpoint "
+                "frame to be graph-live."
+            )
+        return graph, committed
+
     def _prepare_gan_carn_commit_fake(
         self,
         info: Dict[str, Any],
@@ -7875,6 +8993,27 @@ class ActionForcingDMDTrainer(RollingStaircaseDMDTrainer):
         logs["train/gan_carn_commit_live_frames"] = float(live.sum().item())
         logs["train/gan_carn_commit_frames_total"] = float(live.numel())
         return logs
+
+    def _pix_random_chunk_start(self, m: torch.Tensor, want_l: int) -> Optional[int]:
+        """2026-12-07 GAN fix (opt-in, ``pix_fake_select_mode=random_chunk``; default ``latest`` = unchanged).
+
+        The historical selector always hands the generator-side GAN term the NEWEST live run, i.e. one fixed chunk
+        position (latent frames 18-20 in every logged rolling step), while D trains on all positions. In random_chunk
+        mode one chunk-aligned window of ``want_l`` latent frames whose frames are ALL live is drawn uniformly from a
+        dedicated generator seeded by (step, rank) -- no global RNG state is touched. Returns None (caller keeps the
+        historical rule) when the mode is off or no fully-live aligned window exists.
+        """
+        if str(getattr(self.config, "pix_fake_select_mode", "latest")) != "random_chunk":
+            return None
+        want_l = max(1, int(want_l))
+        n = int(m.numel())
+        cands = [s0 for s0 in range(0, n - want_l + 1, want_l) if bool(m[s0:s0 + want_l].all().item())]
+        if not cands:
+            return None
+        rank = dist.get_rank() if dist.is_initialized() else 0
+        g = torch.Generator(device="cpu")
+        g.manual_seed(1000003 * (int(getattr(self, "step", 0)) + 1) + 7919 * int(rank) + 17)
+        return int(cands[int(torch.randint(len(cands), (1,), generator=g).item())])
 
     def _pix_select_fake_latents(
         self, info: Dict[str, Any],
@@ -7977,6 +9116,13 @@ class ActionForcingDMDTrainer(RollingStaircaseDMDTrainer):
                         "flash_dmd_gan_grad_mask is ALL-FALSE: the selected "
                         "flash fake cannot deliver a generator gradient."
                     )
+                _rs = self._pix_random_chunk_start(m, want_l)
+                if _rs is not None:
+                    logs["train/pix_fake_lat_frames"] = float(want_l)
+                    logs["train/pix_fake_lat_start"] = float(_rs)
+                    logs["train/pix_fake_select_random_chunk"] = 1.0
+                    logs["train/pix_flash_grad_select_active"] = 1.0
+                    return z[:, _rs:_rs + want_l], logs
                 runs: List[Tuple[int, int]] = []
                 lo = None
                 for i in range(n_lat + 1):
@@ -8060,6 +9206,12 @@ class ActionForcingDMDTrainer(RollingStaircaseDMDTrainer):
         #      even when it is longer;
         #   2. otherwise the LONGEST run, and take what it has.
         # Then the last ``want_l`` frames of the chosen run.
+        _rs = self._pix_random_chunk_start(m, want_l)
+        if _rs is not None:
+            logs["train/pix_fake_lat_frames"] = float(want_l)
+            logs["train/pix_fake_lat_start"] = float(_rs)
+            logs["train/pix_fake_select_random_chunk"] = 1.0
+            return z[:, _rs:_rs + want_l], logs
         runs: List[Tuple[int, int]] = []
         lo = None
         for i in range(n_lat + 1):
@@ -10333,6 +11485,9 @@ class ActionForcingDMDTrainer(RollingStaircaseDMDTrainer):
             getattr(self.config, "pix_gan_weight", None), strict=True,
         )
         start = int(getattr(self, "gan_disc_start_step", 0))
+        # 2026-12-07 GAN fix (opt-in, default 0 = unchanged): let D train alone for ``pix_gen_start_delay`` steps
+        # before the generator scores it (a branch that switches the GAN on mid-run starts from a FRESH D).
+        start += int(getattr(self.config, "pix_gen_start_delay", 0) or 0)
         if int(current_step) < start:
             return 0.0
         warm = int(getattr(self, "gan_warmup_steps", 0) or 0)
@@ -10909,8 +12064,40 @@ class ActionForcingDMDTrainer(RollingStaircaseDMDTrainer):
                     "r3gan_disc pixel source"
                 )
 
+            _tiles = bool(getattr(self.config, "pix_gen_query_tiles", False))
+
             def score_fn():
                 batch, frames = int(view.shape[0]), int(view.shape[1])
+                if _tiles:
+                    # 2026-12-07 GAN fix (opt-in): score the generator on the SAME geometry D trains on. D's real/fake
+                    # inputs are decoded latent crops of ladd_pixel_crop_rows x ladd_pixel_crop_cols latents with
+                    # ladd_pixel_border_trim px removed per side; its orderless head pools feature mean/std/cov over
+                    # that window, so a full-frame query is outside its training range. Here the (already border-
+                    # trimmed) frame is cut into a grid of non-overlapping tiles of that size at a (step, rank)-
+                    # seeded offset (dedicated generator, no global RNG) and D's score is averaged over tiles/frames.
+                    _tr = int(getattr(self.config, "ladd_pixel_border_trim", 8))
+                    th = 8 * int(getattr(self.config, "ladd_pixel_crop_rows", 24)) - 2 * _tr
+                    tw = 8 * int(getattr(self.config, "ladd_pixel_crop_cols", 32)) - 2 * _tr
+                    H, W = int(view.shape[-2]), int(view.shape[-1])
+                    nh, nw = max(1, H // th), max(1, W // tw)
+                    th, tw = min(th, H), min(tw, W)
+                    rank = dist.get_rank() if dist.is_initialized() else 0
+                    g = torch.Generator(device="cpu")
+                    g.manual_seed(999983 * (int(getattr(self, "step", 0)) + 1) + 104729 * int(rank) + 5)
+                    oy = int(torch.randint(H - nh * th + 1, (1,), generator=g).item())
+                    ox = int(torch.randint(W - nw * tw + 1, (1,), generator=g).item())
+                    tiles = [view[..., oy + i * th:oy + (i + 1) * th, ox + j * tw:ox + (j + 1) * tw]
+                             for i in range(nh) for j in range(nw)]
+                    tv = torch.stack(tiles, dim=2)            # [B, F, nT, 3, th, tw]
+                    self._pix_gen_tile_logs = {"train/pix_gen_query_tiles": float(len(tiles)),
+                                               "train/pix_gen_query_tile_h": float(th),
+                                               "train/pix_gen_query_tile_w": float(tw)}
+                    # Dec-10 A6: tiles flatten b-major ([B,F,nT] -> B*F*nT), so the pooled action head's
+                    # repeat_interleave maps each batch row's command onto all of its frames' tiles, exactly as the
+                    # untiled path maps it onto all of its frames.
+                    return teacher.score_pixels(
+                        tv.flatten(0, 2).float(), action_tokens=action_tokens,
+                    ).reshape(batch, frames * len(tiles)).mean(dim=1)
                 return teacher.score_pixels(
                     view.flatten(0, 1).float(),
                     action_tokens=action_tokens,
@@ -10978,6 +12165,38 @@ class ActionForcingDMDTrainer(RollingStaircaseDMDTrainer):
             )
         )
         field = operator.pullback(captured, pixel_cotangent)
+        _fix_logs: Dict[str, float] = dict(getattr(self, "_pix_gen_tile_logs", None) or {})
+        self._pix_gen_tile_logs = None
+        _proj = str(getattr(self.config, "gan_field_latent_project", "none")).lower()
+        if _proj not in ("none", "mean", "mean_scale"):
+            raise ValueError(f"gan_field_latent_project must be none|mean|mean_scale, got {_proj!r}")
+        if _proj != "none":
+            # 2026-12-07 GAN fix (opt-in): the pixel-space DC/coarse guard does not survive the decoder pullback, so the
+            # LATENT field could still move per-(frame, channel) latent means ("mean") and, with "mean_scale", the
+            # per-(frame, channel) latent contrast (the component along the centred latent). Both are TN's job; the
+            # GAN term is restricted to the remaining (texture) directions. Field shape == fake_lat [B, L, C, H, W].
+            _f = field.float()
+            _rms0 = float(_f.square().mean().sqrt())
+            _f = _f - _f.mean(dim=(-2, -1), keepdim=True)
+            if _proj == "mean_scale":
+                _zc = fake_lat.detach().float()
+                _zc = _zc - _zc.mean(dim=(-2, -1), keepdim=True)
+                _coef = (_f * _zc).sum(dim=(-2, -1), keepdim=True) / _zc.square().sum(
+                    dim=(-2, -1), keepdim=True).clamp_min(1.0e-12)
+                _f = _f - _coef * _zc
+            _fix_logs["train/gan_field_project_kept_frac"] = float(_f.square().mean().sqrt()) / max(_rms0, 1.0e-20)
+            field = _f.to(field.dtype)
+        _cap = float(getattr(self.config, "gan_field_rms_cap", 0.0) or 0.0)
+        if _cap > 0.0:
+            # 2026-12-07 GAN fix (opt-in): bound the size of the generator-side GAN push. The linear pullback loss has no
+            # saturation, so a momentarily sharp D (rolling D loss -> 0.001-0.03) hands the generator arbitrarily large
+            # fields. Fields above the cap (RMS per element) are rescaled to it; smaller fields are untouched.
+            _rms = float(field.float().square().mean().sqrt())
+            _sc = min(1.0, _cap / max(_rms, 1.0e-20))
+            _fix_logs["train/gan_field_rms_pre_cap"] = _rms
+            _fix_logs["train/gan_field_cap_scale"] = _sc
+            if _sc < 1.0:
+                field = field * _sc
         # Release the detached 17-boundary state bank promptly.  Even after
         # this release, the optional exact audit below cannot fit beside the
         # full DMD generator graph on a 95-GiB rank; production launchers keep
@@ -10990,6 +12209,7 @@ class ActionForcingDMDTrainer(RollingStaircaseDMDTrainer):
         raw, logs = generator_decoder_pullback_loss(
             fake_lat, field, weight=1.0,
         )
+        logs.update(_fix_logs)
         _cot = pixel_cotangent.float().flatten(0, 1)
         _b3 = _cot.new_tensor([1.0, 4.0, 6.0, 4.0, 1.0]) / 16.0
         _b3 = (_b3[:, None] * _b3[None, :]).view(1, 1, 5, 5)
@@ -12287,8 +13507,45 @@ class ActionForcingDMDTrainer(RollingStaircaseDMDTrainer):
             g_rev_input = fn_target.detach()
         else:
             g_rev_input = fn_out.detach()
-        g_rev = G(g_rev_input, carn, residual=True)
-        L_rev = self._fn_recon_loss(g_rev, fn_in_det)
+        if str(getattr(self.config, "cycle_rev_loss_mode", "recon")).lower() == "stats":
+            # 2026-12-07 CARN v2 (opt-in): pose-robust statistics match of G(r2) to r1 (per-(frame, channel) mean and
+            # log-std + channel covariance) instead of the per-pixel recon loss, which on pose-misaligned pairs
+            # learns the conditional median (blur).
+            from model.forward_noiser import carn_stats_loss
+            # 2026-12-08: ONE DDP forward of G (the previous code forwarded G twice through its DDP wrapper, once
+            # unused -- the multi-forward reducer hazard described above). fp32 corrected tensor for the loss (G runs
+            # in bf16; rounding x + delta to bf16 first loses sub-0.01 shifts).
+            _g_rev_d = G(g_rev_input, carn, residual=False)
+            g_rev = g_rev_input + _g_rev_d
+            _g_rev_f = g_rev_input.float() + _g_rev_d.float()
+            _sg = getattr(m, "reverse_noiser_stats_spatial_grid", None)
+            L_rev = carn_stats_loss(
+                _g_rev_f, fn_in_det,
+                cov_weight=float(getattr(self.config, "cycle_rev_stats_cov_weight", 1.0)),
+                spatial_grid=_sg,
+                spatial_weight=(float(getattr(self.config, "cycle_rev_stats_spatial_weight", 1.0)) if _sg else 0.0),
+            )
+        else:
+            _fg_mode = str(getattr(m, "carn_fg_mode", "pixel")).lower()
+            if _fg_mode == "coarse":
+                from model.carn_align import lowpass as _lp, coarse_pool as _cp
+                g_rev = g_rev_input + _lp(G(g_rev_input, carn, residual=False))
+                L_rev = (_cp(g_rev.float()) - _cp(fn_in_det.float())).pow(2).mean()
+            elif _fg_mode == "aligned" and getattr(self, "_carn_fg_align", None) is not None:
+                from model.carn_align import aligned_mse as _amse, inverse as _inv
+                g_rev = G(g_rev_input, carn, residual=True)
+                _s, _tx, _ty, _w = self._carn_fg_align
+                _dl = getattr(self, "_carn_fg_delta", None)
+                if _dl is not None:
+                    # Dec-12 option A: same global transform + per-tile field, inverted (r2's frame -> r1's frame)
+                    from model.carn_align import aligned_mse_local as _amsel
+                    L_rev = _amsel(g_rev, fn_in_det, _s, _tx, _ty, _dl, _w, inverse=True)
+                else:
+                    _si, _txi, _tyi = _inv(_s, _tx, _ty)
+                    L_rev = _amse(g_rev, fn_in_det, _si, _txi, _tyi, _w)
+            else:
+                g_rev = G(g_rev_input, carn, residual=True)
+                L_rev = self._fn_recon_loss(g_rev, fn_in_det)
         if float(getattr(m, "cycle_rev_feat_weight", 0.0)) > 0.0:
             L_rev = L_rev + float(m.cycle_rev_feat_weight) * (
                 self._fn_teacher_feat_loss(g_rev, fn_in_det, proj)
@@ -12318,7 +13575,11 @@ class ActionForcingDMDTrainer(RollingStaircaseDMDTrainer):
         for _p in g_params:
             _p.requires_grad_(False)
         try:
-            g_cyc = G_inner(fn_out, carn, residual=True)
+            if str(getattr(m, "carn_fg_mode", "pixel")).lower() == "coarse":
+                from model.carn_align import lowpass as _lp
+                g_cyc = fn_out + _lp(G_inner(fn_out, carn, residual=False))
+            else:
+                g_cyc = G_inner(fn_out, carn, residual=True)
         finally:
             for _p, _r in zip(g_params, saved_req):
                 _p.requires_grad_(_r)
@@ -12498,8 +13759,43 @@ class ActionForcingDMDTrainer(RollingStaircaseDMDTrainer):
         loss.backward()`` (no weight on L_fwd — matching the pre-cycle code).
         """
         m = self.model
-        fn_out = m.forward_noiser(fn_in, carn, residual=True)  # grad-on
-        L_fwd = self._fn_teacher_feat_loss(fn_out, fn_tg, proj)
+        _fg_mode = str(getattr(m, "carn_fg_mode", "pixel")).lower()
+        if _fg_mode == "coarse":
+            # A3.1: F only changes coarse grain (block-mean delta, smoothly upsampled) -> cannot blur texture
+            from model.carn_align import lowpass as _lp
+            fn_out = fn_in + _lp(m.forward_noiser(fn_in, carn, residual=False))  # grad-on
+        else:
+            fn_out = m.forward_noiser(fn_in, carn, residual=True)  # grad-on
+        _al = None
+        _local_delta = None
+        if _fg_mode == "aligned":
+            # A3.2: per-pair zoom + shift alignment (no grad) and content-difference rejection
+            from model.carn_align import estimate_align as _est
+            _s, _tx, _ty, _res = _est(fn_in.detach(), fn_tg.detach())
+            _thr = float(getattr(m, "carn_align_reject", 0.5))
+            _w = (_res <= _thr).to(torch.float32)
+            _al = (_s, _tx, _ty, _w)
+            self._carn_align_stats = {"train/carn_align_residual_mean": float(_res.mean()),
+                                      "train/carn_align_reject_frac": float(1.0 - _w.mean()),
+                                      "train/carn_align_scale_mean": float(_s.mean()),
+                                      "train/carn_align_shift_px_mean": float(((_tx * fn_in.shape[-1] / 2) ** 2 + (_ty * fn_in.shape[-2] / 2) ** 2).sqrt().mean())}
+            if bool(getattr(m, "carn_align_local", False)):
+                # Dec-12 option A: per-tile extra shifts on top of the global transform (no grad); the pair losses below
+                # warp with the resulting smooth per-frame field. Logged: how far tiles still had to move (latent px) and
+                # how much of the post-global-alignment difference was leftover misalignment rather than content.
+                from model.carn_align import estimate_local as _estl
+                _dl, _lst = _estl(fn_in.detach(), fn_tg.detach(), _s, _tx, _ty)
+                _local_delta = _dl
+                self._carn_align_stats.update({
+                    "train/carn_align_local_shift_px_mean": float(_lst["shift_px"].mean()),
+                    "train/carn_align_local_shift_px_max": float(_lst["shift_px"].max()),
+                    "train/carn_align_local_tiles_moved_frac": float(_lst["moved_frac"].mean()),
+                    "train/carn_align_residual_local_mean": float(_lst["r_local"].mean()),
+                    "train/carn_align_misaligned_share_mean": float(_lst["misaligned_share"].mean()),
+                })
+        # As-designed CARN (2026-12-10, user): the sliced-Wasserstein teacher-feature term is REMOVED; F is trained
+        # by the aligned pair MSE below (+ the cycle term through G).
+        L_fwd = fn_out.sum() * 0.0
         # v2-B: self-rollout paired drift loss — ground F as the student's own
         # causal-drift map (F(z_l) ~= z_{l+1}). fn_tg is the student's NEXT
         # rollout state (detached) — system identification of the student's
@@ -12508,12 +13804,32 @@ class ActionForcingDMDTrainer(RollingStaircaseDMDTrainer):
         _w_pair = float(getattr(m, "forward_noiser_pair_loss_weight", 0.0))
         L_pair = None
         if _w_pair > 0.0:
-            L_pair = (fn_out - fn_tg.detach()).abs().mean()
+            # Dec-08 (user: F/G must be punished in proportion to how far off they are): "l2" = MSE (gradient 2 x error);
+            # "l1" (default, byte-identical) has a sign-only gradient that lets F sit near the identity.
+            if _fg_mode == "coarse":
+                from model.carn_align import coarse_pool as _cp
+                L_pair = (_cp(fn_out.float()) - _cp(fn_tg.detach().float())).pow(2).mean()
+            elif _fg_mode == "aligned":
+                if _local_delta is not None:
+                    from model.carn_align import aligned_mse_local as _amsel
+                    L_pair = _amsel(fn_out, fn_tg.detach(), _al[0], _al[1], _al[2], _local_delta, _al[3])
+                else:
+                    from model.carn_align import aligned_mse as _amse
+                    L_pair = _amse(fn_out, fn_tg.detach(), _al[0], _al[1], _al[2], _al[3])
+            elif str(getattr(m, "forward_noiser_pair_loss_type", "l1")).lower() == "l2":
+                L_pair = (fn_out - fn_tg.detach()).float().pow(2).mean()
+            else:
+                L_pair = (fn_out - fn_tg.detach()).abs().mean()
             L_fwd = L_fwd + _w_pair * L_pair
+        self._carn_fg_align = _al
+        self._carn_fg_delta = _local_delta
         L_rev, L_cyc = self._fn_cycle_terms(
             fn_out, fn_in, carn, proj, fn_target=fn_tg,
         )
         logs = dict(base_logs)
+        _loss_scale = float(logs.pop("_fn_loss_scale", 1.0))
+        if _al is not None:
+            logs.update(getattr(self, "_carn_align_stats", {}))
         logs["train/fn_fwd_loss"] = float(L_fwd.detach().item())
         if L_pair is not None:
             logs["train/fn_pair_loss"] = float(L_pair.detach().item())
@@ -12547,9 +13863,11 @@ class ActionForcingDMDTrainer(RollingStaircaseDMDTrainer):
                 logs["train/fn_pair_gap"] = float(
                     (fn_tg.detach() - fn_in.detach()).abs().mean().item()
                 )
+        if _loss_scale != 1.0:
+            total = total * _loss_scale   # Dec-08: same graph/order, zero contribution (cutoff-closed rank)
         total.backward()
         # Keep the legacy primary metric for dashboards.
-        logs["train/fn_tf_loss"] = float(L_fwd.detach().item())
+        logs["train/fn_tf_loss"] = float(L_fwd.detach().item()) * (1.0 if _loss_scale > 0 else 0.0)
         return logs
 
     def _train_fn_frontier_pair(self) -> dict:
@@ -12600,8 +13918,13 @@ class ActionForcingDMDTrainer(RollingStaircaseDMDTrainer):
 
         proj = (
             getattr(self.r3gan_disc, "projector", None)
-            if self.r3gan_disc is not None else None
+            if self.r3gan_disc is not None
+            else getattr(self, "carn_projector", None)
         )
+        if bool(getattr(self.config, "carn_projector_off", False)):
+            # 2026-12-07 (opt-in): reproduce the paper model's CARN state (zero-loss anchor every step, CARN inert)
+            # in an arm that switches the GAN on, so the GAN is the only changed force.
+            proj = None
         if proj is None:
             return _anchor("no_projector")
         pair = m.generate_fn_frontier_pair()
@@ -12655,8 +13978,11 @@ class ActionForcingDMDTrainer(RollingStaircaseDMDTrainer):
         npb = int(m.num_frame_per_block)
         proj = (
             getattr(self.r3gan_disc, "projector", None)
-            if self.r3gan_disc is not None else None
+            if self.r3gan_disc is not None
+            else getattr(self, "carn_projector", None)
         )
+        if bool(getattr(self.config, "carn_projector_off", False)):
+            proj = None   # 2026-12-07 (opt-in): see _train_fn_frontier_pair
 
         def _anchor(reason: str) -> dict:
             # Keep FN DDP participation identical across ranks: ALWAYS run a
@@ -12689,8 +14015,8 @@ class ActionForcingDMDTrainer(RollingStaircaseDMDTrainer):
             return {"train/fn_tf_loss": 0.0, "train/fn_tf_pairs": 0.0,
                     "train/fn_tf_skipped": 1.0}
 
-        if proj is None:
-            return _anchor("no_projector")
+        # As-designed CARN (2026-12-10): F's loss is aligned MSE (+ the cycle term); it no longer needs the GAN's
+        # feature projector, so a missing projector (old LADD GAN off) must not skip F training.
         s = getattr(m, "streaming_state", None)
         if not isinstance(s, dict):
             return _anchor("no_state")
@@ -12940,8 +14266,12 @@ class ActionForcingDMDTrainer(RollingStaircaseDMDTrainer):
         r2_abs = int(r2_abs)
         r2_total = int(r2.shape[1])
 
+        if hasattr(m, "_carn_gap_finalize"):
+            m._carn_gap_finalize()     # global_min cutoff: decide now that the step's rollout is complete
         fn_inputs, fn_targets = [], []
         _pair_abs: list = []
+        _pair_rows: list = []
+        _geo_pairs: list = []     # Dec-08 cutoff: geometric pairs before the cutoff filter
         for c in range(n_chunks):
             f0, f1 = c * npb, c * npb + npb
             a0, a1 = chunk_abs_start + f0, chunk_abs_start + f1
@@ -12951,6 +14281,23 @@ class ActionForcingDMDTrainer(RollingStaircaseDMDTrainer):
             r1_chunk = r1[:, f0:f1].detach()
             r2_chunk = r2[:, s0:s0 + npb].to(
                 dtype=r1.dtype, device=r1.device).detach()
+            if float(getattr(m, "reverse_noiser_commit_gap_cutoff", 0.0)) > 0.0:
+                # Dec-08 CARN depth cutoff: only rides still below the 3-vs-1 cutoff at this chunk give pairs.
+                _gref = getattr(m, "_carn_gap_ref", None)
+                _op = _gref["open"].get(int(a0)) if _gref is not None else None
+                if (getattr(self, "is_main_process", True)
+                        and getattr(self, "_carn_gap_pair_dbg", 0) < 8):
+                    self._carn_gap_pair_dbg = getattr(self, "_carn_gap_pair_dbg", 0) + 1
+                    import sys as _sys
+                    print(f"[CARN-GAP-PAIRS] a0={int(a0)} chunk={int(a0) // npb} found={_op is not None} "
+                          f"open={None if _op is None else _op.int().tolist()}", file=_sys.stderr, flush=True)
+                _geo_pairs.append((int(a0), r1_chunk, r2_chunk))
+                # All-or-nothing per pair: a pair enters only if every batch row is still open (batch 1 per rank in the
+                # shipped recipe, so this is exact there; for B > 1 it keeps n_rows a multiple of B, which
+                # _fn_teacher_feat_loss requires).
+                if _op is None or not bool(_op.all()):
+                    continue
+            _pair_rows.append(int(r1_chunk.shape[0]))
             _pair_abs.append(int(a0))
             if _reverse:
                 fn_inputs.append(r2_chunk)   # input  = rollout2 (drifted)
@@ -12958,6 +14305,57 @@ class ActionForcingDMDTrainer(RollingStaircaseDMDTrainer):
             else:
                 fn_inputs.append(r1_chunk)
                 fn_targets.append(r2_chunk)
+        # Dec-08: early pairs (seed chunks + context chunks up to carn_early_pairs_max_chunk) collected at setup / commit,
+        # rows still open and (for A variants) un-noised; positions already paired by the terminal window are skipped.
+        _gref_e = getattr(m, "_carn_gap_ref", None)
+        if (_gref_e is not None and isinstance(_gref_e.get("early"), dict)
+                and int(getattr(m, "carn_early_pairs_max_chunk", 0)) > 0 and int(r2_abs) >= 0):
+            _have = set(int(a) for a in _pair_abs)
+            for _a0e in sorted(_gref_e["early"]):
+                if _a0e in _have:
+                    continue
+                _r1e, _r2e, _ope = _gref_e["early"][_a0e]
+                if not bool(_ope.all()):
+                    continue
+                _r1e = _r1e.to(device=r1.device, dtype=r1.dtype); _r2e = _r2e.to(device=r1.device, dtype=r1.dtype)
+                _pair_abs.append(int(_a0e)); _pair_rows.append(int(_r1e.shape[0]))
+                if _reverse:
+                    fn_inputs.append(_r2e); fn_targets.append(_r1e)
+                else:
+                    fn_inputs.append(_r1e); fn_targets.append(_r2e)
+            if (getattr(self, "is_main_process", True) and getattr(self, "_carn_early_dbg", 0) < 4):
+                self._carn_early_dbg = getattr(self, "_carn_early_dbg", 0) + 1
+                import sys as _sys
+                print(f"[CARN-EARLY-PAIRS] pair abs frames={sorted(_pair_abs)}", file=_sys.stderr, flush=True)
+        _fn_loss_scale = 1.0
+        if not fn_inputs and _geo_pairs:
+            # Dec-08 DDP fix (review): the cutoff is per rank, so without this some ranks would take the zero-anchor
+            # (F backward, then G backward) while others take the real path (one backward, G's buckets reduced first)
+            # -> F/G all-reduces matched to the wrong partner (identical bucket shapes: no hang, silently swapped
+            # gradients). Run the real path on the geometric pairs with the loss multiplied by 0 instead: identical
+            # graph and collective order on every rank, zero contribution from this rank.
+            _fn_loss_scale = 0.0
+            for _a0, _r1c, _r2c in _geo_pairs:
+                _pair_abs.append(int(_a0)); _pair_rows.append(int(_r1c.shape[0]))
+                if _reverse:
+                    fn_inputs.append(_r2c); fn_targets.append(_r1c)
+                else:
+                    fn_inputs.append(_r1c); fn_targets.append(_r2c)
+        _cap = int(getattr(self.config, "carn_fn_max_pairs", 0))
+        if _cap > 0 and len(fn_inputs) > _cap:
+            # Dec-08 memory cap (A2.2 OOM'd mid-run with ~15 pairs through F+G): keep the seed pairs (abs frames before
+            # the 3-chunk seed ends) and a random subset of the rest (rank-local RNG; graph structure is unchanged, so
+            # DDP is unaffected).
+            _cf = int(m.dmd_context_clean_frames)
+            _keep = [i for i, a in enumerate(_pair_abs) if int(a) < _cf]
+            _rest = [i for i, a in enumerate(_pair_abs) if int(a) >= _cf]
+            _n = max(0, _cap - len(_keep))
+            if _n < len(_rest):
+                _sel = torch.randperm(len(_rest))[:_n].tolist()
+                _rest = sorted(_rest[j] for j in _sel)
+            _idx = sorted(_keep[:_cap] + _rest)
+            fn_inputs = [fn_inputs[i] for i in _idx]; fn_targets = [fn_targets[i] for i in _idx]
+            _pair_abs = [_pair_abs[i] for i in _idx]; _pair_rows = [_pair_rows[i] for i in _idx]
         if not fn_inputs:
             return _anchor("no_pairs")
         # Probe: where the SETUP-WINDOW FN pairs live (abs ride frames).
@@ -12975,6 +14373,27 @@ class ActionForcingDMDTrainer(RollingStaircaseDMDTrainer):
             )
         fn_in = torch.cat(fn_inputs, dim=0)       # [N*B, npb, C, H, W]
         fn_tg = torch.cat(fn_targets, dim=0)
+        # Dec-12 CARN pair inspection (user: see the two rollouts side by side + the alignment residual): opt-in dump of
+        # the exact (rollout-1, rollout-2) pairs F trains on, once per generator step per rank. No effect on training.
+        _dd = getattr(self.config, "carn_pair_dump_dir", None)
+        _dmax = int(getattr(self.config, "carn_pair_dump_max_steps", 20))       # review: bound the dump (disk/time)
+        if (_dd and getattr(self, "_carn_dump_step", None) != int(self.step)
+                and int(getattr(self, "_carn_dump_n", 0)) < _dmax):
+            self._carn_dump_step = int(self.step)
+            self._carn_dump_n = int(getattr(self, "_carn_dump_n", 0)) + 1
+            try:
+                import os as _os
+                _os.makedirs(str(_dd), exist_ok=True)
+                _rk = dist.get_rank() if dist.is_initialized() else 0
+                torch.save({"fn_in": fn_in.detach().to("cpu", torch.float32),
+                            "fn_tg": fn_tg.detach().to("cpu", torch.float32),
+                            "reverse": bool(_reverse), "pair_abs": [int(a) for a in _pair_abs],
+                            "pair_rows": [int(r) for r in _pair_rows], "r2_abs": int(r2_abs),
+                            "ride": getattr(self, "_dirsamp_cur", None), "step": int(self.step), "rank": int(_rk),
+                            "carn_align_reject": float(getattr(m, "carn_align_reject", 0.5))},
+                           _os.path.join(str(_dd), f"pairs_s{int(self.step):06d}_r{_rk}.pt"))
+            except Exception as _de:
+                logging.warning("[carn-dump] failed: %r", _de)
         # Conditioning. chain_levels (default): condition each pair on its
         # ROLLOUT2 OUTPUT LEVEL L2 = (a0 - r2_abs)//npb + 1 (slot 0 of r2 is
         # the first generated chunk = level 1), so cond=k learns the increment
@@ -12986,9 +14405,9 @@ class ActionForcingDMDTrainer(RollingStaircaseDMDTrainer):
             _conds = [max(0, (int(_a0) - r2_abs) // npb + 1)
                       for _a0 in _pair_abs]
             carn = torch.cat([
-                torch.full((Bc,), int(_c), dtype=torch.long,
+                torch.full((int(_n),), int(_c), dtype=torch.long,
                            device=fn_in.device)
-                for _c in _conds
+                for _c, _n in zip(_conds, _pair_rows)
             ])
             if (getattr(self, "is_main_process", True)
                     and getattr(self, "_fn_chain_train_dbg", 0) < 4):
@@ -13008,8 +14427,10 @@ class ActionForcingDMDTrainer(RollingStaircaseDMDTrainer):
         return self._fn_forward_backward_with_cycle(
             fn_in, fn_tg, carn, proj,
             {
-                "train/fn_tf_pairs": float(len(fn_inputs)),
-                "train/fn_tf_skipped": 0.0,
+                "train/fn_tf_pairs": float(len(fn_inputs)) if _fn_loss_scale > 0 else 0.0,
+                "train/fn_tf_skipped": 0.0 if _fn_loss_scale > 0 else 1.0,
+                "train/fn_tf_cutoff_zeroed": 0.0 if _fn_loss_scale > 0 else 1.0,
+                "_fn_loss_scale": float(_fn_loss_scale),
                 "train/fn_tf_reverse": 1.0 if _reverse else 0.0,
                 "train/fn_tf_chain_levels": 1.0 if _chain_levels else 0.0,
                 "train/fn_tf_r1_ladder_endpoint": (
@@ -18618,7 +20039,7 @@ class ActionForcingDMDTrainer(RollingStaircaseDMDTrainer):
                 return None
             with torch.no_grad():
                 x = lat[0:1].to(device=self.device, dtype=torch.float32)
-                px = vae.decode_to_pixel(x, seed_first=True)
+                px = vae.decode_to_pixel(x, seed_first=True, seed_reps=3)   # display: no cold-start banding
                 v = (0.5 * (px.float() + 1.0)).clamp(0.0, 1.0)
                 arr = (v[0].detach().cpu().numpy() * 255.0).astype(np.uint8)
             if arr.ndim != 4:
@@ -18707,6 +20128,7 @@ class ActionForcingDMDTrainer(RollingStaircaseDMDTrainer):
         action_overlay: Optional[torch.Tensor] = None,
         index_overlay: Optional[Tuple[int, int, int]] = None,
         cap_frames: bool = True,
+        starts_at_ride_head: bool = False,
     ) -> None:
         """Decode ``pred_image`` (a student rollout in latent space) to
         pixel mp4 bytes and upload to wandb under ``sample/<name>``.
@@ -18780,7 +20202,12 @@ class ActionForcingDMDTrainer(RollingStaircaseDMDTrainer):
             # the cache and seeds it with this clip's OWN first latent
             # frame, so frame 0 is faithful — no cross-clip ghost and
             # no plain-decode init-frame brightness anomaly.
-            pixels = vae.decode_to_pixel(lat, seed_first=True)
+            if starts_at_ride_head:
+                # latent 0 is Wan's special 1-frame head latent (the 7-chunk seed starts at ride latent 0): a plain
+                # decode turns it into its single frame (seeding would smear it over 4 hazy frames).
+                pixels = vae.decode_to_pixel(lat)
+            else:
+                pixels = vae.decode_to_pixel(lat, seed_first=True, seed_reps=3)   # display: no cold-start banding
             video = (0.5 * (pixels.float() + 1.0)).clamp(0.0, 1.0)
             vid_np = (video[0].cpu().numpy() * 255.0).astype(np.uint8)
             if vid_np.ndim != 4:
@@ -19043,7 +20470,7 @@ class ActionForcingDMDTrainer(RollingStaircaseDMDTrainer):
                 self._log_pred_image_video(
                     video_latents, int(step), name="pred_image_7_chunk",
                     caption_suffix="7 GT ctx + 7 student rolled (GT actions)",
-                    cap_frames=False,
+                    cap_frames=False, starts_at_ride_head=True,
                 )
             except Exception as exc:  # pragma: no cover - logging only
                 logging.warning(
@@ -19529,6 +20956,18 @@ class ActionForcingDMDTrainer(RollingStaircaseDMDTrainer):
                 "on %d module(s) [schedule-propagated]",
                 _tgt_tok, target, _n_set,
             )
+            # Dec-14 seed pinning: state the live sink so a run proves what it trains with.
+            _sink_mods = [_m for _m in self.model.generator.modules()
+                          if hasattr(_m, "sink_size") and hasattr(_m, "max_attention_size")]
+            _sinks = sorted({int(getattr(_m, "sink_size", 0)) for _m in _sink_mods})
+            if _sink_mods:
+                _sink_mods[0]._sink_check_layer0 = True   # ARRWM_SINK_CHECK smoke prints come from this layer only
+            logging.info(
+                "[ActionForcing][SINK] generator self-attn sink_size=%s frames; attention span %s frames = sink + %s "
+                "recent; KV buffer %d frames (kv_cache_extra_frames=%d)",
+                _sinks, target, (int(target) - max(_sinks)) if (_sinks and int(target) > 0) else "n/a",
+                int(self.pipeline.kv_cache_frames), int(getattr(self.pipeline, "kv_cache_extra_frames", 0)),
+            )
 
         # Force the NEXT _fwdbwd_streaming_step to open a new sequence
         # (which calls setup_sequence -> _initialize_kv_cache with the
@@ -19547,6 +20986,329 @@ class ActionForcingDMDTrainer(RollingStaircaseDMDTrainer):
                 int(self.step), str(prev), int(target),
             )
         return True
+
+    # ------------------------------------------------------------------
+    # 2026-12-11 direction-balanced window sampler (utils/direction_window_sampler.py). Replaces, when
+    # ``direction_sampler_enabled``, the DistributedSampler ride stream + motion filters + motion offset picker:
+    # each (seed, step, rank) maps to one labelled 7-chunk trained window anywhere in a ride; the ride segment is cut
+    # so the trained window lands exactly where the trainer trains (checked at stage 3).
+    # ------------------------------------------------------------------
+    def _dirsamp_enabled(self) -> bool:
+        return bool(getattr(self.config, "direction_sampler_enabled", False))
+
+    def _dirsamp_geometry(self, cf: int):
+        cfg = self.config
+        npb = int(getattr(cfg, "num_frame_per_block", 3))
+        cap = int(self.streaming_max_length)
+        cap = (cap // npb) * npb
+        window_mode = bool(getattr(cfg, "rolling_window_per_step_enabled", False))
+        if bool(getattr(cfg, "rolling_toothpaste_enabled", False)):
+            raise RuntimeError("direction sampler is incompatible with rolling_toothpaste_enabled (same-ride reuse)")
+        if window_mode:
+            dmin = (int(getattr(cfg, "rolling_random_depth_min", 2))
+                    if bool(getattr(cfg, "rolling_random_depth_enabled", False))
+                    else int(getattr(cfg, "max_rolls_per_ride", 1)))
+        else:
+            if int(getattr(cfg, "max_rolls_per_ride", 1)) != 1:
+                raise RuntimeError("direction sampler needs max_rolls_per_ride=1 outside window-per-step mode "
+                                   "(one fresh trained window per step)")
+            dmin = 1
+        if cf % npb != 0:
+            raise RuntimeError(f"direction sampler needs chunk-aligned seed context (cf={cf}, npb={npb})")
+        return npb, cap, window_mode, max(1, dmin)
+
+    @staticmethod
+    def _parse_scene_shares(v) -> Optional[Dict[str, float]]:
+        """scene_shares: "green:0.10,indoor:0.03" (or a mapping) -> {scene: share}; unlisted scenes split the rest."""
+        if v is None or (isinstance(v, str) and not v.strip()):
+            return None
+        if isinstance(v, str):
+            out = {}
+            for part in v.replace(";", ",").split(","):
+                if part.strip():
+                    k, _, x = part.partition(":")
+                    out[k.strip()] = float(x)
+            return out
+        return {str(k): float(x) for k, x in dict(v).items()}
+
+    @staticmethod
+    def _scene_exclude(cfg, base) -> Tuple[str, ...]:
+        """Always-excluded scenes (night, unknown) + scene_exclude_extra ("indoor" or "a,b")."""
+        extra = getattr(cfg, "scene_exclude_extra", None) or ""
+        if not isinstance(extra, str):
+            extra = ",".join(str(x) for x in extra)
+        return tuple(base) + tuple(x.strip() for x in extra.split(",") if x.strip() and x.strip() not in base)
+
+    def _scene_planned_draws(self, cfg) -> Optional[int]:
+        """Draws of each direction class over the run (for the no-repeat cap): max_steps x world / 5 per generator
+        step, or scene_planned_draws_per_class if set (a 1-node smoke can then mirror the 4-node run's mix)."""
+        if not bool(getattr(cfg, "scene_no_repeat_cap", True)):
+            return None
+        ov = getattr(cfg, "scene_planned_draws_per_class", None)
+        if ov:
+            return int(ov)
+        return (int(getattr(cfg, "max_steps", 0) or 0) * int(self.world_size) // 5
+                // max(1, int(getattr(cfg, "dfake_gen_update_ratio", 1))))
+
+    def _dirsamp_build(self, cf: int) -> None:
+        from utils.direction_window_sampler import DirectionWindowSampler, label_rides
+        cfg = self.config
+        npb, cap, window_mode, dmin = self._dirsamp_geometry(cf)
+        t0 = time.monotonic()
+        metas = [self.dataset[i] for i in range(len(self.dataset))]
+        classes = label_rides(self.dataset, metas, npb=npb,
+                              active=float(getattr(cfg, "direction_sampler_active", 0.3)),
+                              still=float(getattr(cfg, "direction_sampler_still", 0.1)),
+                              back_active=float(getattr(cfg, "direction_sampler_back_active", 0.1)))
+        lead_min = cf + npb * dmin
+        if window_mode:
+            tail = 7 + 4                                   # trained window + 4 chunks of slack headroom
+        else:
+            tail = -(-(cf + cap - lead_min) // npb)        # the whole [W0, W0+cf+cap) segment must fit
+        # Dec-12 scene weighting (user: every scene represented counter-proportionally to its share of the data,
+        # probabilistic, no repeats; no night rides): per-ride scene class from its caption (utils/scene_labels.py,
+        # precomputed JSON). The sampler drops night / unlabelled windows and walks inverse-frequency-weighted
+        # permutations (utils/direction_window_sampler.py).
+        ride_scene = None
+        self._dirsamp_scene = None
+        if bool(getattr(cfg, "scene_sampler_enabled", False)):
+            from utils.scene_labels import load_labels, SCENES, EXCLUDED
+            _lp = getattr(cfg, "scene_labels_path", None)
+            if not _lp:
+                raise RuntimeError("scene_sampler_enabled=true needs scene_labels_path")
+            _lab = load_labels(str(_lp))
+            ride_scene = [_lab.get(Path(str(m["zarr_path"])).name, "unknown") for m in metas]
+            _cnt = {sc: ride_scene.count(sc) for sc in SCENES}
+            _miss = sum(Path(str(m["zarr_path"])).name not in _lab for m in metas)
+            if _miss > 0.05 * len(metas):
+                raise RuntimeError(f"[scene] {_miss}/{len(metas)} training rides have no scene label in {_lp} "
+                                   "(labels built for a different encoded_root?)")
+            self._dirsamp_scene = ride_scene
+            if self.is_main_process:
+                logging.info("[scene] labels %s: ride counts %s (missing %d); excluded %s", _lp, _cnt, _miss, EXCLUDED)
+        # ENCODER BLOCK SEAMS (user 2026-12-17: "make sure the training window selector does not select these
+        # windows"; docs/block_seams.md). Every zarr was encoded in 30-s blocks, so zarr latents 151k (a 1-frame head
+        # latent, spread ~0.56x its neighbours), 151k+1 (~0.84x) and 151k+2 (~0.94x; cold encoder cache) are corrupt
+        # every 30 s of ride, including k = 0. TWO-SPAN rule (review r1_seams_followup: in this recipe every REAL-latent read lies in
+        # one of them; the rollout-context chunks between them are student-generated and never read as real):
+        #   seed span     [w0, w0 + cf)                (seed, KV prefill, pixel-GAN cond context, CARN rollout2)
+        #   trained span  [T - 6, T + (7 + 4) * npb)   (K=6 GAN decode context, 42f clean_x, critic GT, aux clean_x,
+        #                                               CARN frontier pair, TN forward pool W <= 12)
+        # The trained span does not depend on depth -> filtered at index time; the seed span moves with depth ->
+        # checked in _dirsamp_load. Config paths that read real latents elsewhere raise below.
+        self._dirsamp_bad = None
+        _win_ok = None
+        if bool(getattr(cfg, "exclude_block_seams", True)):
+            if not window_mode:
+                raise RuntimeError("exclude_block_seams=true needs rolling_window_per_step_enabled (the whole "
+                                   "[W0, W0+cf+cap) segment cannot avoid 30-s seams); set exclude_block_seams=false "
+                                   "to train on seams knowingly")
+            # Paths that read REAL latents outside the two spans (review r1_seams_followup (b), r1_seams_v2): refuse
+            # them. Read the MODEL's resolved attributes (its defaults differ from cfg-level guesses, review v2 #2).
+            _m = self.model
+            _a = lambda k, d=False: getattr(_m, k, d)        # noqa: E731
+            _42f = bool(_a("dmd_42f_enabled"))
+            _n_ctx = 0
+            if _42f:                                         # mirrors model 42f geometry (n_ctx GT context frames)
+                _npb_m, _N = int(_a("num_frame_per_block", npb)), int(_a("num_training_frames", 21))
+                _ns = int(_a("dmd_42f_num_chunks", 0) or 0)
+                if _ns <= 0:
+                    _ns = 2 if bool(_a("dmd_42f_2chunk")) else 1
+                _ns = max(1, _ns)
+                _sl = bool(_a("dmd_42f_supervise_last"))
+                _sup = (_ns if _sl else (1 if _ns == 1 else _ns - 1)) * _npb_m
+                _ov = int(_a("dmd_42f_gt_after_chunks", 0) or 0)
+                _after = 0 if _sl else (_ov * _npb_m if _ov > 0 else _ns * _npb_m - _sup)
+                _n_ctx = _N - _sup - _after
+            _shift = int(_a("dmd_42f_clean_shift_fwd", 0) or 0)
+            _bad_paths = [k for k, on in (
+                ("sc_dmd_enabled", bool(_a("sc_dmd_enabled"))),
+                ("cd_loss_enabled", bool(_a("cd_loss_enabled"))),
+                ("dmd_42f_gt_anchor", bool(_a("dmd_42f_gt_anchor"))),   # read outside the 42f builder too
+                ("dmd_42f_rolling_sup_new", bool(_a("dmd_42f_rolling_sup_new"))),   # read outside the 42f builder too
+                (f"42f GT context n_ctx={_n_ctx}>3", _42f and _n_ctx > 3),
+                ("dmd_42f_clean_drift_enabled", _42f and bool(_a("dmd_42f_clean_drift_enabled"))),
+                ("dmd_42f_clean_match_enabled", bool(_a("dmd_42f_clean_match_enabled"))),   # read outside the 42f builder too
+                (f"dmd_42f_clean_shift_fwd={_shift} outside [-3,15]", _42f and not (-3 <= _shift <= 15)),
+                ("dmd_asymmetric_scoring_enabled (42f off)", bool(_a("dmd_asymmetric_scoring_enabled")) and not _42f),
+                ("aux_clean_x_random_window", bool(_a("aux_clean_x_random_window"))),
+                ("ladd_gt_vs_fake_match", bool(_a("ladd_gt_vs_fake_match"))),
+                ("ladd_gt_transition_match", bool(_a("ladd_gt_transition_match"))),
+                ("stat_anchor_mode=target_matching", str(_a("stat_anchor_mode", "")) == "target_matching"),
+            ) if on]
+            if _bad_paths:
+                raise RuntimeError(f"exclude_block_seams=true: {_bad_paths} read real latents outside the seed / "
+                                   "trained spans the seam filter guarantees (docs/block_seams.md); widen the filter "
+                                   "or set exclude_block_seams=false")
+            if bool(getattr(cfg, "sample_7chunk_enabled", False)) and self.is_main_process:
+                logging.warning("[dirsamp] sample_7chunk_enabled reads [w0, w0+42) for VIDEOS only; it may show a seam")
+            from utils.direction_window_sampler import block_seam_latents, span_has_seam
+            from utils.zarr_dataset import _LATENT_HEAD_DROP
+            _bad = []
+            for m in metas:
+                _p = str(m["zarr_path"])
+                if _p not in self.dataset._attrs_by_path:      # pylint: disable=protected-access
+                    _p = str(Path(_p).resolve())
+                _bad.append(block_seam_latents(self.dataset._attrs_by_path[_p],   # pylint: disable=protected-access
+                                               int(m["n_latent_frames"]), int(_LATENT_HEAD_DROP)))
+            self._dirsamp_bad = _bad
+
+            def _win_ok(i, t, _b=_bad, _hi=(7 + 4) * npb, _npb=npb):
+                T = int(t) * _npb
+                return not span_has_seam(_b[i], T - 6, T + _hi)     # trained span (depth-independent)
+        elif self.is_main_process:
+            logging.warning("[dirsamp] exclude_block_seams=false: training windows MAY contain encoder block seams")
+        self._dirsamp = DirectionWindowSampler(
+            classes, seed=int(getattr(cfg, "seed", 0)), world=int(self.world_size),
+            min_chunks=int(getattr(cfg, "direction_sampler_min_chunks", 4)),
+            min_start_chunk=lead_min // npb, tail_chunks=tail,
+            ride_scene=ride_scene, scene_exclude=(self._scene_exclude(cfg, EXCLUDED) if ride_scene is not None else ()),
+            scene_max_uses=float(getattr(cfg, "scene_max_uses", 1.0) or 1.0),
+            scene_shares=(self._parse_scene_shares(getattr(cfg, "scene_shares", None)) if ride_scene is not None
+                          else None),
+            planned_draws_per_class=self._scene_planned_draws(cfg),
+            window_ok=_win_ok)
+        self._dirsamp_metas = metas
+        if self.is_main_process and self._dirsamp_bad is not None:
+            _nb = sum(len(b) for b in self._dirsamp_bad)
+            _nl = sum(int(m["n_latent_frames"]) for m in metas)
+            logging.info("[dirsamp] block seams excluded: %d seam latents (%.2f%% of %d); %d window positions dropped",
+                         _nb, 100.0 * _nb / max(1, _nl), _nl, int(self._dirsamp.n_dropped_window_ok))
+        # Dec-13 (user: check how many repeats happen): save the sampler's inputs so any planned run (any world size /
+        # steps / scene settings) can be replayed offline and its window / ride reuse counted exactly.
+        if self.is_main_process:
+            try:
+                _od = Path(str(getattr(self, "log_dir", None) or getattr(self, "output_path", None) or "."))
+                _off = np.cumsum([0] + [len(c) for c in classes]).astype(np.int64)
+                np.savez_compressed(
+                    _od / "dirsamp_inputs.npz", classes=np.concatenate([np.asarray(c, dtype=np.int8) for c in classes]),
+                    offsets=_off, rides=np.asarray([Path(str(m["zarr_path"])).name for m in metas]),
+                    scene=np.asarray(ride_scene if ride_scene is not None else []),
+                    n_latent=np.asarray([int(m["n_latent_frames"]) for m in metas]),
+                    min_start_chunk=lead_min // npb, tail_chunks=tail, npb=npb, cf=cf, seed=int(getattr(cfg, "seed", 0)))
+                logging.info("[dirsamp] inputs saved to %s", _od / "dirsamp_inputs.npz")
+            except Exception as _e:          # telemetry only, never fatal
+                logging.warning("[dirsamp] could not save sampler inputs: %r", _e)
+        import hashlib
+        _h = hashlib.md5("\n".join(Path(str(m["zarr_path"])).name for m in metas).encode()).hexdigest()[:12]
+        if self.is_main_process:
+            logging.info("[dirsamp] built in %.1fs (window_mode=%s cf=%d cap=%d dmin=%d tail=%d rides=%d ride_list_md5=%s)"
+                         "\n%s\n%s", time.monotonic() - t0, window_mode, cf, cap, dmin, tail, len(metas), _h,
+                         self._dirsamp.census(),
+                         self._dirsamp.scene_census())
+            if self._dirsamp.scene_mode:
+                _sp = {n: round(float(np.mean([self._dirsamp.scene_p[c][si] for c in range(5)])), 4)
+                       for si, n in enumerate(self._dirsamp.scene_names)}
+                logging.info("[scene] effective shares (mean over direction classes): %s", _sp)
+
+    def _dirsamp_load(self, cf: int, depth: int, out: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+        from utils.direction_window_sampler import CLASSES, span_has_seam
+        if getattr(self, "_dirsamp", None) is None:
+            self._dirsamp_build(cf)
+        if getattr(self, "_dirsamp_T", None) is not None:
+            raise RuntimeError("[dirsamp] the previous window's trained position was never verified")
+        npb, cap, window_mode, _ = self._dirsamp_geometry(cf)
+        lead = cf + npb * int(depth)
+        metas = self._dirsamp_metas
+
+        _bad = getattr(self, "_dirsamp_bad", None)
+
+        def _span(t):
+            need = (cf + cap) if not window_mode else (cf + (int(depth) + 7 + 4) * npb)
+            w0_ = t * npb - lead
+            return w0_, w0_ + max(need, 14 * npb)
+
+        def _seam_spans(t):
+            # docs/block_seams.md two-span rule: seed span + trained span (the real-latent reads)
+            w0_, T_ = t * npb - lead, t * npb
+            return ((w0_, w0_ + cf), (T_ - 6, T_ + (7 + 4) * npb))
+
+        def _valid(i, t):
+            if t * npb < lead:
+                return False
+            n = int(metas[i]["n_latent_frames"])
+            lo_, hi_ = _span(t)
+            if n < hi_:
+                return False
+            return _bad is None or not any(span_has_seam(_bad[i], a, b) for a, b in _seam_spans(t))
+
+        # Windows are drawn once per GENERATOR update (_streaming_step runs only on step % ratio == 0; the fake-score
+        # updates happen inside it) -> index the sampler by the generator-step count (review 2026-12-11 #1).
+        ratio = max(1, int(getattr(self.config, "dfake_gen_update_ratio", 1)))
+        if int(self.step) % ratio != 0:
+            raise RuntimeError(f"[dirsamp] window requested on non-generator step {int(self.step)} (ratio {ratio})")
+        gstep = int(self.step) // ratio
+        ride, fails = None, 0
+        for c, i, t in self._dirsamp.candidates(gstep, int(self.rank), _valid):
+            T = t * npb
+            w0 = T - lead
+            n = int(metas[i]["n_latent_frames"])
+            seg = min(n - w0, cf + cap)
+            try:
+                cpu_part = _load_ride_tensors_cpu_part(self.dataset, metas[i], max_frames=seg, win_start=w0)
+                if cpu_part is None or int(cpu_part["latents_cpu"].shape[0]) != seg:
+                    raise RuntimeError(f"short/empty load ({None if cpu_part is None else cpu_part['latents_cpu'].shape})")
+                ride = _finalize_ride_to_gpu(cpu_part, self.dataset, self.device, self.dtype,
+                                             action_dims=self.action_dims)
+                if ride is None:
+                    raise RuntimeError("finalize returned None")
+                break
+            except Exception as e:      # transient read error: next candidate (no collectives inside this loop)
+                fails += 1
+                logging.warning("[dirsamp] load failed for %s [%d:%d]: %r (%d)", metas[i]["zarr_path"], w0, w0 + seg,
+                                e, fails)
+                if fails >= 8:
+                    raise RuntimeError(f"[dirsamp] {fails} consecutive window loads failed on rank {self.rank}") from e
+        if _bad is not None:
+            for _lo, _hi in _seam_spans(t):
+                if span_has_seam(_bad[i], _lo, _hi):
+                    raise RuntimeError(f"[dirsamp] selected window {metas[i]['zarr_path']} span [{_lo}:{_hi}) contains "
+                                       f"block seam latent {[int(x) for x in _bad[i] if _lo <= x < _hi]}")
+            out["dirsamp_seam_free"] = 1.0
+        step = int(self.step)
+        ride["forced_s"] = 0
+        self._dirsamp_cur = {"zarr": Path(str(metas[i]["zarr_path"])).name, "T": int(T), "depth": int(depth),
+                             "w0": int(w0), "idx": int(i)}
+        self._dirsamp_T = T
+        self._dirsamp_depth = int(depth)
+        # Per-step batch census (all ranks): trained-chunk class counts + distinct rides in this step.
+        cc = self._dirsamp.window_chunk_classes(i, t)
+        v = torch.zeros(8, device=self.device, dtype=torch.float64)
+        for k in range(5):
+            v[k] = float((cc == k).sum())
+        v[5] = float((cc < 0).sum())
+        v[6 + 0] = 0.0
+        ids = torch.tensor([i], device=self.device, dtype=torch.long)
+        if dist.is_initialized() and dist.get_world_size() > 1:
+            dist.all_reduce(v, op=dist.ReduceOp.SUM)
+            g = [torch.zeros_like(ids) for _ in range(dist.get_world_size())]
+            dist.all_gather(g, ids)
+            ids_all = torch.cat(g)
+        else:
+            ids_all = ids
+        tot = float(v[:6].sum().item()) or 1.0
+        for k, name in enumerate(CLASSES):
+            out[f"dirsamp_frac_{name}"] = float(v[k].item()) / tot
+        out["dirsamp_frac_other"] = float(v[5].item()) / tot
+        _scn = getattr(self, "_dirsamp_scene", None)
+        if _scn is not None:                                # per-step scene mix of the trained windows (all ranks)
+            from utils.scene_labels import SCENES
+            sv = torch.zeros(len(SCENES), device=self.device, dtype=torch.float64)
+            sv[SCENES.index(_scn[i])] = 1.0
+            if dist.is_initialized() and dist.get_world_size() > 1:
+                dist.all_reduce(sv, op=dist.ReduceOp.SUM)
+            _st = float(sv.sum().item()) or 1.0
+            for k_, nm_ in enumerate(SCENES):
+                out[f"scene_frac_{nm_}"] = float(sv[k_].item()) / _st
+        out["dirsamp_distinct_rides"] = float(torch.unique(ids_all).numel())
+        out["dirsamp_window_class"] = float(c)
+        out["dirsamp_load_failures"] = float(fails)
+        if self.is_main_process:
+            logging.info("[dirsamp] step %d: chunks %s other %.2f | distinct rides %d/%d | rank0 %s ride=%s T=%d depth=%d",
+                         step, {CLASSES[k][:4]: round(float(v[k].item()) / tot, 2) for k in range(5)},
+                         float(v[5].item()) / tot, int(torch.unique(ids_all).numel()), int(ids_all.numel()),
+                         CLASSES[c], Path(str(metas[i]["zarr_path"])).name, T, int(depth))
+        return ride
 
     # ------------------------------------------------------------------
     # Motion-aware rollout offset picker.
@@ -19969,7 +21731,7 @@ class ActionForcingDMDTrainer(RollingStaircaseDMDTrainer):
         with torch.no_grad():
             pix = vae.decode_to_pixel(
                 latent_chunk.to(device=self.device, dtype=_vae_dtype),
-                seed_first=True,
+                seed_first=True, seed_reps=3,
             )
             v = (0.5 * (pix.float() + 1.0)).clamp(0.0, 1.0)[0]  # [F,3,H,W]
             musiq = [float(self._iqa_musiq(v[i:i + 1]).item())
@@ -20191,7 +21953,7 @@ class ActionForcingDMDTrainer(RollingStaircaseDMDTrainer):
                 if dist.is_initialized() and dist.get_world_size() > 1:
                     if self.is_main_process:
                         _d = torch.tensor(
-                            [int(torch.randint(_dmin, _dmax + 1, (1,)).item())],
+                            [int(self._carn_follow_depth(_dmin, _dmax))],
                             device=self.device, dtype=torch.long,
                         )
                     else:
@@ -20201,15 +21963,37 @@ class ActionForcingDMDTrainer(RollingStaircaseDMDTrainer):
                     dist.broadcast(_d, src=0)
                     _drawn_depth = int(_d.item())
                 else:
-                    _drawn_depth = int(
-                        torch.randint(_dmin, _dmax + 1, (1,)).item()
-                    )
+                    _drawn_depth = int(self._carn_follow_depth(_dmin, _dmax))
+                # Dec-10 loss-motion probe (opt-in): depth cycles through probe_depths ("2x6x12x24x40"), changing every
+                # 2 steps; the command alternates back (even steps) / forward (odd steps). Same on every rank.
+                _pdl = str(getattr(cfg, "probe_depths", "") or "")
+                if _pdl:
+                    _pdl = [int(x) for x in _pdl.split("x") if x]
+                    _pk = int(self.step)
+                    # Dec-12: probe_cmd_mode "fb" (default: back/forward), "4dir" (B, F, L, R), "rec" (recorded commands)
+                    _pcm = str(getattr(cfg, "probe_cmd_mode", "fb") or "fb").lower()
+                    _cmds = {"fb": [(-0.5, 0.0), (0.5, 0.0)],
+                             "4dir": [(-0.5, 0.0), (0.5, 0.0), (0.0, -0.5), (0.0, 0.5)],
+                             "rec": [None],
+                             "4dirrec": [(-0.5, 0.0), (0.5, 0.0), (0.0, -0.5), (0.0, 0.5), None]}[_pcm]
+                    _nc = len(_cmds)
+                    _drawn_depth = int(_pdl[(_pk // _nc) % len(_pdl)])
+                    self.model.probe_cmd = _cmds[_pk % _nc]
+                    self.model._probe_want_anchor = True
+                    _ptl = str(getattr(cfg, "probe_dmd_ts", "") or "")
+                    if _ptl:
+                        _ptl = [int(x) for x in _ptl.split("x") if x]
+                        self.model.probe_dmd_t = int(_ptl[(_pk // (_nc * len(_pdl))) % len(_ptl)])
+                    self._probe_depth = int(_drawn_depth)
                 if _window_per_step:
                     self._window_random_depth = int(_drawn_depth)
                 else:
                     self._ride_random_depth = int(_drawn_depth)
             if _window_per_step:
                 max_rolls = int(self._window_random_depth)
+                # Dec-08: rank-uniform depth hint so the CARN reference rollout (rollout2) is built only as deep as
+                # this step's terminal window needs (see _prebuild_rollout2_for_v24); None elsewhere.
+                self.model._carn_r2_depth_hint = int(self._window_random_depth)
             else:
                 max_rolls = int(self._ride_random_depth)
         elif _window_per_step:
@@ -20328,20 +22112,24 @@ class ActionForcingDMDTrainer(RollingStaircaseDMDTrainer):
             if _reuse_ride:
                 ride = self._tp_held_ride
                 prefetch_wait_ms = 0.0
+            elif self._dirsamp_enabled():
+                # 2026-12-11: direction-balanced, (seed, step, rank)-indexed window (utils/direction_window_sampler.py).
+                ride = self._dirsamp_load(cf_dmdctx, int(max_rolls) if _window_per_step else 1, out)
+                prefetch_wait_ms = 0.0
             else:
                 ride, prefetch_wait_ms = self._consume_or_load_ride(
                     rollout_frames + cf_dmdctx,
                 )
-                if ride is None:
-                    # Loader exhausted on this step. Outer trainer treats
-                    # None as "skip optim, increment step, continue". The
-                    # consecutive-None guard below catches a permanent
-                    # loader fault before silently wasting the entire run.
-                    return self._handle_streaming_step_none(
-                        "ride_loader_exhausted_on_setup",
-                    )
-                if _tp_on:
+                if ride is not None and _tp_on:
                     self._tp_windows_this_ride = 0   # fresh ride
+            # Loader exhausted on this step on ANY rank -> every rank skips together (2026-12-10: a lone per-rank
+            # return here left the other ranks blocked in the next collective). Outer trainer treats None as
+            # "skip optim, increment step, continue"; the consecutive-None guard catches a permanent loader fault.
+            if not self._all_ranks_agree(ride is not None):
+                self._dirsamp_T = None      # this window is never trained -> nothing to verify (review #5)
+                return self._handle_streaming_step_none(
+                    "ride_loader_exhausted_on_setup",
+                )
             ok = self._streaming_setup_sequence_from_ride(
                 rollout_frames=rollout_frames,
                 max_total_rollout_frames=rollout_frames,
@@ -20353,6 +22141,7 @@ class ActionForcingDMDTrainer(RollingStaircaseDMDTrainer):
                 # held ride so the next setup loads a fresh one.
                 if _tp_on:
                     self._tp_held_ride = None
+                self._dirsamp_T = None      # review #5
                 return self._handle_streaming_step_none(
                     "setup_sequence_rejected_ride",
                 )
@@ -20392,8 +22181,10 @@ class ActionForcingDMDTrainer(RollingStaircaseDMDTrainer):
         self._consecutive_streaming_step_none = 0
 
         # ---- Kick prefetch for the NEXT ride (overlaps this step's
-        # backward with the next ride's disk I/O). Idempotent.
-        self._kick_ride_prefetch_if_idle(rollout_frames + cf_dmdctx)
+        # backward with the next ride's disk I/O). Idempotent. Not with the direction sampler (it loads one small
+        # segment synchronously at setup, once this step's rollout depth is known).
+        if not self._dirsamp_enabled():
+            self._kick_ride_prefetch_if_idle(rollout_frames + cf_dmdctx)
 
         _window_warmup_ms = 0.0
         _window_saved_force: Optional[int] = None
@@ -20436,8 +22227,18 @@ class ActionForcingDMDTrainer(RollingStaircaseDMDTrainer):
                 )
 
             _prefix_parts: List[torch.Tensor] = []
+            # Dec-18 TN dt tracking: every rank keeps its generated context chunks (the committed outputs, in
+            # order, right before the trained window) for model._block_match_tn_loss.
+            _tn_track_on = (
+                str(getattr(self.model, "stat_anchor_mode", "")) == "block_match"
+                and bool(getattr(self.model, "tn_bm_track", False))
+            ) or bool(getattr(self.config, "action_critic_pass1_train", False))   # the critic's teacher needs them too
+            _tn_track_parts: List[torch.Tensor] = []
+            state_w.pop("tn_track_history", None)
             if self.is_main_process:
-                _prefix_parts.append(state_w["anchor_chunk"].detach().cpu())
+                # first chunk of the rollout video: the FINISHED version (the exit-pass estimate looked hazy)
+                _anc_v = state_w.get("anchor_chunk_finished")
+                _prefix_parts.append((_anc_v if torch.is_tensor(_anc_v) else state_w["anchor_chunk"]).detach().cpu())
             _window_saved_force = int(
                 self.model.streaming_force_new_frame_chunks
             )
@@ -20463,6 +22264,12 @@ class ActionForcingDMDTrainer(RollingStaircaseDMDTrainer):
                             requires_grad=False,
                             compute_baseline_mae=False,
                         )
+                        if _tn_track_on:
+                            _ctx_comm = _ctx_info.get("committed_ladder_endpoint_chunk")
+                            if _ctx_comm is None or int(_ctx_comm.shape[1]) < npb_w:
+                                raise RuntimeError(
+                                    "tn_bm_track: context chunk has no committed_ladder_endpoint_chunk")
+                            _tn_track_parts.append(_ctx_comm[:, -npb_w:].detach().to(torch.float16))
                         if self.is_main_process:
                             _ctx_src, _ = resolve_rollout_viz_source(
                                 _ctx_info,
@@ -20486,6 +22293,13 @@ class ActionForcingDMDTrainer(RollingStaircaseDMDTrainer):
             out["train/rolling_warmup_carn_commit_enabled"] = (
                 0.0 if _warmup_no_commit else float(_saved_commit_on)
             )
+            if _tn_track_on:
+                _ref = state_w["anchor_chunk"]
+                self.model.streaming_state["tn_track_history"] = (
+                    torch.cat(_tn_track_parts, dim=1) if _tn_track_parts
+                    else _ref.new_zeros((int(_ref.shape[0]), 0) + tuple(_ref.shape[2:])).to(torch.float16)
+                )
+                out["train/tn_track_history_chunks"] = float(len(_tn_track_parts))
             _window_warmup_ms = (
                 time.monotonic() - _warm_t0
             ) * 1000.0
@@ -20598,6 +22412,17 @@ class ActionForcingDMDTrainer(RollingStaircaseDMDTrainer):
         chunk_lo = cf_state + noisy_start_sdn
         chunk_hi = chunk_lo + chunk_size
         ride_window = state["ride_latents_window"]
+        if getattr(self, "_dirsamp_T", None) is not None:
+            # The direction sampler labelled the window starting at ride latent T: the chunks actually trained must
+            # start exactly there, or the balance is fiction. Fail fast.
+            _abs_lo = int(getattr(self, "_ride_win_abs_start", 0)) + int(chunk_lo)
+            if _abs_lo != int(self._dirsamp_T):
+                raise RuntimeError(
+                    f"[dirsamp] trained window starts at ride latent {_abs_lo} but the sampler labelled {self._dirsamp_T} "
+                    f"(chunk_lo={chunk_lo}, cf={cf_state}, current_length={info['current_length']}, "
+                    f"new={info['new_frames']}, overlap={info['overlap']}, depth={self._dirsamp_depth})")
+            self._dirsamp_T = None
+            self._dirsamp_checked = int(getattr(self, "_dirsamp_checked", 0)) + 1
         # Geometry invariant: setup_sequence builds ride_latents_window of
         # length cf + actual_cap, ``can_generate_more()`` keeps
         # current_length ≤ max_length=actual_cap, and chunk_hi simplifies
@@ -21246,6 +23071,9 @@ class ActionForcingDMDTrainer(RollingStaircaseDMDTrainer):
         # loop). Only the SCORING path (DMD/GAN/critic) sees the de-drift. When
         # de-drift is OFF the helper returns the SAME object => byte-identical.
         _raw_train_chunk = train_chunk
+        _post_commit_int = bool(getattr(
+            self.model, "reverse_noiser_internalize_post_commit_target", False,
+        ))
         _need_dedrift_target = (
             bool(getattr(
                 self.model, "reverse_noiser_dedrift_enabled", False,
@@ -21257,7 +23085,7 @@ class ActionForcingDMDTrainer(RollingStaircaseDMDTrainer):
                 ))
                 or float(getattr(
                     self.model, "reverse_noiser_internalize_weight", 0.0,
-                )) > 0.0
+                )) > 0.0 and not _post_commit_int
             )
         )
         _dedrifted_train_chunk = _raw_train_chunk
@@ -21375,16 +23203,34 @@ class ActionForcingDMDTrainer(RollingStaircaseDMDTrainer):
             out["student_pred_mean"] = float(_tc.mean().item())
 
         generator_loss = gen_loss_dmd
-        # v2-E: confidence-gated internalization — pull the RAW student toward
-        # its de-drifted version so the STUDENT ALONE becomes drift-free (not
-        # just G(student)). Grad to the student via _raw_train_chunk; target is
-        # the de-drifted train_chunk (stop-grad inside the helper). Skipped
-        # (byte-identical) when reverse_noiser_internalize_weight=0.
+        # Existing axes internalize the corrected random-exit slab. Base-v3
+        # instead supervises the FINAL ladder endpoint against the literal
+        # detached post-CARN cache commit; the commit itself stays unchanged.
         if float(getattr(self.model, "reverse_noiser_internalize_weight", 0.0)) > 0.0:
-            _l_int = self.model._reverse_noiser_internalize_loss(
-                _raw_train_chunk, _dedrifted_train_chunk,
-                mask=train_info.get("gradient_mask"),
-            )
+            if _post_commit_int:
+                if not bool(getattr(
+                    self.model, "reverse_noiser_dedrift_apply_to_commit", False,
+                )):
+                    raise RuntimeError(
+                        "post-commit internalization requires CARN commit on."
+                    )
+                _int_raw, _int_target = self._post_commit_internalize_tensors(
+                    train_info,
+                )
+                if getattr(self.model, "reverse_noiser_internalize_target", "commit") == "g":
+                    # A4.2: pull toward G(raw commit); G never touches the KV / generation
+                    _int_target = self._carn_g_target(train_info, _int_target)
+                    out.update(getattr(self, "_carn_gtarget_stats", {}))
+                _l_int = self.model._reverse_noiser_internalize_loss(
+                    _int_raw, _int_target,
+                    mask=self._carn_gap_internalize_mask(train_info, _int_raw, _int_target),
+                )
+                out["train/reverse_noiser_internalize_post_commit_target"] = 1.0
+            else:
+                _l_int = self.model._reverse_noiser_internalize_loss(
+                    _raw_train_chunk, _dedrifted_train_chunk,
+                    mask=train_info.get("gradient_mask"),
+                )
             generator_loss = generator_loss + _l_int
             out["reverse_noiser_internalize_loss"] = float(_l_int.detach().item())
             # Gate diagnostics (see _reverse_noiser_internalize_loss): gate_mean
@@ -21439,9 +23285,12 @@ class ActionForcingDMDTrainer(RollingStaircaseDMDTrainer):
 
         if aux_active:
             actions_chunk = state["ride_actions_window"][:, chunk_lo:chunk_hi]
-            actions_for_critic = self._slice_actions_for_critic(
-                actions_chunk
-            ).to(train_chunk.dtype)
+            if bool(getattr(self.config, "critic_v14e_8d", True)):
+                actions_for_critic = state["ride_actions8_window"][:, chunk_lo:chunk_hi].to(train_chunk.dtype)
+            else:
+                actions_for_critic = self._slice_actions_for_critic(
+                    actions_chunk
+                ).to(train_chunk.dtype)
             ts_value = train_info.get("denoised_timestep_from", None)
             ts_int = int(ts_value) if ts_value is not None else 0
             B = train_chunk.shape[0]
@@ -21530,21 +23379,149 @@ class ActionForcingDMDTrainer(RollingStaircaseDMDTrainer):
             out["train/action_critic_x0_ladder_endpoint"] = (
                 1.0 if _ac_x0_source == "ladder_endpoint" else 0.0
             )
-            out["train/action_critic_x0_flash"] = (
-                1.0 if (
-                    _ac_x0_source == "flash"
-                    or (_ac_x0_source == "auto"
-                        and ac_pred_x0 is not train_chunk)
-                ) else 0.0
-            )
-            gen_action_loss, critic_logs, teacher_z_8d = (
-                self._compute_action_critic_losses(
-                    pred_x0=ac_pred_x0,
-                    target_action_z=actions_for_critic,
-                    chunk_t=chunk_t,
-                    current_step=int(self.step),
-                )
-            )
+            # As-designed critic (2026-12-10; paper 1): the frozen v14e critic reads an x0 prediction together with
+            # the SCHEDULER time of the denoising call that produced it, and guides at every noise level. Two
+            # predictions per step: the committed chunk (x0 of the final call, t = final_timestep) and the DMD exit
+            # step's x0 (t = its rung, where motion is decided). Paper 1's guidance is an expectation over t, so the
+            # two are averaged.
+            _t_final = train_info.get("final_timestep", None)
+            if _t_final is None or ts_value is None:
+                raise RuntimeError("as-designed critic needs train_info final_timestep and denoised_timestep_from")
+            t_commit = torch.full((B, n_chunks), int(_t_final), device=train_chunk.device, dtype=torch.long)
+            t_exit = torch.full((B, n_chunks), int(ts_value), device=train_chunk.device, dtype=torch.long)
+            chunk_t = t_commit
+            if bool(getattr(self.config, "action_critic_pass1_train", False)):
+                # 2026-12-18 (user): ONE application per iteration, on the random exit pass's own output, through the
+                # ONLINE critic. The critic itself is trained only on iterations whose exit pass is pass 1 (the pass
+                # that sets motion): the whole pass-1 window is decoded warm, tracked, coded, and the critic regressed
+                # on that reading. No application on the finished chunk (its input is detached, so it reached pass 4 only).
+                if bool(getattr(self, "action_critic_freeze", False)) or self.critic_optimizer is None:
+                    raise RuntimeError("action_critic_pass1_train needs the online critic "
+                                       "(action_critic_freeze=false, action_teacher_mode!=off)")
+                _t_first = int(round(float(self.model.inference_pipeline.denoising_step_list[0])))
+                _ts_i = int(ts_value)
+                if dist.is_initialized() and dist.get_world_size() > 1:
+                    _tsync = torch.tensor([_ts_i, -_ts_i], device=train_chunk.device, dtype=torch.long)
+                    dist.all_reduce(_tsync, op=dist.ReduceOp.MAX)
+                    if int(_tsync[0].item()) != -int(_tsync[1].item()):
+                        raise RuntimeError("action_critic_pass1_train: the exit pass differs across ranks "
+                                           f"(t from {-int(_tsync[1].item())} to {int(_tsync[0].item())})")
+                # user 2026-12-18 (later): "action critic can train on any of the random passes, not relegated to only
+                # pass 1" -> action_critic_train_any_pass=true trains the critic on EVERY iteration, on whichever exit
+                # pass was drawn (the name _is_p1 is kept: it now means "train the critic this iteration").
+                _is_p1 = (_ts_i == _t_first) or bool(getattr(self.config, "action_critic_train_any_pass", False))
+                _tctx = None
+                if _is_p1:
+                    # K true preceding latents of the window: the student's own committed context chunks, topped up
+                    # from the real seed/anchor latents the rollout started from when fewer than K were generated.
+                    _k_t = int(getattr(self.config, "pixel_gan_decode_context", 6))
+                    _hist = self.model.streaming_state.get("tn_track_history")
+                    if _hist is None:
+                        raise RuntimeError("action_critic_pass1_train: streaming_state lacks 'tn_track_history'")
+                    _fh = int(_hist.shape[1])
+                    _pre_hi = int(chunk_lo) - _fh
+                    if _pre_hi < 0:
+                        raise RuntimeError(f"action_critic_pass1_train: history {_fh} longer than chunk_lo {int(chunk_lo)}")
+                    _histc = _hist.to(device=train_chunk.device, dtype=train_chunk.dtype)
+                    if _fh >= _k_t:
+                        _tctx = _histc[:, -_k_t:]
+                    else:
+                        # fewer than K generated context latents: what precedes them is the anchor chunk (generated or
+                        # real, as the rollout itself used it) and before that the real seed.
+                        _anc = state.get("anchor_chunk_finished")          # finished version for the decoder context
+                        if not torch.is_tensor(_anc):
+                            _anc = state.get("anchor_chunk")
+                        if not torch.is_tensor(_anc) or _pre_hi != int(cf_state) + int(_anc.shape[1]):
+                            raise RuntimeError("action_critic_pass1_train: cannot build the decode context "
+                                               f"(history {_fh} latents, first at {_pre_hi}, seed end {int(cf_state)})")
+                        _seed = state["ride_latents_window"][:, max(0, int(cf_state) - _k_t):int(cf_state)]
+                        _tctx = torch.cat([_seed.to(device=train_chunk.device, dtype=train_chunk.dtype),
+                                           _anc.detach().to(device=train_chunk.device, dtype=train_chunk.dtype),
+                                           _histc], dim=1)[:, -_k_t:]
+                    if int(_tctx.shape[1]) != _k_t:
+                        raise RuntimeError(f"action_critic_pass1_train: only {int(_tctx.shape[1])} context latents, need {_k_t}")
+                    _dump_n = int(getattr(self.config, "action_teacher_dump_clips", 0) or 0)
+                    self._teacher_keep_video = bool(
+                        self.is_main_process and int(getattr(self, "_teacher_clips_dumped", 0)) < _dump_n)
+                _ga_exit, critic_logs, teacher_z_8d = self._compute_action_critic_losses(
+                    pred_x0=train_chunk, target_action_z=actions_for_critic, chunk_t=t_exit,
+                    current_step=int(self.step), train_critic=_is_p1, teacher_context=_tctx)
+                _ga_commit = None
+                _exit_logs = critic_logs
+                gen_action_loss = _ga_exit
+                critic_logs = dict(critic_logs)
+                critic_logs["train/critic_trained"] = float(_is_p1 and teacher_z_8d is not None)
+                chunk_t = t_exit
+                ac_pred_x0 = train_chunk
+                _vid = None
+                if _is_p1 and bool(getattr(self, "_teacher_keep_video", False)):
+                    self._teacher_keep_video = False
+                    _vid = getattr(self, "_teacher_last_video", None)
+                    self._teacher_last_video = None
+                if _is_p1 and teacher_z_8d is not None:
+                    # One text line per rank (the wandb row carries rank 0 only): the tracker's reading of the pass-1
+                    # output against the ride's stored code, per chunk, and -- for the first
+                    # action_teacher_real_check_iters pass-1 iterations -- the same tracker on the REAL window's latents
+                    # (measurement only; never fails the run).
+                    _fmt = lambda v: "[" + ",".join(f"{float(x):+.2f}" for x in v) + "]"
+                    _ya7 = _chunk_actions(actions_for_critic, int(self.config.num_frame_per_block))[0].float()
+                    _n7 = min(int(_ya7.shape[0]), int(teacher_z_8d.shape[1]))
+                    _line = (f"[critic-p1] step={int(self.step)} rank={int(getattr(self, 'local_rank', 0))} "
+                             f"lo={int(chunk_lo)} hist={_fh} crit_loss_first={critic_logs.get('train/critic_z_loss_first', 0.0):.5f} "
+                             f"crit_loss_last={critic_logs.get('train/critic_z_loss', 0.0):.5f} "
+                             f"gen_z_loss={critic_logs.get('train/gen_z_loss', 0.0):.5f} "
+                             f"dec_ms={critic_logs.get('train/teacher_ms_decode', 0.0):.0f} "
+                             f"trk_ms={critic_logs.get('train/teacher_ms_tracker', 0.0):.0f} "
+                             f"true_thr={_fmt(_ya7[:_n7, 0])} gen_thr={_fmt(teacher_z_8d[0, :_n7, 0])} "
+                             f"true_steer={_fmt(_ya7[:_n7, 1])} gen_steer={_fmt(teacher_z_8d[0, :_n7, 1])}")
+                    if int(getattr(self, "_teacher_real_checks", 0)) < int(
+                            getattr(self.config, "action_teacher_real_check_iters", 0) or 0):
+                        self._teacher_real_checks = int(getattr(self, "_teacher_real_checks", 0)) + 1
+                        try:
+                            _nfw = int(train_chunk.shape[1])
+                            _rw = state["ride_latents_window"][:, int(chunk_lo) - _k_t:int(chunk_lo) + _nfw].to(
+                                device=train_chunk.device, dtype=train_chunk.dtype)
+                            if int(chunk_lo) >= _k_t and int(_rw.shape[1]) == _k_t + _nfw:
+                                _rz = self._compute_teacher_z_per_slot(_rw[:, _k_t:], context=_rw[:, :_k_t])
+                                if _rz is not None:
+                                    _line += (f" real_thr={_fmt(_rz[0, :_n7, 0])} real_steer={_fmt(_rz[0, :_n7, 1])}")
+                                    critic_logs["train/teacher_real_true_mae_thr"] = float(
+                                        (_rz[0, :_n7, 0].float() - _ya7[:_n7, 0]).abs().mean().item())
+                                    critic_logs["train/teacher_real_thr_mean"] = float(_rz[0, :_n7, 0].float().mean().item())
+                        except Exception as _re:
+                            _line += f" real_check_error={type(_re).__name__}"
+                    logging.log(logging.INFO if self.is_main_process else logging.WARNING, _line)   # every rank
+                if _vid is not None and teacher_z_8d is not None:
+                    try:
+                        _cd = Path(self.log_dir) / "teacher_clips"
+                        _cd.mkdir(parents=True, exist_ok=True)
+                        _nf = int(train_chunk.shape[1])
+                        torch.save({
+                            "video_u8": F.interpolate(_vid[0], scale_factor=0.5, mode="bilinear",
+                                                      align_corners=False).round().clamp(0, 255).to(torch.uint8).cpu(),
+                            "teacher_z": teacher_z_8d[0].float().cpu(),
+                            "true_z": _chunk_actions(actions_for_critic, int(self.config.num_frame_per_block))[0].float().cpu(),
+                            "step": int(self.step), "t_exit": _ts_i, "chunk_lo": int(chunk_lo),
+                            "abs0": getattr(self, "_ride_win_abs_start", None),
+                          }, _cd / f"pass1_step{int(self.step):07d}.pt")
+                    except Exception as _de:
+                        logging.warning("teacher clip dump failed: %s: %s", type(_de).__name__, _de)
+                    self._teacher_clips_dumped = int(getattr(self, "_teacher_clips_dumped", 0)) + 1
+            else:
+                _ga_commit, critic_logs, teacher_z_8d = self._compute_action_critic_losses(
+                    pred_x0=ac_pred_x0, target_action_z=actions_for_critic, chunk_t=t_commit,
+                    current_step=int(self.step))
+                _ga_exit, _exit_logs, _ = self._compute_action_critic_losses(
+                    pred_x0=train_chunk, target_action_z=actions_for_critic, chunk_t=t_exit,
+                    current_step=int(self.step))
+                gen_action_loss = 0.5 * (_ga_commit + _ga_exit)
+                critic_logs = dict(critic_logs)
+            critic_logs["train/gen_z_loss_commit"] = (
+                critic_logs.get("train/gen_z_loss", 0.0) if _ga_commit is not None else 0.0)
+            critic_logs["train/gen_z_loss_exit"] = _exit_logs.get("train/gen_z_loss", 0.0)
+            critic_logs["train/critic_t_commit"] = float(_t_final)
+            critic_logs["train/critic_t_exit"] = float(ts_value)
+            critic_logs["train/gen_action_loss"] = float(gen_action_loss.detach().item())
             generator_loss = generator_loss + gen_action_loss
             out.update(critic_logs)
             if _interaction_due:
@@ -21719,6 +23696,115 @@ class ActionForcingDMDTrainer(RollingStaircaseDMDTrainer):
             )
             out.update(_pix_g_logs)
 
+        if getattr(self, "pixel_gan", None) is not None:              # as-designed minimal GAN
+            _pg_ret, _pg_logs = self._pixel_gan_step(train_info, state, chunk_lo, int(self.step))
+            out.update(_pg_logs)
+            if _pg_ret is not None:
+                _pg_w, _pg_raw = _pg_ret
+                _pg_w = self._pixel_gan_adaptive_weight(_pg_w, _pg_raw, gen_loss_dmd, generator_loss,
+                                                        (_raw_train_chunk, train_chunk,
+                                                         train_info.get("gan_carn_commit_aligned_x0")), out)
+                _pg_due = (int(getattr(self.config, "gan_grad_telemetry_every", 0) or 0) > 0
+                           and int(self.step) % int(self.config.gan_grad_telemetry_every) == 0)
+                if _pg_due and generator_loss.requires_grad:
+                    # 2026-12-11 (bug hunt): the old one-parameter ratio misled the weight choice. Measure each
+                    # WEIGHTED loss term's gradient norm at the GENERATED CHUNK (the tensor every term acts through;
+                    # same measure as the loss-motion probe): DMD (incl. stat anchor), critic guidance, pixel GAN.
+                    _terms = {"dmd": gen_loss_dmd, "critic": (gen_action_loss if aux_active else None),
+                              "gan": _pg_w * _pg_raw}
+                    # Dec-12: split terms -- pure DMD vs TN (stat anchor stashed by the model) and VGG vs DINO GAN
+                    _psa = getattr(self.model, "_probe_stat_loss", None)
+                    if torch.is_tensor(_psa) and _psa.requires_grad and torch.is_tensor(gen_loss_dmd):
+                        _terms["tn"] = _psa
+                        _terms["dmdpure"] = gen_loss_dmd - _psa
+                    _parts = getattr(self.pixel_gan, "_last_g_parts", None)
+                    if isinstance(_parts, dict):
+                        _terms["gan_vgg"] = _pg_w * _parts["vgg"]
+                        _terms["gan_dino"] = _pg_w * _parts["dino"]
+                    _tn = {}
+                    for _nm, _L in _terms.items():
+                        if not (torch.is_tensor(_L) and _L.requires_grad):
+                            continue
+                        for _ti, _tgt in enumerate((_raw_train_chunk, train_chunk,
+                                                    train_info.get("gan_carn_commit_aligned_x0"),
+                                                    getattr(self.model, "_probe_stat_pred", None))):   # 3 = TN's finished chunk
+                            if _ti == 3 and _nm != "tn":        # only the TN is measured at its own surface
+                                continue
+                            if torch.is_tensor(_tgt) and _tgt.requires_grad:
+                                try:                         # Dec-12: a stale stash (graph already freed) is skipped
+                                    _gg = torch.autograd.grad(_L, _tgt, retain_graph=True, allow_unused=True)[0]
+                                except RuntimeError as _ge:
+                                    out[f"train/term_skipped_{_nm}"] = 1.0
+                                    break
+                                if _gg is not None and float(_gg.abs().sum()) > 0:
+                                    _tn[_nm] = float(_gg.float().norm())
+                                    # review M5: which tensor (0 raw x0, 1 train chunk, 2 commit surface)
+                                    out[f"train/term_target_{_nm}"] = float(_ti)
+                                    break
+                    for _nm, _v in _tn.items():
+                        out[f"train/term_gradnorm_chunk_{_nm}"] = _v
+                    if _tn:                                    # Dec-17: also in the text log (was wandb-only)
+                        logging.info("[term-grad] step=%d %s", int(self.step),
+                                     " ".join(f"{_nm}={_v:.6g}" for _nm, _v in sorted(_tn.items())))
+                    if "dmd" in _tn and _tn["dmd"] > 0:
+                        for _nm in ("critic", "gan"):
+                            if _nm in _tn:
+                                out[f"train/term_ratio_{_nm}_over_dmd"] = _tn[_nm] / _tn["dmd"]
+                    if "tn" in _tn and _tn.get("gan", 0.0) > 0:               # Dec-18: TN and GAN share the finished chunk
+                        out["train/term_ratio_tn_over_gan"] = _tn["tn"] / _tn["gan"]
+                    if "dmdpure" in _tn and _tn["dmdpure"] > 0:              # Dec-12: the user's target is GAN = 3x PURE DMD
+                        for _nm in ("critic", "gan", "gan_vgg", "gan_dino", "tn"):
+                            if _nm in _tn:
+                                out[f"train/term_ratio_{_nm}_over_dmdpure"] = _tn[_nm] / _tn["dmdpure"]
+                generator_loss = generator_loss + _pg_w * _pg_raw
+                out["train/pixel_gan_w_effective"] = float(_pg_w)
+                if not bool(getattr(self.config, "probe_loss_motion", False)):
+                    # Dec-13: the TN stash is per step; never let a stale one (freed graph) reach the next step's
+                    # adaptive weight / telemetry (the probe block, when on, clears it itself after use)
+                    self.model._probe_stat_loss = None
+                    self.model._probe_stat_pred = None
+        # 2026-12-11 loss-motion probe on the AS-DESIGNED path (the Dec-10 call sits in the old-GAN block, which is off):
+        # DMD vs the WEIGHTED pixel-GAN term vs the frozen-critic guidance (already guidance-weighted), at the trained
+        # chunk, per depth/command (probe_depths / probe_cmd). Needs interaction_grad_telemetry_every=1.
+        if (_interaction_due and bool(getattr(self.config, "probe_loss_motion", False)) and not gan_active):
+            try:
+                _pl_gan = (_pg_w * _pg_raw) if (getattr(self, "pixel_gan", None) is not None and _pg_ret is not None) else None
+                _pl = {"dmd": gen_loss_dmd, "gan": _pl_gan, "action": _interaction_action_loss}
+                _pex = {}
+                _psa = getattr(self.model, "_probe_stat_loss", None)              # Dec-12: TN anchor vs pure DMD
+                self.model._probe_stat_loss = None
+                if torch.is_tensor(_psa) and _psa.requires_grad and torch.is_tensor(gen_loss_dmd):
+                    _pl["anchor"] = _psa
+                    _pl["dmdpure"] = gen_loss_dmd - _psa
+                    _pex["anchor_loss"] = float(_psa.detach())
+                    _pex["dmdpure_loss"] = float((gen_loss_dmd - _psa).detach())
+                try:                                                              # Dec-12: real footage, same window
+                    _sfc = _interaction_surface
+                    _nf = int(_sfc.shape[1])
+                    _gt = state["ride_latents_window"][:, chunk_lo:chunk_lo + _nf].to(
+                        device=_sfc.device, dtype=_sfc.dtype)
+                    if int(_gt.shape[1]) == _nf:
+                        _pex["gt_chunk"] = _gt
+                        _a8 = state["ride_actions8_window"][:, chunk_lo:chunk_lo + _nf].to(_sfc.dtype)
+                        _tc = torch.full((int(_sfc.shape[0]), _nf // int(self.config.num_frame_per_block)),
+                                         int(train_info["final_timestep"]), device=_sfc.device, dtype=torch.long)
+                        with torch.no_grad():
+                            _, _lg, _ = self._compute_action_critic_losses(
+                                pred_x0=_gt, target_action_z=_a8, chunk_t=_tc, current_step=int(self.step),
+                                train_critic=False)
+                            _, _ls, _ = self._compute_action_critic_losses(
+                                pred_x0=_sfc.detach(), target_action_z=_a8, chunk_t=_tc, current_step=int(self.step),
+                                train_critic=False)
+                        _pex["critic_mse_gt"] = float(_lg.get("train/gen_z_loss", float("nan")))
+                        _pex["critic_mse_student"] = float(_ls.get("train/gen_z_loss", float("nan")))
+                except Exception as _ce:
+                    _pex["critic_ref_err"] = f"{type(_ce).__name__}: {_ce}"[:200]
+                self._probe_loss_motion(
+                    out, raw=_raw_train_chunk, train=train_chunk, surface=_interaction_surface,
+                    losses=_pl, extra=_pex,
+                )
+            except Exception as _pe:
+                logging.warning(f"[PROBE] failed: {type(_pe).__name__}: {_pe}")
         if gan_active:
             gt_window = state["ride_latents_window"][:, chunk_lo:chunk_hi]
             # Stash the latent chunk_lo on streaming_state so
@@ -21889,6 +23975,16 @@ class ActionForcingDMDTrainer(RollingStaircaseDMDTrainer):
             if _pix_g_w is not None:
                 gen_gan_loss = gen_gan_loss + _pix_g_w
                 _pix_g_folded = True
+
+            # Dec-10 loss-motion probe (opt-in): what does each loss do to the trained chunk's MOTION?
+            if _interaction_due and bool(getattr(self.config, "probe_loss_motion", False)):
+                try:
+                    self._probe_loss_motion(
+                        out, raw=_raw_train_chunk, train=train_chunk, surface=_interaction_surface,
+                        losses={"dmd": gen_loss_dmd, "gan": gen_gan_loss, "action": _interaction_action_loss},
+                    )
+                except Exception as _pe:
+                    logging.warning(f"[PROBE] failed: {type(_pe).__name__}: {_pe}")
 
             # Directly inspect the cotangents where action guidance and GAN
             # meet the exact post-CARN recurrent value.  Measuring at this
@@ -22897,7 +24993,36 @@ class ActionForcingDMDTrainer(RollingStaircaseDMDTrainer):
         ):
             # RAW rollout1 (pre-de-drift) — the cycle learns the student's true
             # rollout1->rollout2 drift, not G's own de-drifted output.
-            fn_tf_logs = self._train_forward_noiser_tf(_raw_train_chunk, train_info)
+            # 2026-12-10 (user): CARN F/G in 16-bit -- bf16 AUTOCAST compute (activations), fp32 master weights so
+            # AdamW updates do not round to zero.
+            # Dec-11 (user: "carn f and g a bit boosted as they are only being trained per gen step"):
+            # carn_fg_updates_per_gen = K sequential F/G updates per generator update, the same two-time-scale pattern as
+            # streaming_fake_updates_per_gen: K-1 inner (loss+backward, clip, step, zero) on this step's pairs (each call
+            # re-draws the carn_fn_max_pairs subset), then the last backward's gradient is consumed by the outer loop's
+            # F/G optimizer block. K is config (rank-uniform) and every call is a full DDP fwd/bwd (anchor on bail), so
+            # collectives stay matched. Default 1 = byte-identical.
+            _fg_k = max(1, int(getattr(self.config, "carn_fg_updates_per_gen", 1) or 1))
+            _fg_inner = 0
+            for _fgi in range(_fg_k - 1):
+                with torch.autocast(device_type="cuda", dtype=torch.bfloat16):
+                    self._train_forward_noiser_tf(_raw_train_chunk, train_info)
+                for _fg_opt, _fg_clip in (
+                    (getattr(self, "forward_noiser_optimizer", None),
+                     float(getattr(self, "forward_noiser_max_grad_norm", 10.0))),
+                    (getattr(self, "reverse_noiser_optimizer", None),
+                     float(getattr(self, "reverse_noiser_max_grad_norm", 10.0))),
+                ):
+                    if _fg_opt is None:
+                        continue
+                    _fg_p = [p for p in _fg_opt.param_groups[0]["params"] if p.grad is not None]
+                    if _fg_p:
+                        torch.nn.utils.clip_grad_norm_(_fg_p, max_norm=_fg_clip)
+                        _fg_opt.step()
+                    _fg_opt.zero_grad(set_to_none=True)
+                _fg_inner += 1
+            with torch.autocast(device_type="cuda", dtype=torch.bfloat16):
+                fn_tf_logs = self._train_forward_noiser_tf(_raw_train_chunk, train_info)
+            fn_tf_logs["train/carn_fg_inner_updates"] = float(_fg_inner)
             # CARN reverse test (researcher, 2026-08-24): persist the h1
             # reverse-trained corrector + a wnorm proof line, so the run is
             # never verdict-less (the first swap arm saved NOTHING and its
@@ -23115,6 +25240,14 @@ class ActionForcingDMDTrainer(RollingStaircaseDMDTrainer):
     # ------------------------------------------------------------------
     # Streaming-mode helpers (LongLive parity).
     # ------------------------------------------------------------------
+    def _all_ranks_agree(self, ok_local: bool) -> bool:
+        """True only if every rank's ``ok_local`` is True (MIN all-reduce); single-process: ok_local."""
+        if dist.is_initialized() and dist.get_world_size() > 1:
+            t = torch.tensor([1.0 if ok_local else 0.0], device=self.device, dtype=torch.float32)
+            dist.all_reduce(t, op=dist.ReduceOp.MIN)
+            return bool(t.item() > 0.5)
+        return bool(ok_local)
+
     def _streaming_setup_sequence_from_ride(
         self,
         rollout_frames: int,
@@ -23146,8 +25279,10 @@ class ActionForcingDMDTrainer(RollingStaircaseDMDTrainer):
 
         if ride is None:
             ride = self._next_ride(rollout_frames + cf_dmdctx)
-            if ride is None:
-                return False
+        # Distributed fix (2026-12-10): ranks must AGREE before any rank enters setup_sequence's collectives;
+        # a lone per-rank ``return False`` used to leave the other ranks blocked inside them (NCCL hang).
+        if not self._all_ranks_agree(ride is not None):
+            return False
         ride_len = int(ride["latents"].shape[1])
 
         # A22 real-supply tripwire (default OFF). THIS is the single funnel
@@ -23200,12 +25335,18 @@ class ActionForcingDMDTrainer(RollingStaircaseDMDTrainer):
         s_local_max = self._setup_s_local_max(
             ride_len, cf_dmdctx, cap, _rolling_slack,
             anchor_frames, min_new, npb)
-        s = self._pick_motion_aware_offset(
-            ride,
-            s_local_max=s_local_max,
-            window_lo_offset=cf_dmdctx,
-            window_len=int(rollout_frames),
-        )
+        if ride.get("forced_s") is not None:
+            # 2026-12-11 direction sampler: the segment was cut so the trained window sits at a known place.
+            s = int(ride["forced_s"])
+            if s != 0:
+                raise RuntimeError(f"[dirsamp] forced_s={s}: the sampler always cuts segments to start at the seed")
+        else:
+            s = self._pick_motion_aware_offset(
+                ride,
+                s_local_max=s_local_max,
+                window_lo_offset=cf_dmdctx,
+                window_len=int(rollout_frames),
+            )
 
         # Per-rank rolling-window cap: how many post-seed frames fit in this
         # rank's ride. Snap to npb. NO MIN-reduce — each rank rolls until its
@@ -23219,7 +25360,7 @@ class ActionForcingDMDTrainer(RollingStaircaseDMDTrainer):
         # ride (guarded by the dataset min_ride_frames filter), and no
         # longer depends on the per-rank s, so it can't split control flow
         # across ranks on a reused ride.
-        if roll_cap < anchor_frames + min_new:
+        if not self._all_ranks_agree(roll_cap >= anchor_frames + min_new):
             return False
 
         prompt_embeds = ride["prompt_embeds"]
@@ -23245,6 +25386,9 @@ class ActionForcingDMDTrainer(RollingStaircaseDMDTrainer):
         else:
             self._sample_7chunk_ride = None
 
+        # 2026-12-11: absolute ride-latent index of ride_lat_window[:, 0] (the pixel GAN decodes a context latent at
+        # absolute index 0 as Wan's special 1-frame head latent, which it is: zarr_dataset._LATENT_HEAD_DROP = 0).
+        self._ride_win_abs_start = int(ride.get("win_start", 0)) + int(s)
         self.model.setup_sequence(
             seed_latents=seed_latents,
             ride_latents_window=ride_lat_window,
@@ -23252,6 +25396,33 @@ class ActionForcingDMDTrainer(RollingStaircaseDMDTrainer):
             prompt_embeds=prompt_embeds,
             max_length=int(roll_cap),
         )
+        if bool(getattr(self.config, "critic_v14e_8d", True)):
+            # Dec-10: v14e's critic is conditioned on (and guided toward) the chunk's full 8-D GT motion code.
+            _zf = ride.get("z_actions_full")
+            if _zf is None or int(_zf.shape[-1]) != 8:
+                raise RuntimeError("critic_v14e_8d needs the loader's 8-D z_actions_full")
+            self.model.streaming_state["ride_actions8_window"] = (
+                _zf[:, s : s + cf_dmdctx + actual_cap].contiguous())
+            # 2026-12-11: the loss-motion probe overrides the generated frames' 2-D command (setup_sequence); give the
+            # critic the SAME command (dims 0-1 = throttle/steer, dims 2-7 zeroed exactly as the 2-D override zeroes
+            # its other dims), else the critic is guided toward the ride's real motion, not the probe command.
+            _pcmd = getattr(self.model, "probe_cmd", None)
+            if _pcmd is not None:
+                _a8 = self.model.streaming_state["ride_actions8_window"].clone()
+                _a8[:, cf_dmdctx:, :] = 0
+                _a8[:, cf_dmdctx:, 0] = float(_pcmd[0])
+                _a8[:, cf_dmdctx:, 1] = float(_pcmd[1])
+                self.model.streaming_state["ride_actions8_window"] = _a8
+
+        # TN best-match anchor (stat_anchor_mode='gt_window_match',
+        # 2026-12-17, signed spec meanrev/final_spec.md v2 bullets 2-3):
+        # publish a SEPARATE match tensor = ride_latents_window extended by W
+        # real frames at the end, plus W itself. ride_latents_window and every
+        # consumer of it stay untouched. Other modes: nothing published.
+        # 'block_match' (2026-12-17, model/tn_block_match.py) uses the same tensor
+        # with W = tn_bm_rt latent steps, plus the zarr index of window frame 0.
+        if str(getattr(self.model, "stat_anchor_mode", "")) in ("gt_window_match", "block_match"):
+            self._publish_tn_match_pool(ride, int(s), int(cf_dmdctx), int(actual_cap))
 
         # GT match pool for the content-matched transition GAN: the FULL
         # loaded ride (latents + co-located actions, absolute frame 0..),
@@ -23423,6 +25594,82 @@ class ActionForcingDMDTrainer(RollingStaircaseDMDTrainer):
                 )
             )
         return True
+
+    def _publish_tn_match_pool(self, ride: dict, s: int, cf_dmdctx: int, actual_cap: int) -> None:
+        """Publish ``streaming_state['ride_latents_match']`` and
+        ``['stat_anchor_match_W']`` for ``stat_anchor_mode='gt_window_match'``.
+
+        W = round(window_sec * fps / 4) latent frames (1 latent = 4 video
+        frames, ``utils.zarr_dataset._LATENT_TO_VIDEO``), fps from the ride's
+        zarr attrs (the dataset's own convention: 20.0 when the attr is
+        absent; logged as ``stat/match_fps_missing``). The extension is the W
+        real frames right after the window's last frame: first whatever the
+        loaded ride already holds in memory past the window, then a direct
+        zarr read for the rest; it is shorter only at the true ride end.
+        """
+        from utils.zarr_dataset import ZarrRideDataset, _LATENT_TO_VIDEO
+        ss = self.model.streaming_state
+        win = ss["ride_latents_window"]
+        zarr_path = str(ride.get("zarr_path", "") or "")
+        attrs_by_path = getattr(self.dataset, "_attrs_by_path", None) or {}
+        attrs = attrs_by_path.get(zarr_path)
+        if not zarr_path or attrs is None:
+            raise RuntimeError(
+                f"gt_window_match: no zarr attrs for ride {zarr_path!r} (needed for fps)")
+        fps_missing = "fps" not in attrs
+        fps = float(attrs.get("fps", 20.0))
+        W = int(round(float(self.model.stat_anchor_match_window_sec) * fps / _LATENT_TO_VIDEO))
+        _block_match = str(getattr(self.model, "stat_anchor_mode", "")) == "block_match"
+        _bm_track = _block_match and bool(getattr(self.model, "tn_bm_track", False))
+        if _block_match:
+            # block_match searches whole latent steps: W is tn_bm_rt itself, not seconds * fps.
+            W = int(self.model.tn_bm_rt)
+            if _bm_track:
+                # Dec-18 dt tracking: the rollout may run ahead of the ride by many seconds, so the pool carries
+                # tn_bm_track_tail more real frames after the window. Block seams inside it are blinded by the
+                # matcher's own real_ok mask (zarr index % 151 <= 2), so the seam-free-span limit below does not apply.
+                W = int(self.model.tn_bm_rt) + int(self.model.tn_bm_track_tail)
+        if W < 1:
+            raise RuntimeError(f"gt_window_match: W={W} from fps={fps}")
+        if getattr(self, "_dirsamp_bad", None) is not None and not _bm_track:
+            # seam filter guarantees real latents only in [T-6, T+33) around the trained window (docs/block_seams.md)
+            _dir = str(getattr(self.model, "stat_anchor_match_direction", "both"))
+            if W > 12 or (_dir != "forward" and W > 6):
+                raise RuntimeError(f"gt_window_match W={W} (direction {_dir}) reads real latents outside the seam-free "
+                                   "span [T-6, T+33); needs W <= 12 forward or W <= 6 both-ways")
+        end_in_ride = int(s) + int(cf_dmdctx) + int(actual_cap)   # index in ride["latents"]
+        if end_in_ride - int(s) != int(win.shape[1]):
+            raise RuntimeError(
+                f"gt_window_match: window length {int(win.shape[1])} != cf+cap "
+                f"{int(cf_dmdctx) + int(actual_cap)}")
+        mem = ride["latents"][:, end_in_ride:end_in_ride + W]
+        parts = [win, mem.to(device=win.device, dtype=win.dtype)]
+        n_more = W - int(mem.shape[1])
+        if n_more > 0:
+            abs_lo = int(ride.get("win_start", 0)) + end_in_ride + int(mem.shape[1])
+            if _bm_track:
+                # the tracking tail is optional real footage past the ride window: a failed read shortens the pool
+                # (logged as stat/bm_pool_len), it must not kill the step.
+                try:
+                    disk = ZarrRideDataset.load_latent_chunk(zarr_path, abs_lo, abs_lo + n_more)
+                except Exception as _te:
+                    logging.warning("tn tracking tail read failed (%s: %s); pool not extended", type(_te).__name__, _te)
+                    disk = torch.zeros((0,))
+            else:
+                disk = ZarrRideDataset.load_latent_chunk(zarr_path, abs_lo, abs_lo + n_more)
+            if int(disk.shape[0]) > 0:
+                parts.append(disk.unsqueeze(0).to(device=win.device, dtype=win.dtype))
+        match = torch.cat(parts, dim=1).contiguous()
+        ss["ride_latents_match"] = match
+        ss["stat_anchor_match_W"] = int(W)
+        # User 2026-12-17: the matcher must not see the seed context. The
+        # window's first cf_dmdctx frames are the real seed (KV prefill).
+        ss["stat_anchor_match_seed_len"] = int(cf_dmdctx)
+        ss["stat_anchor_match_pad"] = int(match.shape[1] - win.shape[1])
+        # zarr latent index of window frame 0 (same arithmetic as abs_lo above): block_match masks the encoder
+        # block-seam latents (index % 151 <= 2, docs/block_seams.md) out of its candidates with it.
+        ss["stat_anchor_match_abs0"] = int(ride.get("win_start", 0)) + int(s)
+        ss["stat_anchor_match_fps_missing"] = bool(fps_missing)
 
     def _maybe_load_cached_gt_pixels(
         self,

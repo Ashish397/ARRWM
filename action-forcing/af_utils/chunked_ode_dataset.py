@@ -63,6 +63,11 @@ class ChunkedODEDataset(Dataset):
         # action distances of the fan in expectation over steps — the
         # action-distribution form of the separation loss.
         self.random_cf = bool(os.environ.get("ODE_RANDOM_CF"))
+        # ODE_ONE_ACTION=1 is the strict single-trajectory baseline: choose
+        # one of ALL stored variants (including cN) for a context and expose
+        # that same file as both dataset slots.  The model must pair this with
+        # ode_rollout_single_branch=true so only the clean slot is executed.
+        self.one_action = bool(os.environ.get("ODE_ONE_ACTION"))
         # ODE_ALLDIR=1: emit ONE sample PER cf-variant, consecutively, and
         # record group boundaries — with the trainer's grouped batch
         # sampler every optimizer step then contains ALL directions of one
@@ -102,7 +107,8 @@ class ChunkedODEDataset(Dataset):
                     self.group_sizes.append(len(grp))
                 else:
                     cf = others[i % len(others)] if others else clean
-                    self.samples.append((clean, cf, c, others if others else [clean]))
+                    pool = files if self.one_action else (others if others else [clean])
+                    self.samples.append((clean, cf, c, pool))
                     self.sample_dir.append(
                         re.sub(r".*_([a-zA-Z0-9]+)\.pt$", r"\1",
                                os.path.basename(cf)))
@@ -189,11 +195,22 @@ class ChunkedODEDataset(Dataset):
 
     def __getitem__(self, idx: int) -> Dict[str, Any]:
         clean_f, cf_f, c, cf_pool = self.samples[idx]
-        if os.environ.get("ODE_ROLLOUT"):
-            return self._rollout_item(clean_f, cf_f, c, idx)
-        if self.random_cf and len(cf_pool) > 1:
+        # ODE_RANDOM_CF: sample ONE action uniformly at random per draw.
+        # This MUST run before the rollout branch. It used to sit after it,
+        # so under ODE_ROLLOUT the flag was silently dead and every group
+        # trained cf = others[0] -- the alphabetically first direction, the
+        # same one for all 10k seeds. That is not a sampled-action baseline.
+        # sample_dir[] goes stale under randomisation but is read only by the
+        # curriculum sampler (disabled here); meta["dir_idx"] stays correct
+        # because _rollout_item derives the tag from the cf file it is given.
+        if self.one_action:
+            import random as _rnd
+            clean_f = cf_f = _rnd.choice(cf_pool)
+        elif self.random_cf and len(cf_pool) > 1:
             import random as _rnd
             cf_f = _rnd.choice(cf_pool)
+        if os.environ.get("ODE_ROLLOUT"):
+            return self._rollout_item(clean_f, cf_f, c, idx)
         cpt = torch.load(clean_f, map_location="cpu", weights_only=False)
         fpt = cpt if (cf_f == clean_f) else \
             torch.load(cf_f, map_location="cpu", weights_only=False)

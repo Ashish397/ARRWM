@@ -725,6 +725,20 @@ class ODERegression(nn.Module):
         # is rolled out through the teacher's own cache path at its 4 rungs and
         # EVERY generated frame is supervised.
         self.ode_rollout = bool(getattr(config, "ode_rollout", False))
+        # Strict one-action control: the dataset selects one trajectory from
+        # the complete nine-way fan and this path executes it exactly once.
+        self.ode_rollout_single_branch = bool(
+            getattr(config, "ode_rollout_single_branch", False))
+        if self.ode_rollout_single_branch and not self.ode_rollout:
+            raise RuntimeError(
+                "ode_rollout_single_branch=true requires ode_rollout=true")
+        if (not os.environ.get("ODE_EVAL_BUILD")
+                and self.ode_rollout_single_branch
+                != bool(os.environ.get("ODE_ONE_ACTION"))):
+            raise RuntimeError(
+                "ode_rollout_single_branch and ODE_ONE_ACTION must agree: "
+                f"config={self.ode_rollout_single_branch} "
+                f"env={bool(os.environ.get('ODE_ONE_ACTION'))}")
         # The PROBE builds this class from the EVAL config, which has no
         # ode_rollout key, while ODE_ROLLOUT is still exported by the arm.
         # Only enforce the guard for the TRAINING model.
@@ -2156,9 +2170,9 @@ class ODERegression(nn.Module):
     def rollout_loss(self, batch, step: int = 0):
         """KV-cache AR rollout stage — see af_model/ode_rollout.py.
 
-        Runs the clean (no-op) and cf (action) chains through the SAME cache
-        path the teacher used to generate their targets, at the student's 4
-        rungs, supervising every generated frame of every chunk.
+        Normally runs the clean (no-op) and cf (action) chains through the
+        same cache path.  With ode_rollout_single_branch=true, the dataset's
+        single randomly selected trajectory is run exactly once instead.
         """
         from af_model.ode_rollout import rollout_ode_loss
         # The rollout path SUMS the branch losses; lambda_cf is not wired in
@@ -2192,7 +2206,9 @@ class ODERegression(nn.Module):
         _ad = batch.get("meta", {}).get("dir_idx", -1)
         _cf_bin = (int(torch.as_tensor(_ad).reshape(-1)[0].item())
                    if _ad is not None else -1)
-        for tag in ("clean", "cf"):
+        _tags = (("clean",) if self.ode_rollout_single_branch
+                 else ("clean", "cf"))
+        for tag in _tags:
             z = batch[f"z_{tag}"].to(dev, dt)
             tgt = batch[f"committed_{tag}"].to(dev)
             sb = int(batch[f"noise_seed_{tag}"].reshape(-1)[0].item())
@@ -2200,7 +2216,8 @@ class ODERegression(nn.Module):
             # SAME clean file, so the clean branch's gathered set is identical
             # across ranks -> zero spread -> 1e8 feature amplification.
             _use_ed = (tag == "cf") and self.ode_edist_weight > 0.0
-            _bin = 8 if tag == "clean" else _cf_bin
+            _bin = (_cf_bin if self.ode_rollout_single_branch
+                    else (8 if tag == "clean" else _cf_bin))
             # Per-chunk slot precedence: attractor repulsor > grep > gexcl
             # (mutual exclusion enforced at init). The lambda binds THIS
             # branch's direction bin; target arg accepted and ignored to match
@@ -2249,7 +2266,7 @@ class ODERegression(nn.Module):
                 vrfm=self.vrfm, z_modulation=self.z_modulation,
                 vrfm_beta=(self.ode_vrfm_beta if self.ode_vrfm else 0.0),
                 # Only the LAST backward of the LAST branch may all-reduce.
-                sync_last=(tag == "cf"),
+                sync_last=(tag == _tags[-1]),
                 # The action/variance weights need the FULL chain, which does
                 # not exist until the rollout has finished -- but the per-rung
                 # backwards happen DURING it. Apply the previous step's weight

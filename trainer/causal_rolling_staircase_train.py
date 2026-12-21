@@ -67,6 +67,59 @@ from utils.distributed import barrier
 # ---------------------------------------------------------------------------
 # Small helpers
 # ---------------------------------------------------------------------------
+def _is_bnb_optimizer_state(sd: dict) -> bool:
+    """True if ``sd`` was written by a bitsandbytes 8-bit optimizer (quantised state1/state2 + qmaps)."""
+    if "__bnb_optimizer_quant_state__" in sd:
+        return True
+    for v in (sd.get("state") or {}).values():
+        if isinstance(v, dict) and ("state1" in v or "qmap1" in v or "__bnb_optimizer_quant_state__" in v):
+            return True
+    return False
+
+
+def load_optimizer_state_for_resume(opt, sd: dict, name: str) -> None:
+    """Restore optimizer STATE from a checkpoint while the CONFIG keeps the hyper-parameters (2026-12-11).
+
+    * torch's ``load_state_dict`` also restores each group's lr / betas / eps / weight_decay from the checkpoint, so a
+      branch launched at a new lr from a parent checkpoint silently kept the parent's lr. The constructed (config)
+      hyper-parameters are put back after the load; any difference is logged.
+    * Optimizer type changed (bitsandbytes 8-bit <-> torch AdamW): the quantised moments cannot be converted, so the
+      Adam moments restart from zero (logged loudly); the fp32 master weights and everything else are kept.
+    """
+    live_bnb = type(opt).__module__.startswith("bitsandbytes")
+    saved_bnb = _is_bnb_optimizer_state(sd)
+    constructed = [{k: v for k, v in g.items() if k != "params"} for g in opt.param_groups]
+    if live_bnb != saved_bnb:
+        sd = dict(sd)
+        sd.pop("__bnb_optimizer_quant_state__", None)
+        n_lost = len(sd.get("state") or {})
+        sd["state"] = {}
+        logging.warning("[opt-resume %s] optimizer type changed (checkpoint %s -> live %s): Adam moments of %d tensors "
+                        "RESET to zero; fp32 masters kept", name, "8-bit" if saved_bnb else "torch",
+                        "8-bit" if live_bnb else "torch", n_lost)
+    opt.load_state_dict(sd)
+    if len(constructed) != len(opt.param_groups):
+        raise RuntimeError(f"[opt-resume {name}] param group count changed on load "
+                           f"({len(constructed)} -> {len(opt.param_groups)})")
+    for gi, (g, want) in enumerate(zip(opt.param_groups, constructed)):
+        diff = {}
+        for k in set(g) | set(want):
+            if k == "params":
+                continue
+            try:
+                same = bool(g.get(k) == want.get(k))
+            except Exception:
+                same = False
+            if not same:
+                diff[k] = f"{g.get(k)} -> {want.get(k)}"
+        if diff:
+            logging.info("[opt-resume %s] group %d: checkpoint hyper-parameters replaced by config: %s", name, gi, diff)
+        params = g["params"]
+        g.clear()
+        g.update(want)
+        g["params"] = params
+
+
 def _ride_metadata_collate(batch: List[dict]) -> List[dict]:
     """Keep ride metadata as a Python list; latents are loaded in-ride."""
     return batch
@@ -78,6 +131,7 @@ def _load_ride_tensors_cpu_part(
     *,
     max_frames: Optional[int] = None,
     random_window: bool = False,
+    win_start: Optional[int] = None,
 ) -> Optional[Dict[str, Any]]:
     """CPU-side ride load: zarr disk read of latents + motion .npy +
     prompt_embeds tensor. Skips the ss_vae forward (GPU work) and the
@@ -99,15 +153,24 @@ def _load_ride_tensors_cpu_part(
     from utils.zarr_dataset import _LATENTS_PER_MOTION_CHUNK as _MCHUNK
     zarr_path = meta["zarr_path"]
     full_n = int(meta["n_latent_frames"])
-    n_latent_frames = full_n
+    # 2026-12-11 direction sampler: an EXPLICIT chunk-aligned start (the segment [win_start, win_start+max_frames)).
+    _forced_start = win_start
+    if _forced_start is not None:
+        _forced_start = int(_forced_start)
+        if _forced_start < 0 or _forced_start % _MCHUNK != 0 or _forced_start >= full_n:
+            raise ValueError(f"win_start={_forced_start} invalid for ride of {full_n} latents (chunk {_MCHUNK})")
+        full_n_eff = full_n - _forced_start
+    else:
+        full_n_eff = full_n
+    n_latent_frames = full_n_eff
     if max_frames is not None:
-        n_latent_frames = min(full_n, int(max_frames))
+        n_latent_frames = min(full_n_eff, int(max_frames))
     if n_latent_frames <= 0:
         return None
 
-    # Window start: 0 (head) or a random chunk-aligned offset into the ride.
-    win_start = 0
-    if random_window and full_n > n_latent_frames:
+    # Window start: forced (direction sampler), else 0 (head) or a random chunk-aligned offset into the ride.
+    win_start = 0 if _forced_start is None else _forced_start
+    if _forced_start is None and random_window and full_n > n_latent_frames:
         max_off_chunks = (full_n - n_latent_frames) // _MCHUNK
         if max_off_chunks > 0:
             import random as _random
@@ -188,6 +251,7 @@ def _finalize_ride_to_gpu(
         logging.warning("encode_z_actions_window failed for %s: %s", zarr_path, e)
         return None
 
+    z_actions_full = z_actions              # Dec-10: full motion code (8-D tanh-PCA) kept for the v14e-style critic
     if action_dims is not None:
         z_actions = z_actions[..., action_dims]
 
@@ -196,10 +260,12 @@ def _finalize_ride_to_gpu(
     return {
         "latents": latents_cpu.unsqueeze(0).to(device=device, dtype=dtype),         # [1, T, C, H, W]
         "z_actions": z_actions.unsqueeze(0).to(device=device, dtype=dtype),         # [1, T, action_dim]
+        "z_actions_full": z_actions_full.unsqueeze(0).to(device=device, dtype=dtype),   # [1, T, 8] (critic only)
         "prompt_embeds": prompt_embeds_cpu.to(device=device, dtype=dtype),          # [1, L, C_txt]
         "zarr_path": zarr_path,
         "n_latent_frames": n_latent_frames,
         "motion_mag": cpu_part["motion_mag"],                                       # [T] float32 CPU, or None
+        "win_start": win_start,   # ride-latent offset of [0]; 0 -> latents[:, 0] is Wan's special 1-frame HEAD latent
     }
 
 
@@ -574,6 +640,11 @@ class RollingStaircaseDMDTrainer:
         # Optional action-dims projection (for z_action subset).
         action_dims = getattr(cfg, "action_dims", None)
         self.action_dims: Optional[List[int]] = list(action_dims) if action_dims is not None else None
+        # Startup consistency check (2026-12-10): the pca_raw encoder's throttle/steer are PCA dims [0, 1]; the base
+        # YAML still carries the ss_vae-era [2, 7], which would silently select the wrong components.
+        _enc = os.environ.get("ARRWM_ACTION_ENCODER", str(getattr(cfg, "teacher_action_encoder", "")))
+        if str(_enc).lower() == "pca_raw" and self.action_dims is not None and list(self.action_dims) != [0, 1]:
+            raise ValueError(f"ARRWM_ACTION_ENCODER=pca_raw requires action_dims=[0, 1]; got {self.action_dims}")
         self.max_ride_frames = getattr(cfg, "max_ride_frames", None)
 
     def _fake_optimizer_params(self) -> List[torch.nn.Parameter]:
@@ -653,6 +724,13 @@ class RollingStaircaseDMDTrainer:
                         "[opt] use_8bit_adam=True but bitsandbytes import "
                         "failed (%s); falling back to torch AdamW", _e,
                     )
+        # 2026-12-11 (user: "Switch to standard fp32 adam"): torch AdamW, fused kernel. With fp32 master weights the
+        # optimizer steps the fp32 masters, so exp_avg / exp_avg_sq are created fp32 (no 8-bit flush of small v).
+        if _AdamW is torch.optim.AdamW and torch.cuda.is_available() and bool(getattr(cfg, "adamw_fused", True)):
+            import functools
+            _AdamW = functools.partial(torch.optim.AdamW, fused=True)
+            if self.is_main_process:
+                logging.info("[opt] torch AdamW (fp32 state, fused=True) for gen + critic")
 
         # Phased DMD K-LoRA: K named ``rung_k`` adapters on the
         # student. Build one AdamW per rung so each adapter's
@@ -730,6 +808,19 @@ class RollingStaircaseDMDTrainer:
                 trainable_params, lr=lr, betas=betas, eps=eps, weight_decay=wd
             )
         self.max_grad_norm = float(getattr(cfg, "max_grad_norm", 1.0))
+        # 2026-12-11 fp32 MASTER WEIGHTS (user: "Make it fp32 master weights"). bf16 params + (8-bit) AdamW at lr ~1e-5
+        # round most updates away (measured: only 3% of the generator's |w|>=0.01 weights moved in 100 steps). The
+        # optimizer now keeps an fp32 master of every bf16 parameter and applies the update there (utils/master_weights).
+        self.fp32_master_weights = bool(getattr(cfg, "fp32_master_weights", True))
+        if self.fp32_master_weights:
+            from utils.master_weights import install_fp32_master
+            for _o in ([self.optimizer] + [o for o in self.phase_lora_optimizers if o is not self.optimizer]):
+                if any(p.dtype != torch.float32 for g in _o.param_groups for p in g["params"]):
+                    install_fp32_master(_o, name="generator",
+                                        offload=str(getattr(cfg, "fp32_master_offload", "cpu")))
+            if self.is_main_process:
+                logging.info("[opt] fp32 master weights ON for the generator optimizer(s) (offload=%s)",
+                             str(getattr(cfg, "fp32_master_offload", "cpu")))
         # Phase-LoRA per-rung clip threshold. LoRA adapters have far
         # fewer params than the full DiT, so their gradient norms are
         # naturally smaller and the global max_grad_norm (tuned for
@@ -835,6 +926,13 @@ class RollingStaircaseDMDTrainer:
             self.fake_max_grad_norm = float(
                 getattr(cfg, "fake_max_grad_norm", self.max_grad_norm)
             )
+            if getattr(self, "fp32_master_weights", False) and any(
+                    p.dtype != torch.float32 for g in self.fake_optimizer.param_groups for p in g["params"]):
+                from utils.master_weights import install_fp32_master
+                install_fp32_master(self.fake_optimizer, name="fake_score",
+                                    offload=str(getattr(cfg, "fp32_master_offload", "cpu")))
+                if self.is_main_process:
+                    logging.info("[opt] fp32 master weights ON for the fake-score optimizer")
 
         # ------------------------------------------------------------------
         # v27B ForwardNoiser optimizer. Separate from fake_score so the
@@ -1204,6 +1302,8 @@ class RollingStaircaseDMDTrainer:
     def _compute_teacher_z_per_slot(
         self,
         pred_x0_all_slots: torch.Tensor,
+        context: Optional[torch.Tensor] = None,
+        context_is_head: bool = False,
     ) -> Optional[torch.Tensor]:
         """Run the frozen motion teacher on the 4-slot pred_x0 window.
 
@@ -1272,41 +1372,63 @@ class RollingStaircaseDMDTrainer:
             return None
         n_slots = F_total // npb
 
-        try:
-            # VAE wants [B, T, C, H, W] in fp32. Disable autocast: the
-            # outer training forward runs in bf16, which would otherwise
-            # cast convs' inputs back to bf16 and clash with the VAE's
-            # fp32 bias tensors ("Input type BFloat16 and bias type Float
-            # should be the same").
-            #
-            # Dummy-prepend trick: Wan VAE temporal-decodes the FIRST
-            # input latent as the head (= 1 pixel frame), and every
-            # subsequent latent as 4 pixel frames. Without compensation
-            # we'd get T_pix = 1 + 4*(F-1) and per-slot pixel frames
-            # would be NON-uniform (slot 0 has 9, others have 12 with
-            # npb=3). The downstream slot pooling assumes uniform
-            # ``T_pix // n_slots`` per slot — without the trick, slots
-            # progressively leak motion from adjacent slots and the
-            # last slot becomes mostly the previous slot's content.
-            #
-            # Fix (mirrors ``utils/eval_sanity_chain.py:402-403``,
-            # ``utils/evaluate_models.py``, ``utils/multislot_vis.py``,
-            # and the in-tree video logger at
-            # ``causal_action_forcing_train.py:1832-1834``): prepend a
-            # dummy latent so the head-expansion lands on the dummy,
-            # decode F+1 latents to 1 + 4*F pixel frames, then drop
-            # the dummy's pixel frame. Result: T_pix = 4 * F, exactly
-            # 4 pixel frames per latent → 4*npb = 12 per slot, uniform.
-            with torch.amp.autocast(device_type="cuda", enabled=False):
-                dummy = x0[:, 0:1].float()
-                lat_wd = torch.cat([dummy, x0.float()], dim=1)
-                pixels = vae.decode_to_pixel(lat_wd)[:, 1:, ...]  # [B, 4*F, 3, H, W]
-        except Exception as e:
-            logging.warning("action teacher: VAE decode failed: %s", e)
-            _record_failure("vae_decode")
-            return None
-        # Pixels are in [-1, 1]; CoTracker wants [0, 255] float, [B, T, 3, H, W].
+        _t_dec0 = time.perf_counter()
+        if context is not None:
+            # 2026-12-18 (never decode cold; ARRWM/CLAUDE.md): decode the window as the continuation of its K true
+            # preceding latents, bf16, no gradient -- the same decode the pixel GAN uses. Errors are NOT swallowed
+            # here: a teacher that silently fails leaves the online critic untrained.
+            from utils.wan_wrapper import decode_chunk_with_context
+            if context.dim() != 5 or int(context.shape[0]) != B or int(context.shape[1]) < 3 \
+                    or tuple(context.shape[2:]) != tuple(x0.shape[2:]):
+                raise RuntimeError(f"action teacher: context {tuple(context.shape)} does not fit x0 {tuple(x0.shape)}")
+            _vdt = next(vae.parameters()).dtype
+            with torch.no_grad(), torch.autocast(device_type="cuda", dtype=torch.bfloat16):
+                pixels = decode_chunk_with_context(
+                    vae, context.detach().to(device=x0.device, dtype=_vdt), x0.to(_vdt),
+                    use_checkpoint=False, context_is_head=bool(context_is_head))
+            pixels = pixels.float()
+            if int(pixels.shape[1]) != 4 * F_total or int(pixels.shape[2]) != 3:
+                raise RuntimeError(f"action teacher: decoded {tuple(pixels.shape)}, expected {4 * F_total} RGB frames")
+        else:
+            try:
+                # VAE wants [B, T, C, H, W] in fp32. Disable autocast: the
+                # outer training forward runs in bf16, which would otherwise
+                # cast convs' inputs back to bf16 and clash with the VAE's
+                # fp32 bias tensors ("Input type BFloat16 and bias type Float
+                # should be the same").
+                #
+                # Dummy-prepend trick: Wan VAE temporal-decodes the FIRST
+                # input latent as the head (= 1 pixel frame), and every
+                # subsequent latent as 4 pixel frames. Without compensation
+                # we'd get T_pix = 1 + 4*(F-1) and per-slot pixel frames
+                # would be NON-uniform (slot 0 has 9, others have 12 with
+                # npb=3). The downstream slot pooling assumes uniform
+                # ``T_pix // n_slots`` per slot — without the trick, slots
+                # progressively leak motion from adjacent slots and the
+                # last slot becomes mostly the previous slot's content.
+                #
+                # Fix (mirrors ``utils/eval_sanity_chain.py:402-403``,
+                # ``utils/evaluate_models.py``, ``utils/multislot_vis.py``,
+                # and the in-tree video logger at
+                # ``causal_action_forcing_train.py:1832-1834``): prepend a
+                # dummy latent so the head-expansion lands on the dummy,
+                # decode F+1 latents to 1 + 4*F pixel frames, then drop
+                # the dummy's pixel frame. Result: T_pix = 4 * F, exactly
+                # 4 pixel frames per latent → 4*npb = 12 per slot, uniform.
+                with torch.amp.autocast(device_type="cuda", enabled=False):
+                    dummy = x0[:, 0:1].float()
+                    lat_wd = torch.cat([dummy, x0.float()], dim=1)
+                    pixels = vae.decode_to_pixel(lat_wd)[:, 1:, ...]  # [B, 4*F, 3, H, W]
+            except Exception as e:
+                logging.warning("action teacher: VAE decode failed: %s", e)
+                _record_failure("vae_decode")
+                return None
+            # Pixels are in [-1, 1]; CoTracker wants [0, 255] float, [B, T, 3, H, W].
+        if x0.is_cuda:
+            torch.cuda.synchronize()
+        _t_dec1 = time.perf_counter()
         video = (255.0 * 0.5 * (pixels + 1.0)).clamp(0, 255).float()
+        self._teacher_last_video = video if bool(getattr(self, "_teacher_keep_video", False)) else None
 
         grid_size = 10
         N = grid_size ** 2
@@ -1332,32 +1454,46 @@ class RollingStaircaseDMDTrainer:
                     vid, grid_size=grid_size,
                 )
         except Exception as e:
+            if context is not None:
+                raise
             logging.warning("action teacher: CoTracker forward failed: %s", e)
             _record_failure("cotracker")
             return None
+        if x0.is_cuda:
+            torch.cuda.synchronize()
+        self._teacher_last_ms = {"decode": 1000.0 * (_t_dec1 - _t_dec0),
+                                 "tracker": 1000.0 * (time.perf_counter() - _t_dec1)}
         # pred_tracks: [B, used_pix, N, 2], pred_vis: [B, used_pix, N] or [..., 1]
         # Displacement per adjacent pixel-frame pair; pool across each slot.
-        d = pred_tracks[:, 1:] - pred_tracks[:, :-1]            # [B, used-1, N, 2]
         if pred_vis.dim() == 3:
             vis = pred_vis.unsqueeze(-1)                        # [B, used, N, 1]
         else:
             vis = pred_vis                                      # [B, used, N, 1]
-        # Align visibility with displacement time-axis (drop the first frame).
-        vis = vis[:, 1:]                                        # [B, used-1, N, 1]
-        # Slot-wise pooling: split the used-1 time axis into `n_slots`
-        # equal-size chunks (last chunk is 1 shorter because used-1 is
-        # used-1 per slot-1 with 1 fewer). Handle by reshape with padding
-        # of the last sample where necessary.
-        eff_len = used_pix - 1
-        base = eff_len // n_slots
-        if base < 1:
-            _record_failure("base_chunk_too_small")
-            return None
-        # Trim to base * n_slots so we can reshape cleanly.
-        d = d[:, : base * n_slots]
-        vis = vis[:, : base * n_slots]
-        d = d.reshape(B, n_slots, base, N, 2).mean(dim=2)       # [B, NS, N, 2]
-        vis = vis.reshape(B, n_slots, base, N, 1).to(d.dtype).mean(dim=2)
+        if bool(getattr(self.config, "action_teacher_inchunk_steps", False)):
+            # 2026-12-18: exactly how the dataset's motion rows were made (utils/pre_encode_motion.py): disjoint
+            # per-chunk groups of frames, mean of the steps INSIDE each group (11 steps for 12 frames). The grouping
+            # in the else-branch (base = (used-1)//n_slots steps per slot) drifts one frame per slot over the window.
+            tr = pred_tracks[:, :used_pix].reshape(B, n_slots, per_slot_pix, N, 2)
+            d = (tr[:, :, 1:] - tr[:, :, :-1]).mean(dim=2)      # [B, NS, N, 2]
+            vis = vis[:, :used_pix].reshape(B, n_slots, per_slot_pix, N, 1).to(d.dtype).mean(dim=2)
+        else:
+            d = pred_tracks[:, 1:] - pred_tracks[:, :-1]            # [B, used-1, N, 2]
+            # Align visibility with displacement time-axis (drop the first frame).
+            vis = vis[:, 1:]                                        # [B, used-1, N, 1]
+            # Slot-wise pooling: split the used-1 time axis into `n_slots`
+            # equal-size chunks (last chunk is 1 shorter because used-1 is
+            # used-1 per slot-1 with 1 fewer). Handle by reshape with padding
+            # of the last sample where necessary.
+            eff_len = used_pix - 1
+            base = eff_len // n_slots
+            if base < 1:
+                _record_failure("base_chunk_too_small")
+                return None
+            # Trim to base * n_slots so we can reshape cleanly.
+            d = d[:, : base * n_slots]
+            vis = vis[:, : base * n_slots]
+            d = d.reshape(B, n_slots, base, N, 2).mean(dim=2)       # [B, NS, N, 2]
+            vis = vis.reshape(B, n_slots, base, N, 1).to(d.dtype).mean(dim=2)
 
         motion = torch.cat([d, vis], dim=-1)                    # [B, NS, N, 3]
         # ss_vae encoder expects 2-channel [N=B_eff, 2, 10, 10] input.
@@ -1775,6 +1911,12 @@ class RollingStaircaseDMDTrainer:
             state["generator_ema"] = self.generator_ema.state_dict()
             state["ema_weight"] = self.ema_weight
             state["ema_start_step"] = self.ema_start_step
+        # Dec-16 (speed review, user: "get it down as much as you can"): a subclass may add its auxiliary state to this
+        # dict BEFORE the single write, instead of re-loading and re-writing the whole multi-GB file afterwards. The
+        # hook is a no-op unless the subclass enables it (ActionForcingDMDTrainer: checkpoint_single_write=true).
+        _aux_hook = getattr(self, "_aux_checkpoint_state", None)
+        if callable(_aux_hook):
+            _aux_hook(state)
         torch.save(state, path)
         logging.info("Saved checkpoint: %s", path)
         # Retention: by default keep only the most-recent checkpoint to
@@ -1947,7 +2089,7 @@ class RollingStaircaseDMDTrainer:
                 fake_opt_sd = state.get("fake_optimizer")
                 if fake_opt_sd is not None:
                     try:
-                        self.fake_optimizer.load_state_dict(fake_opt_sd)
+                        load_optimizer_state_for_resume(self.fake_optimizer, fake_opt_sd, "fake_score")
                     except Exception as e:
                         # LOUD, and it says what was actually lost.
                         #
@@ -1981,9 +2123,14 @@ class RollingStaircaseDMDTrainer:
                         "fake_optimizer state (momentum etc.) will reset."
                     )
         try:
-            self.optimizer.load_state_dict(state["optimizer"])
+            load_optimizer_state_for_resume(self.optimizer, state["optimizer"], "generator")
         except Exception as e:
-            logging.warning("optimizer state load failed: %s", e)
+            # 2026-12-11: no longer a quiet warning -- a failed load means cold moments AND (before this fix) a
+            # silently different lr; refuse unless explicitly allowed.
+            if not bool(getattr(self.config, "allow_optimizer_state_reset", False)):
+                raise RuntimeError(f"resume: generator optimizer state load failed: {e}") from e
+            logging.error("resume: generator optimizer state load FAILED (%s); moments reset "
+                          "(allow_optimizer_state_reset=true)", e)
         self.step = int(state.get("step", 0))
         # EMA: rebuild the shadow if the checkpoint carries one and EMA
         # is enabled in the config. Must happen AFTER ``self.step`` is

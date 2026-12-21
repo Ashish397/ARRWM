@@ -47,6 +47,108 @@ def _extract_ride_rel(ride_dir_2k: str) -> Path:
             f"and is not under {_DATA_ROOT}"
         )
 
+
+# ---------------------------------------------------------------------------
+# Cross-project zarr path remapping
+# ---------------------------------------------------------------------------
+# The cached chunk files written by gen_lmdb_14e.py (and the window/manifest
+# JSONs) store the ABSOLUTE zarr path that was valid when the cache was built,
+# e.g. /projects/u6ex/fbots/frodobots_encoded_weunz/<ride>.zarr. Moving the
+# data to another project invalidates every one of those strings, and
+# rewriting them in place is not an option: the .pt files carry the trajectory
+# tensors, so a metadata edit would mean re-serialising terabytes. We remap at
+# read time instead, so the caches stay byte-identical.
+#
+#   ARRWM_ZARR_REMAP="/old/prefix=/new/prefix;/old2=/new2"
+#       Explicit prefix rewrites. Longest prefix wins, so nested roots
+#       (.../frodobots_encoded vs .../frodobots_encoded_weunz) resolve
+#       deterministically rather than by declaration order.
+#   ARRWM_ZARR_SEARCH_PATH="/dir1:/dir2"
+#       Fallback for rides that were gathered from several source roots:
+#       if the path (after any rewrite) does not exist, look for
+#       <dir>/<basename> in each directory in turn.
+#
+# Both are optional. With neither set this is a pure no-op and costs no
+# filesystem calls — important, because it sits in the dataloader hot path
+# and stat() on Lustre is expensive.
+_REMAP_RULES: Optional[List[Tuple[str, str]]] = None
+_SEARCH_DIRS: Optional[List[str]] = None
+_REMAP_CACHE: dict = {}
+
+
+def _remap_config() -> Tuple[List[Tuple[str, str]], List[str]]:
+    """Parse and memoise the remap env vars (read once per process)."""
+    global _REMAP_RULES, _SEARCH_DIRS
+    if _REMAP_RULES is None:
+        rules: List[Tuple[str, str]] = []
+        for part in os.environ.get("ARRWM_ZARR_REMAP", "").split(";"):
+            part = part.strip()
+            if not part:
+                continue
+            if "=" not in part:
+                raise ValueError(
+                    f"ARRWM_ZARR_REMAP entry missing '=': {part!r} "
+                    f"(expected /old/prefix=/new/prefix)"
+                )
+            old, new = part.split("=", 1)
+            old, new = old.strip().rstrip("/"), new.strip().rstrip("/")
+            if not old or not new:
+                raise ValueError(
+                    f"ARRWM_ZARR_REMAP entry has an empty side: {part!r}"
+                )
+            rules.append((old, new))
+        rules.sort(key=lambda r: len(r[0]), reverse=True)
+        _REMAP_RULES = rules
+        _SEARCH_DIRS = [
+            d for d in os.environ.get("ARRWM_ZARR_SEARCH_PATH", "").split(os.pathsep)
+            if d.strip()
+        ]
+    return _REMAP_RULES, _SEARCH_DIRS
+
+
+def remap_zarr_path(zarr_path) -> str:
+    """Translate a stored absolute zarr path to where the ride lives now.
+
+    Returns ``zarr_path`` unchanged when no remapping is configured, so this
+    is safe to call unconditionally at every zarr open site.
+    """
+    zp = str(zarr_path)
+    rules, search_dirs = _remap_config()
+    if not rules and not search_dirs:
+        return zp
+    cached = _REMAP_CACHE.get(zp)
+    if cached is not None:
+        return cached
+
+    out = zp
+    for old, new in rules:
+        if out == old or out.startswith(old + os.sep):
+            out = new + out[len(old):]
+            break
+
+    if not os.path.exists(out):
+        base = os.path.basename(out.rstrip("/"))
+        for d in search_dirs:
+            cand = os.path.join(d, base)
+            if os.path.exists(cand):
+                out = cand
+                break
+        else:
+            # Fail loud: a silently unresolved path surfaces later as an
+            # opaque zarr error pointing at the OLD project, which is a
+            # confusing thing to debug on the far side of a data move.
+            raise FileNotFoundError(
+                f"zarr path could not be resolved after remapping:\n"
+                f"  stored:   {zp}\n"
+                f"  remapped: {out}\n"
+                f"  ARRWM_ZARR_REMAP={os.environ.get('ARRWM_ZARR_REMAP', '')!r}\n"
+                f"  ARRWM_ZARR_SEARCH_PATH={os.environ.get('ARRWM_ZARR_SEARCH_PATH', '')!r}"
+            )
+
+    _REMAP_CACHE[zp] = out
+    return out
+
+
 # Latent temporal compression: 1 latent frame corresponds to 4 video frames
 # in the Wan VAE — except for the SPECIAL HEAD LATENT (zarr index 0) which
 # encodes a single video frame. We drop that head latent in the loader so
@@ -79,6 +181,82 @@ _LATENT_HEAD_DROP = 0
 # becomes visible in the camera ~``_ACTION_CAUSAL_LAG_SEC`` seconds later.
 # See utils/test_zarr_chunks.py:117 for v14's matching convention.
 _ACTION_CAUSAL_LAG_SEC = 0.8
+
+# Encoder block seams vs motion.npy (2026-12-17; docs/block_seams.md).
+# The FrodoBots zarrs were encoded in 30-s blocks of 601 source frames
+# (``encode_stride``=600, ``video_block_size``=601; block 0 = frames 0..600,
+# block b>=1 ~ [600*b - 1, 600*b + 599], utils/pre_encode_local.py)
+# -> 151 latents each (1-frame head latent + 150).
+# The motion file is one continuous stream (one entry per 12 source frames).
+# So zarr latent k = 151*b + j shows source frame ~600*b + 4*j, i.e. its
+# continuous-time latent index is k - b, not k. Mapping k -> motion[k // 3]
+# made the actions lead the video by b latents (0.2 s per 30-s block;
+# measured -1.00 latent/block over 40 rides, correlation 0.30 -> 0.02 by
+# block 8).
+# Fix: the model's chunks are 3 zarr latents [3c, 3c+3) that share ONE
+# action (training contract), so each chunk keeps one motion entry and is
+# shifted back by a whole number of entries: motion[off + c - round(b/3)],
+# with b the block of the chunk's middle latent. The residual is at most
+# ~1.25 latents (~0.25 s; cycles 0 / +1.25 / -0.75 / +0.25 by block) and
+# does not grow along the ride (old mapping: +b latents).
+# Chunks that straddle a block boundary contain seam latents and are
+# excluded from training windows (exclude_block_seams).
+# ARRWM_ACTION_SEAM_ALIGN=0 restores the old (drifting) mapping, only for
+# reproducing runs made before this fix.
+_SEAM_ALIGN_ENV = "ARRWM_ACTION_SEAM_ALIGN"
+
+
+_SEAM_ALIGN_LOGGED = False
+
+
+def _action_seam_align_enabled() -> bool:
+    global _SEAM_ALIGN_LOGGED
+    v = os.environ.get(_SEAM_ALIGN_ENV, "1").strip().lower()
+    if v not in ("0", "1", "false", "true", "off", "on"):
+        raise ValueError(f"{_SEAM_ALIGN_ENV}={v!r}: use 1 (default) or 0")
+    on = v in ("1", "true", "on")
+    if not _SEAM_ALIGN_LOGGED:
+        _SEAM_ALIGN_LOGGED = True
+        msg = ("[zarr_dataset] action mapping: block-seam ALIGNED (motion[off + k//3 - round(b/3)])" if on else
+               f"[zarr_dataset] action mapping: OLD drifting k//3 ({_SEAM_ALIGN_ENV}={v}) — actions lead video 0.2 s per 30-s block")
+        (logging.info if on else logging.warning)(msg)
+        print(msg, flush=True)
+    return on
+
+
+def _block_latents(attrs: dict) -> int:
+    """Latents per encoder block (151), validated against the zarr attrs.
+    Raises if the attrs are missing or describe a different block layout,
+    so a new encoding can never be silently mis-mapped."""
+    try:
+        stride = int(attrs["encode_stride"])
+        block = int(attrs["video_block_size"])
+        n_lat = int(attrs["expected_latents_per_full_block"])
+    except KeyError as exc:
+        raise ValueError(
+            f"zarr attrs lack {exc} — cannot align actions to encoder blocks "
+            f"(set {_SEAM_ALIGN_ENV}=0 only to reproduce pre-fix runs)") from None
+    if (stride, block, n_lat) != (600, 601, 151) or stride != (n_lat - 1) * _LATENT_TO_VIDEO:
+        raise ValueError(
+            f"unexpected encoder block layout stride={stride} block={block} "
+            f"latents={n_lat}; action alignment assumes 600/601/151")
+    return n_lat
+
+
+def _motion_chunk_indices(attrs: dict, n_latent_frames: int) -> np.ndarray:
+    """motion.npy row for each dataset latent k in [0, n_latent_frames).
+    Constant within each 3-latent chunk [3c, 3c+3). See the block-seam
+    note above ``_block_latents``."""
+    if _LATENT_HEAD_DROP != 0:
+        raise NotImplementedError("_motion_chunk_indices assumes _LATENT_HEAD_DROP == 0")
+    k = np.arange(n_latent_frames)
+    c = k // _LATENTS_PER_MOTION_CHUNK
+    idx = _motion_chunk_offset(attrs) + c
+    if _action_seam_align_enabled():
+        B = _block_latents(attrs)
+        b = (c * _LATENTS_PER_MOTION_CHUNK + 1) // B        # block of the chunk's middle latent
+        idx = idx - (b + 1) // _LATENTS_PER_MOTION_CHUNK    # round(b/3), halves impossible (b/3)
+    return idx
 
 # ss_vae encoding batch size.
 _ENCODE_BATCH = 128
@@ -223,7 +401,11 @@ def _load_aligned_motion_for_zarr(
     encoded latents). After applying the per-ride chunk offset, each
     motion entry covers exactly ``_LATENTS_PER_MOTION_CHUNK`` (= 3)
     consecutive dataset latents: dataset latent index ``k`` reads from
-    ``motion[chunk_offset + k // 3]``. No upsampling, no stale-padding —
+    ``motion[chunk_offset + k // 3 - round(b / 3)]`` with ``b`` the
+    encoder block (151 latents) of its chunk — see
+    ``_motion_chunk_indices`` (block-seam alignment, 2026-12-17; before
+    that fix it was ``k // 3`` and the actions drifted 0.2 s ahead per
+    30-s block). No upsampling, no stale-padding —
     if the caller asks for more latents than the motion file supports
     we raise: the caller must cap ``n_latent_frames`` at
     ``_motion_capped_latents(attrs, motion_root)`` (the manifest indexer
@@ -252,7 +434,11 @@ def _load_aligned_motion_for_zarr(
             f"before calling."
         )
 
-    chunk_indices = chunk_offset + np.arange(n_latent_frames) // _LATENTS_PER_MOTION_CHUNK
+    # Block-seam aligned (see _motion_chunk_indices); never exceeds the
+    # unaligned index, so the cap above still guarantees coverage.
+    chunk_indices = _motion_chunk_indices(attrs, n_latent_frames)
+    if n_latent_frames and (chunk_indices.min() < 0 or chunk_indices.max() >= n_motion_chunks):
+        raise ValueError(f"aligned motion index out of range [0,{n_motion_chunks})")
     return motion[chunk_indices].astype(np.float32)
 
 
@@ -382,7 +568,7 @@ def _index_single_zarr(
         ``(n_motion_chunks - chunk_offset) * 3`` latents is excluded so
         cmd_actions always reflect real, properly-aligned motion.
     """
-    g = zarr_lib.open_group(str(zpath), mode="r")
+    g = zarr_lib.open_group(remap_zarr_path(zpath), mode="r")
     attrs = dict(g.attrs)
     zarr_n_latents = int(g["latents"].shape[0])
 
@@ -685,7 +871,15 @@ class ZarrRideDataset(Dataset):
         _manifest_pickle = os.environ.get("ARRWM_MANIFEST_PICKLE")
         if _manifest_pickle:
             try:
-                _cached = torch.load(_manifest_pickle, map_location="cpu", weights_only=False)
+                # Dec-12: mmap the (tens-of-GB, prompt-embedding-heavy) manifest instead of copying it into every
+                # rank's heap: the ranks of a node then share one file-backed copy in the page cache. Run 2's 33.7 GB
+                # manifest x 4 ranks pushed a node to 446 GB RSS and the step-100 checkpoint save was OOM-killed.
+                try:
+                    _cached = torch.load(_manifest_pickle, map_location="cpu", weights_only=False, mmap=True)
+                except (RuntimeError, ValueError) as _mexc:      # legacy (non-zip) pickle: fall back to a full load
+                    logging.warning("[ZarrRideDataset] mmap load failed (%s); loading %s into memory", _mexc,
+                                    _manifest_pickle)
+                    _cached = torch.load(_manifest_pickle, map_location="cpu", weights_only=False)
                 # Mirror the version guard ``build_ride_manifest`` does
                 # for ``cache_path`` — pre-v3 pickles have uncapped
                 # ``n_latent_frames`` and would crash inside
@@ -967,7 +1161,7 @@ class ZarrRideDataset(Dataset):
         "first video frame dropped" convention aligns with our latent
         indexing 1:1. See module-level _LATENT_HEAD_DROP comment.
         """
-        g = zarr_lib.open_group(zarr_path, mode="r")
+        g = zarr_lib.open_group(remap_zarr_path(zarr_path), mode="r")
         lat_np = g["latents"][start + _LATENT_HEAD_DROP : end + _LATENT_HEAD_DROP]
         return torch.from_numpy(lat_np.astype(np.float32))
 
@@ -998,7 +1192,7 @@ class ZarrRideDataset(Dataset):
                 "reverse gather hit unaligned (-1) frames; window not constrained "
                 "to the aligned span."
             )
-        g = zarr_lib.open_group(reverse_zarr_path, mode="r")
+        g = zarr_lib.open_group(remap_zarr_path(reverse_zarr_path), mode="r")
         n_rear = int(g["latents"].shape[0])
         idx = np.clip(idx, 0, n_rear - 1)
         rmin, rmax = int(idx.min()), int(idx.max())
@@ -1196,7 +1390,7 @@ class ZarrSequentialDataset(Dataset):
             z_actions_latent: (n_latent_frames, 8) float32, tanh-squashed
             n_latent_frames: number of latent frames in this ride
         """
-        g = zarr_lib.open_group(str(zpath), mode="r")
+        g = zarr_lib.open_group(remap_zarr_path(zpath), mode="r")
         attrs = dict(g.attrs)
         lat_ds = g["latents"]
         zarr_n_latents = int(lat_ds.shape[0])  # raw (T, 16, 60, 104)
@@ -1263,7 +1457,7 @@ class ZarrSequentialDataset(Dataset):
         # ``_LATENT_HEAD_DROP`` so frame i of the returned tensor
         # corresponds to the same time position as ``z_actions_latent[i]``
         # (= chunk i // 3's z, mapped to the post-drop video segment).
-        g = zarr_lib.open_group(str(zpath), mode="r")
+        g = zarr_lib.open_group(remap_zarr_path(zpath), mode="r")
         lat_np = g["latents"][start + _LATENT_HEAD_DROP : end + _LATENT_HEAD_DROP]
         latents = torch.from_numpy(lat_np.astype(np.float32))
 

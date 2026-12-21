@@ -156,12 +156,12 @@
 #SBATCH --time=02:10:00
 #SBATCH --requeue
 #SBATCH --open-mode=append
-#SBATCH --output=/scratch/u6ex/as1748.u6ex/ARRWM/logs/%x_%j.out
-#SBATCH --error=/scratch/u6ex/as1748.u6ex/ARRWM/logs/%x_%j.err
+#SBATCH --output=/scratch/u6qf/as1748.u6qf/ARRWM_straggler/ARRWM/logs/%x_%j.out
+#SBATCH --error=/scratch/u6qf/as1748.u6qf/ARRWM_straggler/ARRWM/logs/%x_%j.err
 set -e -o pipefail
-cd /scratch/u6ex/as1748.u6ex/ARRWM
+cd /scratch/u6qf/as1748.u6qf/ARRWM_straggler/ARRWM
 DARM=${DARM:-carncommit_long_on}
-ODE_CKPT=${ODE_CKPT:-/scratch/u6ex/as1748.u6ex/ARRWM/logs/ode14e_pilot/run3_flip2_rollkl10k/action_ode_step0000400.pt}
+ODE_CKPT=${ODE_CKPT:-/scratch/u6qf/as1748.u6qf/ARRWM_straggler/ARRWM/logs/ode14e_pilot/run3_flip2_rollkl10k/action_ode_step0000400.pt}
 # WALL-CLOCK ARITHMETIC (2-node holder, measured on the CARN arms this is
 # forked from -- v6na step21->step71 = 1629 s / 50 = 32.6 s/step; v6seam
 # = 32.0 s/step; 6allon = 33.1 s/step, all INCLUDING the sample_interval=15
@@ -171,16 +171,22 @@ ODE_CKPT=${ODE_CKPT:-/scratch/u6ex/as1748.u6ex/ARRWM/logs/ode14e_pilot/run3_flip
 MAXSTEPS=${MAXSTEPS:-200}
 DEXTRA=${DEXTRA:-}
 CONFIG=configs/action_forcing_phase3_dmd.yaml
-LOGDIR=/scratch/u6ex/as1748.u6ex/ARRWM/logs/dmd10k_${DARM}
+LOGDIR=/scratch/u6qf/as1748.u6qf/ARRWM_straggler/ARRWM/logs/dmd10k_${DARM}
 WANDB_SAVE_DIR=wandb
-source /scratch/u6ex/as1748.u6ex/miniforge3/bin/activate
-conda activate arrwm
-CACHE_DIR='/scratch/u6ex/as1748.u6ex/frodobots/hf_cache'
+# The transferred environment contains the standalone arrwm prefix but not a
+# Miniforge base installation, so there is no base conda activation script.
+export PATH="/scratch/u6qf/as1748.u6qf/ARRWM_straggler/miniforge3/envs/arrwm/bin:$PATH"
+CACHE_DIR='/scratch/u6qf/as1748.u6qf/ARRWM_straggler/frodobots/hf_cache'
 export HF_HOME=$CACHE_DIR HF_HUB_CACHE=$CACHE_DIR HUGGINGFACE_HUB_CACHE=$CACHE_DIR TRANSFORMERS_CACHE=$CACHE_DIR
+export TORCH_HOME=/scratch/u6qf/as1748.u6qf/ARRWM_straggler/torch_home
 export ARRWM_ACTION_ENCODER=pca_raw
 export TMPDIR=/tmp
 unset LOCALDIR APPTAINER_CACHEDIR
-export ARRWM_MANIFEST_PICKLE=/scratch/u6ex/as1748.u6ex/ARRWM/analysis/.dmd_weunz_manifest_min69.pt
+export ARRWM_MANIFEST_PICKLE=/scratch/u6qf/as1748.u6qf/ARRWM_straggler/ARRWM/analysis/.dmd_weunz_manifest_min69.pt
+# The transferred manifest stores its original u6ex absolute zarr paths.
+# Remap them at open time; the dataset tensors and manifest remain immutable.
+export ARRWM_ZARR_REMAP="/projects/u6ex/fbots/frodobots_encoded_weunz=/scratch/u6qf/as1748.u6qf/ARRWM_straggler/DATA/frodobots_encoded_weunz;/projects/u6ex/fbots/frodobots_encoded_weu_holdout=/scratch/u6qf/as1748.u6qf/ARRWM_straggler/DATA/frodobots_encoded_weu_holdout"
+export ARRWM_ZARR_SEARCH_PATH="/scratch/u6qf/as1748.u6qf/ARRWM_straggler/DATA/frodobots_encoded_weunz:/scratch/u6qf/as1748.u6qf/ARRWM_straggler/DATA/frodobots_encoded_weu_holdout"
 mkdir -p "$LOGDIR" logs
 MASTER_ADDR=${ARRWM_MASTER_ADDR:-$(scontrol show hostnames "$SLURM_JOB_NODELIST" | head -n1)}
 MASTER_PORT=${ARRWM_MASTER_PORT:-$((29500 + SLURM_JOB_ID % 16000))}
@@ -219,9 +225,13 @@ srun ${ARRWM_SRUN_ARGS:-} torchrun \
     checkpoint_interval=${CKPT_EVERY:-1000} \
     keep_last_n_checkpoints=4 \
     save_full_checkpoint=false \
-    encoded_root=/projects/u6ex/fbots/frodobots_encoded_weunz \
+    encoded_root=/scratch/u6qf/as1748.u6qf/ARRWM_straggler/DATA/frodobots_encoded_weunz \
+    caption_root=/scratch/u6qf/as1748.u6qf/ARRWM_straggler/DATA/frodobots_captions/train \
+    motion_root=/scratch/u6qf/as1748.u6qf/ARRWM_straggler/DATA/frodobots_motion \
+    cotracker_source_dir=/scratch/u6qf/as1748.u6qf/ARRWM_straggler/torch_home/hub/facebookresearch_co-tracker_main \
+    cotracker_checkpoint_path=/scratch/u6qf/as1748.u6qf/ARRWM_straggler/torch_home/hub/checkpoints/scaled_offline.pth \
     holdout_zarr_list=configs/holdout_rides.txt \
-    holdout_eval_root=/projects/u6ex/fbots/frodobots_encoded_weu_holdout \
+    holdout_eval_root=/scratch/u6qf/as1748.u6qf/ARRWM_straggler/DATA/frodobots_encoded_weu_holdout \
     holdout_eval_mode=cycle \
     sample_7chunk_enabled=true \
     max_ride_frames=900 \
@@ -319,7 +329,7 @@ srun ${ARRWM_SRUN_ARGS:-} torchrun \
     fake_score_gradient_checkpointing=true \
     strict_ode_load=true \
     ode_generator_checkpoint=$ODE_CKPT \
-    v14_teacher_checkpoint=/scratch/u6ex/as1748.u6ex/ARRWM/logs/v14e_pca8_raw/causal_lora_step0005000.pt \
+    v14_teacher_checkpoint=/scratch/u6qf/as1748.u6qf/ARRWM_straggler/ARRWM/logs/v14e_pca8_raw/causal_lora_step0005000.pt \
     student_phase_lora_enabled=false \
     forward_noiser_enabled=false \
     carn_recurse=false \
@@ -387,7 +397,7 @@ srun ${ARRWM_SRUN_ARGS:-} torchrun \
     ladd_fake_backbone_grad_scale=0.2 \
     action_critic_aux_enabled=true \
     action_critic_freeze=true \
-    action_critic_checkpoint=/scratch/u6ex/as1748.u6ex/ARRWM/logs/v14e_pca8_raw/causal_lora_step0005000.pt \
+    action_critic_checkpoint=/scratch/u6qf/as1748.u6qf/ARRWM_straggler/ARRWM/logs/v14e_pca8_raw/causal_lora_step0005000.pt \
     action_critic_dims=[0,1] \
     action_teacher_mode=off \
     generator_action_z_guidance_weight=0.3 \
