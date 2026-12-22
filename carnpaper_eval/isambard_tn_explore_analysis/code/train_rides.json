@@ -1,0 +1,4 @@
+{"_doc": "Rides each checkpoint family TRAINED on (zarr names). Renderers stamp 'IN TRAINING DATA' on those panels (user, Dec-14).",
+ "r1": ["20240319135623.zarr", "20240320070849.zarr", "20240502103852.zarr", "20240322202353.zarr",
+        "20240502010603.zarr", "20240426080313.zarr", "20240312072506.zarr", "20240312073101.zarr"],
+ "r1d": []}

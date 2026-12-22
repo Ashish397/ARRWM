@@ -1,0 +1,923 @@
+{
+  "contexts": 33,
+  "neutral_prompt": "A first-person view of an outdoor environment.",
+  "neutral_prompt_embedding": "/home/ashish/ARRWM/analysis/panel32_v3/seed_bundles_local/neutral_prompt.pt",
+  "neutral_prompt_embedding_sha256": "4d8a53a5b9e65614c05209c942193d70001a7eb9e06be2b34f3b10cd37a7e925",
+  "neutral_prompt_sha256": "eb7a154a56db80337c1bfec89df87dfbfee46c76f556fc142c138aa45641b518",
+  "note": "panel32 index + extra context sekai-seoul (build_extra_bundle.py)",
+  "panel_id": "outdoor-balanced32-v3",
+  "panel_manifest": "/home/ashish/ARRWM/grids/eval/panel32_locked_v3.json",
+  "panel_manifest_sha256": "6e7a6a3ec94bce6c411869bd0b5125f86d0a6a8fd041521e8e9c0a3810bf5970",
+  "rows": [
+    {
+      "bundle": "/home/ashish/ARRWM/analysis/panel32_v3/seed_bundles_local/frodobots-u31.pt",
+      "bundle_sha256": "4723ef6bd0aba0e8e15861d629859e3713002194e035728c0fa51a71d800f27b",
+      "context_id": "frodobots-u31",
+      "dataset": "FrodoBots",
+      "seed_actions": [
+        [
+          0.1261041760444641,
+          0.00017760634364094585
+        ],
+        [
+          0.016729675233364105,
+          0.015803683549165726
+        ],
+        [
+          -0.009480290114879608,
+          0.008205998688936234
+        ]
+      ],
+      "seed_shape": [
+        9,
+        16,
+        60,
+        104
+      ],
+      "source_stream_sha256": "a9d0deba7ea21ae6faac89e4d9ad54f9455349a1b7b59a982bd8d0e0a27d1bec"
+    },
+    {
+      "bundle": "/home/ashish/ARRWM/analysis/panel32_v3/seed_bundles_local/frodobots-u04.pt",
+      "bundle_sha256": "45bb785f68e6b71c790dec9c7499378bd15a5b201060330f21a7b4e77a5b7908",
+      "context_id": "frodobots-u04",
+      "dataset": "FrodoBots",
+      "seed_actions": [
+        [
+          -0.023199960589408875,
+          -0.0007160828681662679
+        ],
+        [
+          -0.023117879405617714,
+          -0.003488286165520549
+        ],
+        [
+          -0.02311917580664158,
+          -0.003697992768138647
+        ]
+      ],
+      "seed_shape": [
+        9,
+        16,
+        60,
+        104
+      ],
+      "source_stream_sha256": "6de4e3db2d6b37fef5f40e1e72aae4376c83891658bb1a57b145635a1446a628"
+    },
+    {
+      "bundle": "/home/ashish/ARRWM/analysis/panel32_v3/seed_bundles_local/frodobots-a20.pt",
+      "bundle_sha256": "3a3af86ee25e1f837e6c20ef3eb53b98ef622df6bdc6a6468a750ffd72fe04b1",
+      "context_id": "frodobots-a20",
+      "dataset": "FrodoBots",
+      "seed_actions": [
+        [
+          -0.02334216982126236,
+          0.0001120360684581101
+        ],
+        [
+          -0.023650430142879486,
+          -0.003497830592095852
+        ],
+        [
+          -0.023182952776551247,
+          -0.004665854386985302
+        ]
+      ],
+      "seed_shape": [
+        9,
+        16,
+        60,
+        104
+      ],
+      "source_stream_sha256": "3679bd059cb681fac61b219f6532b9ccff2c59cff5a087c67b55955b068cba5d"
+    },
+    {
+      "bundle": "/home/ashish/ARRWM/analysis/panel32_v3/seed_bundles_local/frodobots-m30.pt",
+      "bundle_sha256": "bca3e5bf1091795b54e13b8e5b8bc7107bcf8bd46d0fa5d08a85f64d06e6fafe",
+      "context_id": "frodobots-m30",
+      "dataset": "FrodoBots",
+      "seed_actions": [
+        [
+          -0.02237744815647602,
+          -0.004444510210305452
+        ],
+        [
+          -0.02317415177822113,
+          -0.004128338303416967
+        ],
+        [
+          -0.023313764482736588,
+          -0.003712786128744483
+        ]
+      ],
+      "seed_shape": [
+        9,
+        16,
+        60,
+        104
+      ],
+      "source_stream_sha256": "aabcd9416174c1ac5fcf1299d50f6ba3306eac7cf18ff74e55768bf7e4fbf50f"
+    },
+    {
+      "bundle": "/home/ashish/ARRWM/analysis/panel32_v3/seed_bundles_local/frodobots-m38.pt",
+      "bundle_sha256": "cd71d4412b56c8732cc7aaa5cd75ee597c8138e7cc8a93ce7b1c421d429000d7",
+      "context_id": "frodobots-m38",
+      "dataset": "FrodoBots",
+      "seed_actions": [
+        [
+          0.21398505568504333,
+          0.18601664900779724
+        ],
+        [
+          0.3041988015174866,
+          0.5504782199859619
+        ],
+        [
+          0.2551209628582001,
+          0.5295323133468628
+        ]
+      ],
+      "seed_shape": [
+        9,
+        16,
+        60,
+        104
+      ],
+      "source_stream_sha256": "ddee36972dea75340e5f54cc1504fe17eaf4d0e46174ffabfc92fabcd145960d"
+    },
+    {
+      "bundle": "/home/ashish/ARRWM/analysis/panel32_v3/seed_bundles_local/frodobots-m89.pt",
+      "bundle_sha256": "6c0c78bb199e32cbac8c86cfb649951331fa163b2fa08ce6c307ec89cf96049c",
+      "context_id": "frodobots-m89",
+      "dataset": "FrodoBots",
+      "seed_actions": [
+        [
+          -0.022937742993235588,
+          -0.0036302199587225914
+        ],
+        [
+          -0.02309940941631794,
+          -0.004414670169353485
+        ],
+        [
+          -0.022846197709441185,
+          -0.002788649871945381
+        ]
+      ],
+      "seed_shape": [
+        9,
+        16,
+        60,
+        104
+      ],
+      "source_stream_sha256": "ddb57d8b2882d7f09e1df413d84aa3fda7b4fb8b69bd9664b6c213746d46d25f"
+    },
+    {
+      "bundle": "/home/ashish/ARRWM/analysis/panel32_v3/seed_bundles_local/frodobots-m128.pt",
+      "bundle_sha256": "3b7eceea4847200335a80d01514a10860cd7a5576224a8280225297dfe62242e",
+      "context_id": "frodobots-m128",
+      "dataset": "FrodoBots",
+      "seed_actions": [
+        [
+          0.04865314066410065,
+          -0.022038985043764114
+        ],
+        [
+          0.01996651291847229,
+          -0.15625964105129242
+        ],
+        [
+          0.012075508944690228,
+          -0.44890812039375305
+        ]
+      ],
+      "seed_shape": [
+        9,
+        16,
+        60,
+        104
+      ],
+      "source_stream_sha256": "121e08a469729a5f861f3f9801e90c8fb5d9f9df067c49d6631760acd54493de"
+    },
+    {
+      "bundle": "/home/ashish/ARRWM/analysis/panel32_v3/seed_bundles_local/frodobots-b36.pt",
+      "bundle_sha256": "64749facd894feff12f591dde465caea2f5bc24888127f5328ccd3807a1575dc",
+      "context_id": "frodobots-b36",
+      "dataset": "FrodoBots",
+      "seed_actions": [
+        [
+          -0.06683563441038132,
+          0.5724581480026245
+        ],
+        [
+          -0.04444808140397072,
+          0.6790629029273987
+        ],
+        [
+          -0.07561831921339035,
+          0.7287114858627319
+        ]
+      ],
+      "seed_shape": [
+        9,
+        16,
+        60,
+        104
+      ],
+      "source_stream_sha256": "81c2d656064fc90f6c19bd03c4848826bf8d9b9154ab9f8b10a3020a5150add4"
+    },
+    {
+      "bundle": "/home/ashish/ARRWM/analysis/panel32_v3/seed_bundles_local/ego4d-8ed9e028.pt",
+      "bundle_sha256": "2f7b35e5c9ec4774edd4bcbd06fff8e797fdca7a30929177d316eef1252aceb6",
+      "context_id": "ego4d-8ed9e028",
+      "dataset": "Ego4D",
+      "seed_actions": [
+        [
+          0.2845544219017029,
+          -0.17981067299842834
+        ],
+        [
+          0.3293589949607849,
+          0.28451138734817505
+        ],
+        [
+          0.4479433000087738,
+          0.6050782203674316
+        ]
+      ],
+      "seed_shape": [
+        9,
+        16,
+        60,
+        104
+      ],
+      "source_stream_sha256": "fa9371350064b6fca67f160157785c96198ed842e22b0e191a5966da82db3e90"
+    },
+    {
+      "bundle": "/home/ashish/ARRWM/analysis/panel32_v3/seed_bundles_local/ego4d-bristol-05.pt",
+      "bundle_sha256": "a49f7a6040700b39f68b4799c8ecec942167ddaf6f8a56a6f5a62900465f6663",
+      "context_id": "ego4d-bristol-05",
+      "dataset": "Ego4D",
+      "seed_actions": [
+        [
+          0.17973966896533966,
+          0.21755214035511017
+        ],
+        [
+          0.19451378285884857,
+          -0.06983907520771027
+        ],
+        [
+          0.3757759928703308,
+          0.23954714834690094
+        ]
+      ],
+      "seed_shape": [
+        9,
+        16,
+        60,
+        104
+      ],
+      "source_stream_sha256": "605ce12c51438533e0ed205eac534262d9a5b71180180fd45ea75f672cffc132"
+    },
+    {
+      "bundle": "/home/ashish/ARRWM/analysis/panel32_v3/seed_bundles_local/ego4d-fe3d59ac.pt",
+      "bundle_sha256": "56767d7bc74786e007add64f8099bb3f7138cb1aed094c5bd6ade423735b227a",
+      "context_id": "ego4d-fe3d59ac",
+      "dataset": "Ego4D",
+      "seed_actions": [
+        [
+          0.1372939944267273,
+          -0.09877756983041763
+        ],
+        [
+          0.3538168966770172,
+          -0.3069833517074585
+        ],
+        [
+          0.3239525854587555,
+          -0.5284100770950317
+        ]
+      ],
+      "seed_shape": [
+        9,
+        16,
+        60,
+        104
+      ],
+      "source_stream_sha256": "f88bd73484fd7cc3c1bc12e15fa677e186dab66601146ef67ed5e472e7b0987a"
+    },
+    {
+      "bundle": "/home/ashish/ARRWM/analysis/panel32_v3/seed_bundles_local/ego4d-97fd209a.pt",
+      "bundle_sha256": "cd5d65caf0099b33f5dbfc38a1f05067bce4261270afba82c269d34f3f509b70",
+      "context_id": "ego4d-97fd209a",
+      "dataset": "Ego4D",
+      "seed_actions": [
+        [
+          0.7713836431503296,
+          -0.9677861332893372
+        ],
+        [
+          0.6749587059020996,
+          0.4543786346912384
+        ],
+        [
+          0.7690991163253784,
+          -0.024005170911550522
+        ]
+      ],
+      "seed_shape": [
+        9,
+        16,
+        60,
+        104
+      ],
+      "source_stream_sha256": "1c8c33091e264e75e031155d038aadeb36fa91b94d2d0f7e0b0e4d23f8aeaaf2"
+    },
+    {
+      "bundle": "/home/ashish/ARRWM/analysis/panel32_v3/seed_bundles_local/ego4d-a07fc4f3.pt",
+      "bundle_sha256": "90299dff23acca29bb5cf7020f94222f26f531a5c20c4928ebccb2f1196c0faf",
+      "context_id": "ego4d-a07fc4f3",
+      "dataset": "Ego4D",
+      "seed_actions": [
+        [
+          0.5348867177963257,
+          0.19265395402908325
+        ],
+        [
+          0.6010199785232544,
+          0.0569208562374115
+        ],
+        [
+          0.6083292961120605,
+          0.24439042806625366
+        ]
+      ],
+      "seed_shape": [
+        9,
+        16,
+        60,
+        104
+      ],
+      "source_stream_sha256": "49852f402dce45ddf41ebdc8bdbd9c53cf89a849bdbb36dccca2a999b5e792ad"
+    },
+    {
+      "bundle": "/home/ashish/ARRWM/analysis/panel32_v3/seed_bundles_local/ego4d-de54e5c6.pt",
+      "bundle_sha256": "af1807482f32985ec14b526d6996bd374d89f893d9e343981993565e7ac26240",
+      "context_id": "ego4d-de54e5c6",
+      "dataset": "Ego4D",
+      "seed_actions": [
+        [
+          0.4640772342681885,
+          0.01281414832919836
+        ],
+        [
+          0.4993685483932495,
+          0.0781758651137352
+        ],
+        [
+          0.438662588596344,
+          0.13866399228572845
+        ]
+      ],
+      "seed_shape": [
+        9,
+        16,
+        60,
+        104
+      ],
+      "source_stream_sha256": "87b9e6816322290656a26b7bfb94c40e9693ab20eba36a2fe864711c1c05ba05"
+    },
+    {
+      "bundle": "/home/ashish/ARRWM/analysis/panel32_v3/seed_bundles_local/ego4d-6770cb70.pt",
+      "bundle_sha256": "fe1c4a0f7134f27885f4fe4ececab62b22c309c493bff8e27d539e1807e3313f",
+      "context_id": "ego4d-6770cb70",
+      "dataset": "Ego4D",
+      "seed_actions": [
+        [
+          0.26015254855155945,
+          -0.023844590410590172
+        ],
+        [
+          0.2717377841472626,
+          -0.057215478271245956
+        ],
+        [
+          0.34926334023475647,
+          -0.6496261358261108
+        ]
+      ],
+      "seed_shape": [
+        9,
+        16,
+        60,
+        104
+      ],
+      "source_stream_sha256": "f3ce353b6f7c318c13628c84d77c734da618c929e88fc0f1c6fa48abee49155b"
+    },
+    {
+      "bundle": "/home/ashish/ARRWM/analysis/panel32_v3/seed_bundles_local/ego4d-3abe265d.pt",
+      "bundle_sha256": "46322521a9ed304374847a60bf27fb3efcd6e9bbb5f8486c49c6d46ccef070c5",
+      "context_id": "ego4d-3abe265d",
+      "dataset": "Ego4D",
+      "seed_actions": [
+        [
+          0.15916889905929565,
+          0.8847090601921082
+        ],
+        [
+          0.4061467945575714,
+          -0.3696099817752838
+        ],
+        [
+          0.3693702816963196,
+          0.6567739248275757
+        ]
+      ],
+      "seed_shape": [
+        9,
+        16,
+        60,
+        104
+      ],
+      "source_stream_sha256": "ab8e486e83b2dc28edd3c8691066585c8f1a1fd56ffc0d7b2fd035f9524d42ac"
+    },
+    {
+      "bundle": "/home/ashish/ARRWM/analysis/panel32_v3/seed_bundles_local/sekai-cheongju.pt",
+      "bundle_sha256": "5c7188d334f1e4359c86708793464effa0cbccfadd414a2329b9af5a7c272263",
+      "context_id": "sekai-cheongju",
+      "dataset": "Sekai",
+      "seed_actions": [
+        [
+          0.19062204658985138,
+          0.12240912765264511
+        ],
+        [
+          0.24245837330818176,
+          0.22033241391181946
+        ],
+        [
+          0.2772811949253082,
+          0.17794261872768402
+        ]
+      ],
+      "seed_shape": [
+        9,
+        16,
+        60,
+        104
+      ],
+      "source_stream_sha256": "635ca61101a0da2d9735a27c6416eb1761bf16fb230ff9c7e5fd384cead44a2e"
+    },
+    {
+      "bundle": "/home/ashish/ARRWM/analysis/panel32_v3/seed_bundles_local/sekai-walk-02.pt",
+      "bundle_sha256": "437f4e2b8ffe877d80aad1db5688efd6e5c44538c456613f76e316ae6fce9f3a",
+      "context_id": "sekai-walk-02",
+      "dataset": "Sekai",
+      "seed_actions": [
+        [
+          0.6203963756561279,
+          -0.8071944117546082
+        ],
+        [
+          0.6846458911895752,
+          -0.8791995048522949
+        ],
+        [
+          0.4263768196105957,
+          -0.5286426544189453
+        ]
+      ],
+      "seed_shape": [
+        9,
+        16,
+        60,
+        104
+      ],
+      "source_stream_sha256": "c5dab068f5883bebbd6f5627fc759bdc2221b2c1dab1b46d438e5c29e937324e"
+    },
+    {
+      "bundle": "/home/ashish/ARRWM/analysis/panel32_v3/seed_bundles_local/sekai-walk-03.pt",
+      "bundle_sha256": "9bc426449e2aa3b15f3f404ab7c0449801a2a231a392b715d616dc8fe92e74b7",
+      "context_id": "sekai-walk-03",
+      "dataset": "Sekai",
+      "seed_actions": [
+        [
+          -0.02878938429057598,
+          0.3894883990287781
+        ],
+        [
+          -0.02645792067050934,
+          0.34686973690986633
+        ],
+        [
+          -0.017423784360289574,
+          0.24297626316547394
+        ]
+      ],
+      "seed_shape": [
+        9,
+        16,
+        60,
+        104
+      ],
+      "source_stream_sha256": "72e18f0f1d73f6a8b415eea52a8e69cfd7e472e63ee637506523dd72d9339e3b"
+    },
+    {
+      "bundle": "/home/ashish/ARRWM/analysis/panel32_v3/seed_bundles_local/sekai-walk-04.pt",
+      "bundle_sha256": "c1a1b0601b7e1d0d0b5cdbbc5118b72c48274180d2c8af7734266006d8f54572",
+      "context_id": "sekai-walk-04",
+      "dataset": "Sekai",
+      "seed_actions": [
+        [
+          0.00275670294649899,
+          -0.5371696949005127
+        ],
+        [
+          -0.011069443076848984,
+          -0.3924119770526886
+        ],
+        [
+          -0.02826271764934063,
+          -0.6445736885070801
+        ]
+      ],
+      "seed_shape": [
+        9,
+        16,
+        60,
+        104
+      ],
+      "source_stream_sha256": "4c7983a8d33e991437d773ed76ef1ffa11d24f9f49e4992d65e05bab0a93fa46"
+    },
+    {
+      "bundle": "/home/ashish/ARRWM/analysis/panel32_v3/seed_bundles_local/sekai-walk-05.pt",
+      "bundle_sha256": "3b0fa21b9995fb5ad04f07819f1c7585f2dd73c3f333836f748e59f360ac4967",
+      "context_id": "sekai-walk-05",
+      "dataset": "Sekai",
+      "seed_actions": [
+        [
+          0.28306081891059875,
+          -0.11373530328273773
+        ],
+        [
+          0.3055843710899353,
+          -0.1481354534626007
+        ],
+        [
+          0.27695921063423157,
+          0.02297370135784149
+        ]
+      ],
+      "seed_shape": [
+        9,
+        16,
+        60,
+        104
+      ],
+      "source_stream_sha256": "fa60b4a2795d5c3a4d331cf0091cf368d78029672e60e848f79f09d8d56b5ecf"
+    },
+    {
+      "bundle": "/home/ashish/ARRWM/analysis/panel32_v3/seed_bundles_local/sekai-walk-06.pt",
+      "bundle_sha256": "6a4de85ad71ebd8eb5ecec2b2b834a19f5f160e3b958cc8ed0045a99386768c2",
+      "context_id": "sekai-walk-06",
+      "dataset": "Sekai",
+      "seed_actions": [
+        [
+          -0.18660922348499298,
+          -0.9901717901229858
+        ],
+        [
+          -0.2484312504529953,
+          -0.9845303893089294
+        ],
+        [
+          -0.23473729193210602,
+          -0.8958007097244263
+        ]
+      ],
+      "seed_shape": [
+        9,
+        16,
+        60,
+        104
+      ],
+      "source_stream_sha256": "49745b4a05b1cb9188e942f935ce4c55868a5c062282819561b436f06c1acd9c"
+    },
+    {
+      "bundle": "/home/ashish/ARRWM/analysis/panel32_v3/seed_bundles_local/sekai-krakow.pt",
+      "bundle_sha256": "b9fdcf44f1e9c08a7f1c1a3fbd090e05ec6df9d72e5915c0cec7332b3b7923d5",
+      "context_id": "sekai-krakow",
+      "dataset": "Sekai",
+      "seed_actions": [
+        [
+          -4.5915297960164025e-05,
+          0.8349923491477966
+        ],
+        [
+          0.0022158019710332155,
+          0.6777306199073792
+        ],
+        [
+          0.027052924036979675,
+          0.9573646783828735
+        ]
+      ],
+      "seed_shape": [
+        9,
+        16,
+        60,
+        104
+      ],
+      "source_stream_sha256": "0e9c22c0c346ae7199dd4489a8fd639ae0f4c3f7f311938c39cba90822b23763"
+    },
+    {
+      "bundle": "/home/ashish/ARRWM/analysis/panel32_v3/seed_bundles_local/sekai-yerevan.pt",
+      "bundle_sha256": "54c8e2551b5e22e257abe3bcdfa468f0a7b3f03d759714ee5cf8318c2d9e8e2e",
+      "context_id": "sekai-yerevan",
+      "dataset": "Sekai",
+      "seed_actions": [
+        [
+          0.24434122443199158,
+          0.08216220885515213
+        ],
+        [
+          0.2863110601902008,
+          -0.07641462236642838
+        ],
+        [
+          0.22634443640708923,
+          -0.23487702012062073
+        ]
+      ],
+      "seed_shape": [
+        9,
+        16,
+        60,
+        104
+      ],
+      "source_stream_sha256": "070703f35533a5214d16f110035098263f5e5411d91d4880a4b32213c50e6e98"
+    },
+    {
+      "bundle": "/home/ashish/ARRWM/analysis/panel32_v3/seed_bundles_local/spatialvid-sample04.pt",
+      "bundle_sha256": "5656906eed8a075dc72fe461d014b588b693a7b38dfc489984875e2f0df6e63e",
+      "context_id": "spatialvid-sample04",
+      "dataset": "SpatialVID",
+      "seed_actions": [
+        [
+          0.11786560714244843,
+          0.04643816873431206
+        ],
+        [
+          0.1179637536406517,
+          -0.014788007363677025
+        ],
+        [
+          0.11088433116674423,
+          0.09838317334651947
+        ]
+      ],
+      "seed_shape": [
+        9,
+        16,
+        60,
+        104
+      ],
+      "source_stream_sha256": "67a33eb4e6f7dab02fb03b92558c62ea08582717063b0a18adc8336f3418e964"
+    },
+    {
+      "bundle": "/home/ashish/ARRWM/analysis/panel32_v3/seed_bundles_local/spatialvid-sample07.pt",
+      "bundle_sha256": "d57b0ff571099b169aad411cf61b71b7086536d99b88adde94ef9d6700074246",
+      "context_id": "spatialvid-sample07",
+      "dataset": "SpatialVID",
+      "seed_actions": [
+        [
+          0.4658077359199524,
+          -0.6195070743560791
+        ],
+        [
+          0.5176659822463989,
+          -0.5346629023551941
+        ],
+        [
+          0.48964205384254456,
+          0.06003313884139061
+        ]
+      ],
+      "seed_shape": [
+        9,
+        16,
+        60,
+        104
+      ],
+      "source_stream_sha256": "6f1ee06c8384e6c048f39b1c414a74dab1f8c8c0184822c6a599ce25abe3500c"
+    },
+    {
+      "bundle": "/home/ashish/ARRWM/analysis/panel32_v3/seed_bundles_local/spatialvid-sample10.pt",
+      "bundle_sha256": "a7372136d3c439ceddc07d8ab41bcba0ec2b62e346081d806791e2a869bcb48c",
+      "context_id": "spatialvid-sample10",
+      "dataset": "SpatialVID",
+      "seed_actions": [
+        [
+          0.4636732041835785,
+          -0.6926296949386597
+        ],
+        [
+          0.5091235041618347,
+          -0.6791814565658569
+        ],
+        [
+          0.4741976261138916,
+          -0.5449811220169067
+        ]
+      ],
+      "seed_shape": [
+        9,
+        16,
+        60,
+        104
+      ],
+      "source_stream_sha256": "984daeb37e6df11ce4d5c96a1f0052bf40430080b0f231835a1b6d66145f6242"
+    },
+    {
+      "bundle": "/home/ashish/ARRWM/analysis/panel32_v3/seed_bundles_local/spatialvid-sample13.pt",
+      "bundle_sha256": "887af15d1ed36349c5737d30d313a36e6224c567a31cfdca76c0ccae9ae4a1b8",
+      "context_id": "spatialvid-sample13",
+      "dataset": "SpatialVID",
+      "seed_actions": [
+        [
+          0.8388501405715942,
+          0.8201005458831787
+        ],
+        [
+          0.79142165184021,
+          0.8527143001556396
+        ],
+        [
+          0.7814744114875793,
+          0.8983462452888489
+        ]
+      ],
+      "seed_shape": [
+        9,
+        16,
+        60,
+        104
+      ],
+      "source_stream_sha256": "5d53b9e741751858a610d19bfd6f4aa37905cc5436d2fab9e300b32f61c70fb1"
+    },
+    {
+      "bundle": "/home/ashish/ARRWM/analysis/panel32_v3/seed_bundles_local/spatialvid-sample15.pt",
+      "bundle_sha256": "d57d8f57ea8d514ad88b81c84fa44673f14f9a48c48c7b0311799f964222cb71",
+      "context_id": "spatialvid-sample15",
+      "dataset": "SpatialVID",
+      "seed_actions": [
+        [
+          0.33068957924842834,
+          0.1396423876285553
+        ],
+        [
+          0.3649550676345825,
+          0.1902260035276413
+        ],
+        [
+          0.377940833568573,
+          0.19637002050876617
+        ]
+      ],
+      "seed_shape": [
+        9,
+        16,
+        60,
+        104
+      ],
+      "source_stream_sha256": "94d416718b6fcd9f28e38d73bab313da4ae556f4818510b95ecdca50085fedc8"
+    },
+    {
+      "bundle": "/home/ashish/ARRWM/analysis/panel32_v3/seed_bundles_local/spatialvid-sample18.pt",
+      "bundle_sha256": "ba9d29d2b56f4aafdcbda05845e9fe302415a78db0eede253daa779dabcfe09f",
+      "context_id": "spatialvid-sample18",
+      "dataset": "SpatialVID",
+      "seed_actions": [
+        [
+          0.3939695358276367,
+          0.08495805412530899
+        ],
+        [
+          0.4130071997642517,
+          0.004706405568867922
+        ],
+        [
+          0.2301415205001831,
+          -0.025121482089161873
+        ]
+      ],
+      "seed_shape": [
+        9,
+        16,
+        60,
+        104
+      ],
+      "source_stream_sha256": "bf47ffa48d130e250520e0227985ab1dd2897ffc3b08ac2d203105557f7d508b"
+    },
+    {
+      "bundle": "/home/ashish/ARRWM/analysis/panel32_v3/seed_bundles_local/spatialvid-sample20.pt",
+      "bundle_sha256": "b92f0a6a7c2cb43407f8bb32eaae7720134c0b5c5ea2b28f3c3d52a1ce57bbc3",
+      "context_id": "spatialvid-sample20",
+      "dataset": "SpatialVID",
+      "seed_actions": [
+        [
+          0.07592394202947617,
+          -0.3114996552467346
+        ],
+        [
+          0.08005904406309128,
+          -0.4070467948913574
+        ],
+        [
+          0.10243334621191025,
+          -0.48087820410728455
+        ]
+      ],
+      "seed_shape": [
+        9,
+        16,
+        60,
+        104
+      ],
+      "source_stream_sha256": "ca3dcd060fc57ef6b1a943c549c89bcb02fb63e5c357ecd767605bbcc3392a99"
+    },
+    {
+      "bundle": "/home/ashish/ARRWM/analysis/panel32_v3/seed_bundles_local/spatialvid-sample22.pt",
+      "bundle_sha256": "c52bbb1f05596f5c2c6b82a851ae596a19187d1d4d124a1792476b2aaf06a3c3",
+      "context_id": "spatialvid-sample22",
+      "dataset": "SpatialVID",
+      "seed_actions": [
+        [
+          0.09335631877183914,
+          -0.12808728218078613
+        ],
+        [
+          0.09602336585521698,
+          -0.1337900012731552
+        ],
+        [
+          0.07393353432416916,
+          -0.12136959284543991
+        ]
+      ],
+      "seed_shape": [
+        9,
+        16,
+        60,
+        104
+      ],
+      "source_stream_sha256": "1e151a11c9fdc5de32914a5299dd5ece20dd284e77e0c14c8e5ae4b7440227c4"
+    },
+    {
+      "bundle": "/home/ashish/ARRWM_data/panel64_candidates_dec19/gen32/extra_bundle_seoul/sekai-seoul.pt",
+      "bundle_sha256": "34e60530069ebe067d4419b74b5ca679a0b2c6eb507a4512dc8fb9fb8d06d892",
+      "context_id": "sekai-seoul",
+      "dataset": "Sekai",
+      "seed_actions": [
+        [
+          0.2921828329563141,
+          0.15818487107753754
+        ],
+        [
+          0.2916351556777954,
+          0.25892528891563416
+        ],
+        [
+          0.2514408826828003,
+          0.32537487149238586
+        ]
+      ],
+      "seed_shape": [
+        9,
+        16,
+        60,
+        104
+      ],
+      "source_stream_sha256": "efd8c0e3743e35c488d0e60de6406685c027b409fea73770d59e751e20b3b227"
+    }
+  ],
+  "seed_action_spans_half_open": [
+    [
+      0,
+      9
+    ],
+    [
+      9,
+      21
+    ],
+    [
+      21,
+      33
+    ]
+  ],
+  "seed_latent_frames": 9,
+  "seed_pixel_frames": 33,
+  "source_provenance": "/home/ashish/ARRWM/analysis/panel32_v3/canonical/panel32_source_provenance.json",
+  "source_provenance_sha256": "c30131181ee9db2e22f6532374e70e16d223c1acb071aed0c2078f101e7844c2",
+  "status": "pass"
+}

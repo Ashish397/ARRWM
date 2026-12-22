@@ -1,0 +1,13 @@
+11:56:44 cur=3MB anon=2MB shmem=0MB  gpu=116MB
+11:56:46 cur=400MB anon=326MB shmem=0MB  gpu=116MB
+11:56:48 cur=469MB anon=382MB shmem=0MB  gpu=119MB
+11:56:50 cur=1539MB anon=1446MB shmem=0MB  gpu=119MB
+11:56:52 cur=2559MB anon=2464MB shmem=0MB  gpu=119MB
+11:56:54 cur=5526MB anon=5424MB shmem=0MB  gpu=119MB
+11:56:56 cur=7324MB anon=5583MB shmem=0MB  gpu=119MB
+11:56:59 cur=10501MB anon=5583MB shmem=0MB  gpu=119MB
+11:57:01 cur=5829MB anon=571MB shmem=8MB  gpu=4422MB
+11:57:03 cur=7115MB anon=1751MB shmem=19MB  gpu=9034MB
+11:57:05 cur=7197MB anon=1835MB shmem=19MB  gpu=9034MB
+11:57:07 cur=7206MB anon=1840MB shmem=19MB  gpu=9034MB
+11:57:09 cur=7205MB anon=1840MB shmem=19MB  gpu=9034MB

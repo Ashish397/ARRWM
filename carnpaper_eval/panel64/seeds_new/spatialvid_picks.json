@@ -1,0 +1,54 @@
+{
+ "source": "SpatialVID official sample clips not used in the existing 32-context panel (ARRWM_data/panel64_candidates_dec19/spatialvid/sampleN.mp4, 1280x720, 60 fps, 9-15 s)",
+ "criteria": "outdoor, daytime, no clearly recognisable face; first frames AND one frame every 2 s of each picked clip viewed 2026-12-19 (alternates: first frame only)",
+ "picked": [
+  "sample1",
+  "sample6",
+  "sample9",
+  "sample12",
+  "sample24",
+  "sample26",
+  "sample27",
+  "sample32"
+ ],
+ "alternates": [
+  "sample2",
+  "sample23",
+  "sample33",
+  "sample34"
+ ],
+ "notes": {
+  "sample9": "snowy city street; street workers in hi-vis at a distance throughout, faces not recognisable at 1280x720",
+  "sample12": "dam walkway; camera is a drone that dives over the spillway after ~8 s (seed frame is fine; not a walking continuation)",
+  "sample2": "alternate only: first frame is mostly a close stone wall",
+  "sample33": "alternate only: same valley as sample32",
+  "sample34": "alternate only: covered market arcade (semi-indoor)",
+  "sample32": "one small distant figure at ~2 s, not recognisable"
+ },
+ "excluded": {
+  "indoor": [
+   3,
+   11,
+   17,
+   25,
+   31
+  ],
+  "night_or_dusk": [
+   19,
+   28,
+   30
+  ],
+  "people_close_or_crowd": [
+   5,
+   8,
+   16
+  ],
+  "aerial": [
+   14,
+   29
+  ],
+  "too_short": [
+   21
+  ]
+ }
+}

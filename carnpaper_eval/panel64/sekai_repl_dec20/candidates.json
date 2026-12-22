@@ -1,0 +1,53 @@
+{
+ "rule": "Walking-HQ rows: timeOfDay day, outdoor-urban, crowdDensity empty, weather sunny or cloudy/foggy, video not in panel32 or earlier downloads; one row per video; pandas sample n=6 random_state=20261220",
+ "rows": [
+  {
+   "source_id": "wa8t8zab0yo_0025350_0027150",
+   "vid": "wa8t8zab0yo",
+   "start_s": 845.0,
+   "location": "Howard Beach, Queens, New York City, United States",
+   "weather": "sunny",
+   "caption": "The video begins with the viewer crossing a pedestrian crosswalk at an intersection in Howard Beach, Queens, New York City, under clear, sunny skies during the "
+  },
+  {
+   "source_id": "AI0-feOB7i0_0024400_0026200",
+   "vid": "AI0-feOB7i0",
+   "start_s": 813.3333333333334,
+   "location": "Notting Hill, West London, United Kingdom",
+   "weather": "cloudy/foggy",
+   "caption": "The video begins with a steady forward movement along a quiet street in Notting Hill, West London, under a cloudy sky. The camera captures a row of parked cars "
+  },
+  {
+   "source_id": "y57HgqX1uGc_0085512_0087312",
+   "vid": "y57HgqX1uGc",
+   "start_s": 2850.4,
+   "location": "Balti Jaam Market (Balti Jaama Turg), Tallinn, Estonia",
+   "weather": "sunny",
+   "caption": "The video begins with the camera moving forward along a paved pathway within the Balti Jaam Market area in Tallinn, Estonia. As the camera advances, it captures"
+  },
+  {
+   "source_id": "obl05H1wbdM_0064950_0066750",
+   "vid": "obl05H1wbdM",
+   "start_s": 2165.0,
+   "location": "Philipsburg, Sint Maarten",
+   "weather": "sunny",
+   "caption": "The video begins with a steady forward movement along a narrow urban street in Philipsburg, Sint Maarten, under bright sunny conditions during the day. The came"
+  },
+  {
+   "source_id": "cyHD9XCsuA0_0068342_0070142",
+   "vid": "cyHD9XCsuA0",
+   "start_s": 2278.0666666666666,
+   "location": "Hakonegasaki Station, Tokyo, Japan",
+   "weather": "cloudy/foggy",
+   "caption": "The video begins with a steady forward movement along a quiet urban street near Hakonegasaki Station in Tokyo, Japan, under a cloudy sky during the day. The cam"
+  },
+  {
+   "source_id": "axmlbrEW7os_0007350_0009150",
+   "vid": "axmlbrEW7os",
+   "start_s": 245.0,
+   "location": "Hongdae, Seoul, Korea",
+   "weather": "sunny",
+   "caption": "The video begins with a person riding a bicycle along a quiet sidewalk in Hongdae, Seoul, Korea, under a clear sunny sky during the day. The camera captures the"
+  }
+ ]
+}

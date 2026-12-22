@@ -1,0 +1,12 @@
+RESULT model=matrixgame2 len=30 rep=1 ctx=sekai-walk-02 cmd=F rc=0 outer_wall=124.609s peak_mem_MiB=22002 video[w,h,fps,frames]=640,352,25/1,753 sidecar={'wall_seconds': 50.19625186920166}
+RESULT model=matrixgame2 len=60 rep=1 ctx=sekai-walk-02 cmd=F rc=0 outer_wall=155.500s peak_mem_MiB=30652 video[w,h,fps,frames]=640,352,25/1,1497 sidecar={'wall_seconds': 96.03402042388916}
+RESULT model=lingbot len=30 rep=1 ctx=sekai-walk-02 cmd=F rc=0 outer_wall=217.406s peak_mem_MiB=32048 video[w,h,fps,frames]=832,464,16/1,493 sidecar={'gen_seconds': 120.22898149490356}
+RESULT model=lingbot len=60 rep=1 ctx=sekai-walk-02 cmd=F rc=1 outer_wall=289.175s peak_mem_MiB=32068 video[w,h,fps,frames]= sidecar=
+RESULT model=dreamx len=30 rep=1 ctx=sekai-walk-02 cmd=F rc=0 outer_wall=337.981s peak_mem_MiB=23880 video[w,h,fps,frames]=1280,704,16/1,489 sidecar={}
+RESULT model=dreamx len=60 rep=1 ctx=sekai-walk-02 cmd=F rc=0 outer_wall=585.374s peak_mem_MiB=24260 video[w,h,fps,frames]=1280,704,16/1,969 sidecar={}
+RESULT model=minwm len=30 rep=1 ctx=sekai-walk-02 cmd=F rc=0 outer_wall=227.823s peak_mem_MiB=30302 video[w,h,fps,frames]=832,480,16/1,509 sidecar={'generated_seconds': 30.0, 'wall_seconds': 119.0214684009552}
+RESULT model=minwm len=60 rep=1 ctx=sekai-walk-02 cmd=F rc=1 outer_wall=294.172s peak_mem_MiB=30664 video[w,h,fps,frames]= sidecar=
+RESULT model=lingbot_off1 len=30 rep=1 ctx=sekai-walk-02 cmd=F rc=0 outer_wall=252.703s peak_mem_MiB=18344 video[w,h,fps,frames]=832,464,16/1,493 sidecar={'gen_seconds': 127.53669381141663}
+RESULT model=lingbot_off1 len=60 rep=1 ctx=sekai-walk-02 cmd=F rc=0 outer_wall=315.655s peak_mem_MiB=28084 video[w,h,fps,frames]=832,464,16/1,973 sidecar={'gen_seconds': 244.55509448051453}
+RESULT model=minwm_cpufr len=30 rep=1 ctx=sekai-walk-02 cmd=F rc=0 outer_wall=188.429s peak_mem_MiB=21110 video[w,h,fps,frames]=832,480,16/1,509 sidecar={'generated_seconds': 30.0, 'wall_seconds': 122.66686248779297}
+RESULT model=minwm_cpufr len=60 rep=1 ctx=sekai-walk-02 cmd=F rc=0 outer_wall=311.670s peak_mem_MiB=21252 video[w,h,fps,frames]=832,480,16/1,989 sidecar={'generated_seconds': 60.0, 'wall_seconds': 244.18165755271912}

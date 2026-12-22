@@ -1,0 +1,478 @@
+{
+ "clip01": {
+  "model": "dreamx",
+  "ctx": "ego4d-fe3d59ac",
+  "segment": 1,
+  "t0": 6.0,
+  "frames": 96
+ },
+ "clip02": {
+  "model": "ours",
+  "ctx": "spatialvid-sample15",
+  "segment": 5,
+  "t0": 30.0,
+  "frames": 96
+ },
+ "clip03": {
+  "model": "mg3",
+  "ctx": "sekai-krakow",
+  "segment": 5,
+  "t0": 30.0,
+  "frames": 96
+ },
+ "clip04": {
+  "model": "yume",
+  "ctx": "frodobots-a20",
+  "segment": 6,
+  "t0": 36.0,
+  "frames": 96
+ },
+ "clip05": {
+  "model": "ours",
+  "ctx": "frodobots-m128",
+  "segment": 2,
+  "t0": 12.0,
+  "frames": 96
+ },
+ "clip06": {
+  "model": "sana",
+  "ctx": "ego4d-de54e5c6",
+  "segment": 7,
+  "t0": 42.0,
+  "frames": 96
+ },
+ "clip07": {
+  "model": "minwm",
+  "ctx": "ego4d-de54e5c6",
+  "segment": 1,
+  "t0": 6.0,
+  "frames": 96
+ },
+ "clip08": {
+  "model": "lingbot",
+  "ctx": "sekai-walk-06",
+  "segment": 7,
+  "t0": 42.0,
+  "frames": 96
+ },
+ "clip09": {
+  "model": "ours",
+  "ctx": "ego4d-bristol-05",
+  "segment": 6,
+  "t0": 36.0,
+  "frames": 96
+ },
+ "clip10": {
+  "model": "minwm",
+  "ctx": "spatialvid-sample22",
+  "segment": 6,
+  "t0": 36.0,
+  "frames": 96
+ },
+ "clip11": {
+  "model": "minwm",
+  "ctx": "spatialvid-sample18",
+  "segment": 5,
+  "t0": 30.0,
+  "frames": 96
+ },
+ "clip12": {
+  "model": "yume",
+  "ctx": "ego4d-fe3d59ac",
+  "segment": 2,
+  "t0": 12.0,
+  "frames": 96
+ },
+ "clip13": {
+  "model": "sana",
+  "ctx": "sekai-walk-04",
+  "segment": 2,
+  "t0": 12.0,
+  "frames": 96
+ },
+ "clip14": {
+  "model": "yume",
+  "ctx": "sekai-krakow",
+  "segment": 7,
+  "t0": 42.0,
+  "frames": 96
+ },
+ "clip15": {
+  "model": "minwm",
+  "ctx": "spatialvid-sample20",
+  "segment": 9,
+  "t0": 54.0,
+  "frames": 96
+ },
+ "clip16": {
+  "model": "yume",
+  "ctx": "ego4d-de54e5c6",
+  "segment": 9,
+  "t0": 54.0,
+  "frames": 96
+ },
+ "clip17": {
+  "model": "lingbot",
+  "ctx": "ego4d-bristol-05",
+  "segment": 6,
+  "t0": 36.0,
+  "frames": 96
+ },
+ "clip18": {
+  "model": "abot",
+  "ctx": "frodobots-m128",
+  "segment": 9,
+  "t0": 54.0,
+  "frames": 95
+ },
+ "clip19": {
+  "model": "ours",
+  "ctx": "frodobots-u31",
+  "segment": 3,
+  "t0": 18.0,
+  "frames": 96
+ },
+ "clip20": {
+  "model": "dreamx",
+  "ctx": "ego4d-97fd209a",
+  "segment": 6,
+  "t0": 36.0,
+  "frames": 96
+ },
+ "clip21": {
+  "model": "abot",
+  "ctx": "spatialvid-sample13",
+  "segment": 2,
+  "t0": 12.0,
+  "frames": 95
+ },
+ "clip22": {
+  "model": "mg3",
+  "ctx": "spatialvid-sample20",
+  "segment": 9,
+  "t0": 54.0,
+  "frames": 96
+ },
+ "clip23": {
+  "model": "dreamx",
+  "ctx": "ego4d-de54e5c6",
+  "segment": 3,
+  "t0": 18.0,
+  "frames": 96
+ },
+ "clip24": {
+  "model": "abot",
+  "ctx": "frodobots-u04",
+  "segment": 3,
+  "t0": 18.0,
+  "frames": 95
+ },
+ "clip25": {
+  "model": "dreamx",
+  "ctx": "frodobots-m38",
+  "segment": 2,
+  "t0": 12.0,
+  "frames": 96
+ },
+ "clip26": {
+  "model": "yume",
+  "ctx": "ego4d-97fd209a",
+  "segment": 1,
+  "t0": 6.0,
+  "frames": 96
+ },
+ "clip27": {
+  "model": "lingbot",
+  "ctx": "frodobots-m128",
+  "segment": 9,
+  "t0": 54.0,
+  "frames": 96
+ },
+ "clip28": {
+  "model": "real",
+  "ctx": "fb_20240323065916_b7",
+  "segment": 9,
+  "t0": 54.0,
+  "frames": 96
+ },
+ "clip29": {
+  "model": "abot",
+  "ctx": "spatialvid-sample20",
+  "segment": 7,
+  "t0": 42.0,
+  "frames": 95
+ },
+ "clip30": {
+  "model": "yume",
+  "ctx": "frodobots-m30",
+  "segment": 3,
+  "t0": 18.0,
+  "frames": 96
+ },
+ "clip31": {
+  "model": "dreamx",
+  "ctx": "ego4d-8ed9e028",
+  "segment": 9,
+  "t0": 54.0,
+  "frames": 96
+ },
+ "clip32": {
+  "model": "real",
+  "ctx": "fb_20240311191628_b1",
+  "segment": 3,
+  "t0": 18.0,
+  "frames": 96
+ },
+ "clip33": {
+  "model": "dreamx",
+  "ctx": "spatialvid-sample20",
+  "segment": 5,
+  "t0": 30.0,
+  "frames": 96
+ },
+ "clip34": {
+  "model": "lingbot",
+  "ctx": "frodobots-b36",
+  "segment": 3,
+  "t0": 18.0,
+  "frames": 96
+ },
+ "clip35": {
+  "model": "abot",
+  "ctx": "spatialvid-sample22",
+  "segment": 4,
+  "t0": 24.0,
+  "frames": 95
+ },
+ "clip36": {
+  "model": "mg3",
+  "ctx": "ego4d-bristol-05",
+  "segment": 4,
+  "t0": 24.0,
+  "frames": 96
+ },
+ "clip37": {
+  "model": "yume",
+  "ctx": "frodobots-m89",
+  "segment": 4,
+  "t0": 24.0,
+  "frames": 96
+ },
+ "clip38": {
+  "model": "yume",
+  "ctx": "spatialvid-sample18",
+  "segment": 5,
+  "t0": 30.0,
+  "frames": 96
+ },
+ "clip39": {
+  "model": "sana",
+  "ctx": "sekai-krakow",
+  "segment": 9,
+  "t0": 54.0,
+  "frames": 96
+ },
+ "clip40": {
+  "model": "sana",
+  "ctx": "ego4d-8ed9e028",
+  "segment": 1,
+  "t0": 6.0,
+  "frames": 96
+ },
+ "clip41": {
+  "model": "mg3",
+  "ctx": "frodobots-u31",
+  "segment": 2,
+  "t0": 12.0,
+  "frames": 96
+ },
+ "clip42": {
+  "model": "ours",
+  "ctx": "frodobots-b36",
+  "segment": 9,
+  "t0": 54.0,
+  "frames": 96
+ },
+ "clip43": {
+  "model": "real",
+  "ctx": "fb_20240320064102_b1",
+  "segment": 5,
+  "t0": 30.0,
+  "frames": 96
+ },
+ "clip44": {
+  "model": "mg3",
+  "ctx": "ego4d-3abe265d",
+  "segment": 3,
+  "t0": 18.0,
+  "frames": 96
+ },
+ "clip45": {
+  "model": "abot",
+  "ctx": "spatialvid-sample07",
+  "segment": 5,
+  "t0": 30.0,
+  "frames": 95
+ },
+ "clip46": {
+  "model": "dreamx",
+  "ctx": "spatialvid-sample18",
+  "segment": 4,
+  "t0": 24.0,
+  "frames": 96
+ },
+ "clip47": {
+  "model": "mg3",
+  "ctx": "frodobots-m128",
+  "segment": 6,
+  "t0": 36.0,
+  "frames": 96
+ },
+ "clip48": {
+  "model": "ours",
+  "ctx": "spatialvid-sample13",
+  "segment": 4,
+  "t0": 24.0,
+  "frames": 96
+ },
+ "clip49": {
+  "model": "sana",
+  "ctx": "sekai-walk-03",
+  "segment": 4,
+  "t0": 24.0,
+  "frames": 96
+ },
+ "clip50": {
+  "model": "lingbot",
+  "ctx": "sekai-yerevan",
+  "segment": 1,
+  "t0": 6.0,
+  "frames": 96
+ },
+ "clip51": {
+  "model": "minwm",
+  "ctx": "sekai-cheongju",
+  "segment": 3,
+  "t0": 18.0,
+  "frames": 96
+ },
+ "clip52": {
+  "model": "lingbot",
+  "ctx": "ego4d-fe3d59ac",
+  "segment": 2,
+  "t0": 12.0,
+  "frames": 96
+ },
+ "clip53": {
+  "model": "ours",
+  "ctx": "sekai-walk-06",
+  "segment": 7,
+  "t0": 42.0,
+  "frames": 96
+ },
+ "clip54": {
+  "model": "dreamx",
+  "ctx": "sekai-walk-04",
+  "segment": 7,
+  "t0": 42.0,
+  "frames": 96
+ },
+ "clip55": {
+  "model": "minwm",
+  "ctx": "frodobots-a20",
+  "segment": 7,
+  "t0": 42.0,
+  "frames": 96
+ },
+ "clip56": {
+  "model": "minwm",
+  "ctx": "frodobots-m38",
+  "segment": 4,
+  "t0": 24.0,
+  "frames": 96
+ },
+ "clip57": {
+  "model": "minwm",
+  "ctx": "frodobots-u31",
+  "segment": 2,
+  "t0": 12.0,
+  "frames": 96
+ },
+ "clip58": {
+  "model": "lingbot",
+  "ctx": "spatialvid-sample10",
+  "segment": 5,
+  "t0": 30.0,
+  "frames": 96
+ },
+ "clip59": {
+  "model": "abot",
+  "ctx": "sekai-krakow",
+  "segment": 6,
+  "t0": 36.0,
+  "frames": 95
+ },
+ "clip60": {
+  "model": "real",
+  "ctx": "fb_20240320214048_b11",
+  "segment": 7,
+  "t0": 42.0,
+  "frames": 96
+ },
+ "clip61": {
+  "model": "lingbot",
+  "ctx": "sekai-cheongju",
+  "segment": 4,
+  "t0": 24.0,
+  "frames": 96
+ },
+ "clip62": {
+  "model": "mg3",
+  "ctx": "sekai-cheongju",
+  "segment": 7,
+  "t0": 42.0,
+  "frames": 96
+ },
+ "clip63": {
+  "model": "sana",
+  "ctx": "spatialvid-sample13",
+  "segment": 5,
+  "t0": 30.0,
+  "frames": 96
+ },
+ "clip64": {
+  "model": "sana",
+  "ctx": "spatialvid-sample18",
+  "segment": 3,
+  "t0": 18.0,
+  "frames": 96
+ },
+ "clip65": {
+  "model": "ours",
+  "ctx": "sekai-yerevan",
+  "segment": 1,
+  "t0": 6.0,
+  "frames": 96
+ },
+ "clip66": {
+  "model": "mg3",
+  "ctx": "spatialvid-sample18",
+  "segment": 1,
+  "t0": 6.0,
+  "frames": 96
+ },
+ "clip67": {
+  "model": "abot",
+  "ctx": "ego4d-a07fc4f3",
+  "segment": 1,
+  "t0": 6.0,
+  "frames": 95
+ },
+ "clip68": {
+  "model": "sana",
+  "ctx": "spatialvid-sample15",
+  "segment": 6,
+  "t0": 36.0,
+  "frames": 96
+ }
+}
