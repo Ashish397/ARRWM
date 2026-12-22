@@ -1,0 +1,3 @@
+scene,model,n,fps,end_frame,static_inl,c_any,c_onerep,c_any_fwd,c_onerep_fwd,c_any_max,c_onerep_max,n_members,base_blur,end_blur,d_blur
+r11_L,astra,173,20.0,124,6,8,6,6,6,8,6,16,13.9,4.4,-9.5
+r15_L,astra,173,20.0,124,659,708,708,714,714,714,714,16,1231.1,2192.4,961.3

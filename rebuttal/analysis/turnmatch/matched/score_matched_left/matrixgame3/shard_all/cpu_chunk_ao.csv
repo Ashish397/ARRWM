@@ -1,0 +1,5 @@
+scene,model,n,fps,end_frame,static_inl,c_any,c_onerep,c_any_fwd,c_onerep_fwd,c_any_max,c_onerep_max,n_members,base_blur,end_blur,d_blur
+r04_L,matrixgame3,137,17.0,103,299,256,256,277,277,277,277,17,905.8,795.0,-110.8
+r12_L,matrixgame3,137,17.0,103,91,83,83,69,69,83,83,17,733.9,585.2,-148.7
+r20_L,matrixgame3,137,17.0,103,61,61,61,53,53,61,61,17,1504.1,2046.1,542.0
+r28_L,matrixgame3,137,17.0,103,602,612,612,598,598,612,612,17,788.1,913.7,125.6

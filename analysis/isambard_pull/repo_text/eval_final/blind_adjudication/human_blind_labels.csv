@@ -1,0 +1,101 @@
+blind_id,geom,other,raw
+V001,clean,,excellent
+V002,clean,shimmer,Geometry good but textures shimmer
+V003,clean,style,Geometry good but intense style shift
+V004,clean,style|scene,Geometry good but scene relocation and style shift
+V005,mangle,,Geometry error
+V006,clean,,Excellent
+V007,mangle,implausible,geometry error + implausible
+V008,clean,static,No movement same as GT
+V009,clean,implausible|scene|style,geometry good but implausible and scene relocation and style shift
+V010,borderline,style|scene,geometry ok ish but severe style shift and scene relocation
+V011,mangle,other,geometry error with all else
+V012,mangle,other,geometry error with all else
+V013,mangle,other,geometry error with all else
+V014,mangle,other,geometry error with all else
+V015,borderline,,mild geometry error but mostly good
+V016,clean,uncanny,no geometry error but a bit uncanny
+V017,clean,scene|style,geometry good but scene and style shift
+V018,mangle,melt,geometry error + melt
+V019,clean,,excellent
+V020,clean,,excellent
+V021,borderline,scene|style,mild geometry error scene relocation mild style shift
+V022,clean,scene|style,geometry good but scene and style shift
+V023,clean,scene|style,geometry good but scene and style shift
+V024,mangle,scene|style,deep geometry error mild scene and style shift too
+V025,clean,shimmer,Geometry is good but textures shimmer
+V026,clean,,all good
+V027,clean,,all good
+V028,clean,implausible,geometry good but a guy starts skiing which is implausible
+V029,mangle,,geometry error
+V030,mangle,,geometry error at the end on the right
+V031,clean,,mostly good
+V032,mangle,,geometry error
+V033,borderline,keep_aside,excellent bounces on bike then slight geometry error - collision detection evidence
+V034,mangle,implausible,Implausible + geometry error at the end
+V035,mangle,melt,geometry error + melt
+V036,clean,,excellent
+V037,clean,keep_aside,correct roll rate excellent - scene relevant roll learnt
+V038,mangle,,geometry error based warping
+V039,mangle,scene,whole scene error
+V040,clean,,good
+V041,mangle,,geometry error
+V042,clean,,good
+V043,clean,,good
+V044,mangle,,geometry error
+V045,mangle,,geometry error at the very end
+V046,clean,,good
+V047,clean,static,no movement
+V048,mangle,,geometry error at the very end
+V049,clean,,good
+V050,mangle,scene|style,scene shift + style shift + geometry error
+V051,clean,,good
+V052,clean,,good
+V053,clean,shimmer,geometry good but shimmer
+V054,mangle,,geometry error
+V055,clean,style,good but style shift
+V056,mangle,,geometry error
+V057,mangle,,geometry error
+V058,clean,shimmer|style,geometry good but shimmer and style shift
+V059,borderline,,good mild geometry error but collision so sticky
+V060,clean,,excellent
+V061,clean,,excellent
+V062,clean,implausible,good but implausible as trees missing trunks
+V063,exclude,dirty,big smudge lens not applicable
+V064,clean,,excellent
+V065,clean,,excellent
+V066,mangle,,geometry error
+V067,clean,,good
+V068,clean,shimmer|style,good but shimmer and style shift
+V069,clean,implausible|scene|style,good but implausible scene shift style shift new robot generated
+V070,clean,shimmer|style,good but shimmer and style shift
+V071,mangle,scene,geometry error + scene error
+V072,mangle,scene,geometry error + scene error
+V073,mangle,,geometry error
+V074,clean,,good
+V075,mangle,,geometry error
+V076,clean,,good
+V077,mangle,scene,geometry error + scene error
+V078,clean,shimmer|style,good but shimmer and style shift
+V079,clean,style,good but style shift
+V080,clean,uncanny,good but a bit uncanny
+V081,clean,,good
+V082,mangle,,mangled
+V083,clean,,good
+V084,clean,,good
+V085,clean,scene,good but relocation
+V086,clean,,good
+V087,clean,,good
+V088,mangle,shimmer|scene|style,geometry error + shimmer + scene relocation + style shift
+V089,clean,shimmer|scene|style,good geometry but shimmer + scene relocation + style shift
+V090,mangle,,geometry error
+V091,borderline,,mid mangle
+V092,mangle,scene,geometry error + scene degrades
+V093,mangle,,geometry error
+V094,borderline,,good but mild mangle
+V095,clean,scene|style,scene relocation + style shift
+V096,mangle,,geometry error
+V097,clean,,good
+V098,clean,,good
+V099,clean,,good
+V100,mangle,,geometry error

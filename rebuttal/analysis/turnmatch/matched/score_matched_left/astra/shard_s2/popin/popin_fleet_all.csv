@@ -1,0 +1,25 @@
+uid,model,scene,n,fps,ctx,flag,n_events,score,cls,birth,birth_s,branch,onset,zprobe,bncc,box
+astra_r16_BL,astra,r16_BL,125,20.0,4,0,0,,,,,,,,,
+astra_r16_FL,astra,r16_FL,125,20.0,4,0,0,,,,,,,,,
+astra_r16_L,astra,r16_L,125,20.0,4,0,0,,,,,,,,,
+astra_r17_BL,astra,r17_BL,125,20.0,4,0,0,,,,,,,,,
+astra_r17_FL,astra,r17_FL,125,20.0,4,0,0,,,,,,,,,
+astra_r17_L,astra,r17_L,125,20.0,4,0,0,,,,,,,,,
+astra_r18_BL,astra,r18_BL,125,20.0,4,0,0,,,,,,,,,
+astra_r18_FL,astra,r18_FL,125,20.0,4,0,0,,,,,,,,,
+astra_r18_L,astra,r18_L,125,20.0,4,0,0,,,,,,,,,
+astra_r19_BL,astra,r19_BL,125,20.0,4,0,0,,,,,,,,,
+astra_r19_FL,astra,r19_FL,125,20.0,4,0,0,,,,,,,,,
+astra_r19_L,astra,r19_L,125,20.0,4,0,0,,,,,,,,,
+astra_r20_BL,astra,r20_BL,125,20.0,4,0,0,,,,,,,,,
+astra_r20_FL,astra,r20_FL,125,20.0,4,0,0,,,,,,,,,
+astra_r20_L,astra,r20_L,125,20.0,4,0,0,,,,,,,,,
+astra_r21_BL,astra,r21_BL,125,20.0,4,0,0,,,,,,,,,
+astra_r21_FL,astra,r21_FL,125,20.0,4,0,0,,,,,,,,,
+astra_r21_L,astra,r21_L,125,20.0,4,0,0,,,,,,,,,
+astra_r22_BL,astra,r22_BL,125,20.0,4,0,0,-0.72,truck,22.0,0.9,A,2.56,0.86,0.93,"[428.7, 190.3, 501.2, 288.9]"
+astra_r22_FL,astra,r22_FL,125,20.0,4,0,0,-0.76,truck,19.0,0.75,A,2.63,0.88,0.92,"[428.0, 190.6, 502.2, 289.1]"
+astra_r22_L,astra,r22_L,125,20.0,4,0,0,-0.66,truck,17.0,0.65,A,1.73,0.83,0.81,"[425.7, 189.8, 496.8, 289.2]"
+astra_r23_BL,astra,r23_BL,125,20.0,4,0,0,,,,,,,,,
+astra_r23_FL,astra,r23_FL,125,20.0,4,0,0,,,,,,,,,
+astra_r23_L,astra,r23_L,125,20.0,4,0,0,,,,,,,,,
