@@ -1,0 +1,15 @@
+{
+ "model": "LingBot-World-V2-1.3B-Causal-Fast",
+ "window": "r08",
+ "direction": "R",
+ "frames": 109,
+ "fps": 16,
+ "gen_seconds": 14.023818254470825,
+ "step_t": 0.25,
+ "step_r_deg": 0.7500000000000001,
+ "seed": 1,
+ "seed_image": "/projects/u6ye/baselines_rebuttal/lingbot/seed65/seed65_r08_f0.png",
+ "seed_sha256": "d27eb2e5289c7fe969ff70cbfae42cacad65b3863b36ac605e91300a7161246d",
+ "generation_boundary_real_frame": 0,
+ "caption": "A first-person view from a small delivery robot driving on a sidewalk street in a residential area, houses and parked cars, daytime."
+}

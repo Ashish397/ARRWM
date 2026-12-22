@@ -13,8 +13,9 @@ contract remains fixed:
   matched and resume/shard order cannot change a sample;
 * the neutral prompt and its embedding are loaded from the bundle index.
 
-Four independent one-GPU processes should invoke this with shard indices 0--3.
-The Isambard holder payload does that; this module itself never submits jobs.
+Independent one-GPU processes may invoke this with any complete set of shard
+indices.  The u6ye panel payload uses 32 shards so every locked context runs on
+its own GPU; this module itself never submits jobs.
 """
 from __future__ import annotations
 

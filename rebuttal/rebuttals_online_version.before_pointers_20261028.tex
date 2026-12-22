@@ -1,0 +1,412 @@
+\documentclass[10pt,a4paper]{article}
+\usepackage[margin=0.8in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{enumitem}
+\usepackage{amsmath}
+\usepackage{xcolor}
+\usepackage{microtype}
+\usepackage[hidelinks]{hyperref}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{5pt}
+\setlist[itemize]{leftmargin=*, itemsep=3pt, topsep=3pt}
+\title{\vspace{-1.5em}AAAI-27 Rebuttal Notes}
+\author{}
+\date{October 2026}
+\begin{document}
+\maketitle
+\vspace{-2em}
+\section{Reviewer 1}
+\subsection*{Weaknesses}
+\textbf{The connection between PCA actions and physical motion lacks an independent check}. CoTracker-PCA produces the training actions and critic targets, and the same method later measures the motion in generated videos (Section 4.1). Comparing commands and outputs in one coordinate system is reasonable, but it directly establishes only that the generated visual motion follows the PCA command. It does not show that the same command consistently corresponds to the rover's physical motion. Visual odometry, another tracker, or blinded human judgments would provide a useful cross-check.
+
+\color{red}
+We agree, and have now validated PCA against three independent references on 56 one-minute real FrodoBots clips (5{,}588 chunks of 0.6\,s): (i) human labels of throttle and turn direction and strength (1--5) from three annotators blinded to PCA, flow and sensor values (7{,}567 labelled chunks; on 10 clips labelled by all three, throttle direction agrees in 95--97\% of chunks and turn direction in 95--100\% of chunks both mark as turning); (ii) the rover's wheel speed and gyro; and (iii) Farneb\"ack dense optical flow, which is independent of CoTracker, reading throttle from image expansion/contraction and yaw from horizontal translation. AUC is the probability that a forward (left) chunk scores above a backward (right) one; $r$ is Pearson on signed values; strength $r$ is Pearson on magnitudes over moving chunks.
+
+\begin{tabular}{lcccccc}
+\hline
+ & \multicolumn{3}{c}{Throttle} & \multicolumn{3}{c}{Yaw} \\
+ & AUC & $r$ & Strength & AUC & $r$ & Strength \\
+\hline
+PCA vs.\ human & 0.996 & 0.73 & 0.38 & 0.980 & 0.70 & 0.56 \\
+PCA vs.\ wheels/gyro & 0.978 & 0.71 & 0.39 & 0.961 & 0.60 & 0.29 \\
+PCA vs.\ flow & 0.970 & 0.80 & 0.62 & 0.989 & 0.89 & 0.85 \\
+Flow vs.\ human & 0.996 & 0.75 & 0.34 & 0.989 & 0.75 & 0.50 \\
+Wheels/gyro vs.\ human & 0.996 & 0.83 & 0.27 & 0.901 & 0.55 & 0.49 \\
+\hline
+\end{tabular}
+
+PCA recovers the direction of physical motion against every reference and matches the human turn labels more closely than the gyro does. Throttle strength agrees less for all references, including the sensors, because image motion depends on scene depth while humans and wheels judge the rover's own speed, which is mostly near its maximum.
+\color{black}
+
+
+\textbf{The reported model comparison has limited control over experimental conditions.} The paper selects an approximately 88-hour FrodoBots-2K subset, 32 test contexts, commands, and evaluation measures. There is no independent leaderboard or third-party result under the same setup. The external models also differ in training data, resolution, and control interface, and the commands must be translated separately for each model (supplementary Sections D.1-D.2). The reported 73\% result therefore shows that this model performs best under the paper's test setup, but it does not establish a general SOTA result. A stronger comparison would hold Wan2.1, FrodoBots data, and training compute fixed while comparing recorded-action and latent-action supervision. Testing the method on another backbone would separately examine portability.
+
+\color{red}
+?
+\color{black}
+
+\textbf{The real action interface and downstream value are not demonstrated. }The experiments show that PCA commands alter CoTracker motion in six-second videos while preserving generation quality. They do not provide a mapping to rover control values or results for navigation, planning, policy learning, or closed-loop control. Equation (7) in Section 3.3 states that image displacement for the same egomotion depends on depth, perspective, camera pose, and occlusion. The evidence therefore supports short-horizon controllable generation in the FrodoBots domain, but not yet a generally executable world-model action. Lateral motion, pitch, other cameras, and other robots are also untested.
+
+\color{red}
+check contributions
+\color{black}
+
+\subsection*{Justification of Recommendation}
+The FLIP test and No-Critic ablation provide strong evidence that the model follows PCA commands in FrodoBots videos. However, the relation to real control, the advantage over other action-supervision methods under matched conditions, and usefulness for navigation or closed-loop control are not established. These gaps limit the paper's broader application claim. I therefore rate it at the boundary, leaning weak reject.
+
+\subsection*{Specific Points of Feedback for Rebuttal}
+\begin{itemize}
+\item Do PCA direction, magnitude, and model rankings remain consistent under visual odometry, another tracker, or blinded human evaluation?
+\end{itemize}
+\begin{itemize}
+\item With Wan2.1, FrodoBots data, and training compute fixed, how does the method compare with recorded-action and latent-action baselines? Does it remain effective with another backbone?
+\end{itemize}
+\begin{itemize}
+\item How are PCA actions mapped to real rover controls? Are navigation, planning, or closed-loop results available, and how do control and geometry behave beyond six seconds?
+\end{itemize}
+\textit{Rating: 5: Marginally below acceptance threshold}
+\textit{Confidence: 4: The reviewer is confident but not absolutely certain that the evaluation is correct}
+
+\section{Reviewer 2}
+\subsection*{Weaknesses}
+\textbf{The action-following evaluation needs independent validation.} The paper lists a reference-free action-forcing evaluation as its third contribution, but Section 4.1 measures control with the same CoTracker–PCA readout used for training supervision. Applying a fixed, shared readout is useful, yet does not establish its validity across models. Appendix G validates five quality detectors, not this action-following readout. Relevant alternatives include WorldRoamBench's action-recovery accuracy (§3.2) and WBench's trajectory-based NavScore (Appendix C.4.1); neither requires a paired ground-truth video. The paper does not compare with these approaches or report independent validation of its cross-model action judgments. Section 4.1 argues that camera estimators struggle with deformed scenes and compound motion, but does not quantify that limitation or establish the reliability of its own readout in those cases. The released SIFT measurements make this concern concrete: for Yume's backward-right command, 21 of 32 videos show image contraction, while only 1 has a negative PCA throttle value. Contraction is an imperfect proxy, especially during turns, so this disagreement does not establish which measurement is correct. Comparing the methods on a small sample of existing rollouts, with blinded human judgments where needed, would strengthen both the backward-control comparison and the evaluation contribution.
+
+\color{red}
+We re-scored all 3{,}328 rollouts with two CoTracker-free readouts: Farneb\"ack dense optical flow (throttle from image expansion/contraction, yaw from horizontal translation) and a trajectory-based camera-pose readout in the spirit of NavScore. For pose we use Pi3X as the primary estimator because it fails on fewer rollouts than VGGT (2.7\% vs.\ 8.9\%); where both succeed, their direction verdicts agree on 96.9\% of rollouts. The direction verdicts agree with PCA on 91.3\% (flow) and 92.3\% (pose, where it succeeds) of rollouts, and with each other on 92.7\%. Backward turns are the hardest case: there the readouts agree on whether the model reversed in only 73--79\% of rollouts. Share of backward-turn rollouts that reverse (\%; frozen rollouts, detected by a PCA-free ORB check, count as failures):
+
+\begin{tabular}{lccccccc}
+\hline
+ & Ours & minWM & WorldPlay & MG 2.0 & Yume & WorldCam & Astra \\
+\hline
+PCA throttle & 97 & 70 & 62 & 67 & 5 & 5 & 27 \\
+Optical flow & 98 & 70 & 88 & 43 & 30 & 43 & 8 \\
+Camera pose & 95 & 72 & 100 & 100 & 45 & 59 & 13 \\
+Pose fails & 0 & 0 & 3 & 10 & 0 & 2 & 10 \\
+\hline
+Submitted test passes & 100 & 72 & 100 & 100 & 37 & 32 & 62 \\
+\hline
+\end{tabular}
+
+All three readouts agree that our model reverses while turning and that Yume and Astra mostly do not. The last row shows that our submitted control test was too lenient on backward turns: it passed any PCA motion within 60$^\circ$ of the command, and a pure turn lies 45$^\circ$ from a backward diagonal, so WorldPlay and Matrix-Game 2.0 pass every backward turn while reversing in only 62--67\% of them under PCA. We will replace it with a per-axis sign test that requires each commanded axis to move in the commanded direction (96.2\% for our model over all commands, at most 90.8\% for the baselines) and report flow and pose alongside PCA.
+
+Yume's backward-right rollouts look the same as its pure right turns under every readout (SIFT contraction 21 vs.\ 22 of 32, flow 8 vs.\ 12, pose 10 vs.\ 10), so Yume ignores the backward part of the command and SIFT's contraction comes from the turn. Our blinded human labels on real footage confirm that SIFT is sensitive to turning: during turns, PCA throttle direction keeps AUC 0.995 while SIFT contraction drops to 0.933.
+\color{black}
+
+\textbf{The scene-change score depends on which models are included. }Appendix F.4 judges a video as remaining in the original scene if its last frame matches either a real reference frame or another model's generated frame. The comparison set includes six external models and seven variants of the proposed model. This allows a generated frame to pass without matching the real scene; similar errors across related variants could therefore go undetected. The supplied results do not show how often this happens or whether it changes the ranking. Since this score contributes to the 73\% versus 59\% combined result, a check using the existing frames, with the additional variants removed, would help assess how much that comparison depends on this choice.
+
+\color{red}
+
+We agree and ran this check on the existing frames. In the revised reference set, each model family has one seat: our seven variants count as one family and cannot vouch for each other. Sibling matches were common: 9.2\% of our Default rollouts (22 of 240) passed the scene check only through another variant of our model. The high-frequency (HF) degradation check uses a sibling-relative baseline with the same weakness, so we also report it with one seat per family. Legitimacy (\%) under PCA control, scored with a per-axis sign test (see our answer to W1):
+
+\begin{tabular}{lccc}
+\hline
+Reference set & Ours & Batch64 & minWM \\
+\hline
+Submitted & 69.6 & 60.4 & 47.9 \\
+Scene and HF: one seat & 55.0 & 54.2 & 45.4 \\
+\hline
+\end{tabular}
+
+The one-seat set lowers our lead over minWM from 21.7 points (95\% CI 6.7--36.7, 30-context cluster bootstrap) to 9.6 (CI $-$6.2--25.4), so under the fair references our model is ahead of minWM but not significantly.
+\color{black}
+
+\textbf{The related work does not clearly establish what is new. }Section 2 contrasts the proposed method with prior systems that use supplied control labels, without discussing how some of those labels are estimated from video. Yume (2025), Sections 4.1–4.2 converts camera trajectories estimated with MegaSaM into discrete commands; Yume-1.5, Section 3.1 uses this procedure for its real-world data. GEM (CVPR 2025), Section 4 estimates trajectories using depth and visual SLAM. The paper should explain the specific benefit of its PCA commands and critic relative to these approaches. Its baselines differ in training data and architecture, so their results cannot isolate the benefit of PCA. Sections 4.2 and 4.4 already acknowledge the data difference; the abstract and discussion should be equally careful.
+
+\color{red}
+\textbf{I need to understand this properly.
+}
+We will add Yume, Yume-1.5 and GEM to Section 2. They also derive actions from video, but through geometric pipelines: MegaSaM, or depth with visual SLAM, recovers metric camera trajectories, which Yume then discretises into commands. Our commands need no camera calibration, depth or trajectory: PCA of CoTracker displacements finds continuous throttle and yaw axes directly in the data, with a computed no-motion point, and blinded human labels and the rover's own sensors confirm that these axes correspond to physical motion (see our response to ruK1). The second difference is the critic, which turns this readout into a training loss on the generator's own latents. Removing it while keeping the backbone, data and PCA actions fixed raises control failure from 4\% to 90\%. A geometric readout would be a fragile target in that role: on generated rollouts, even our primary pose estimator, Pi3X, fails (trajectory jumps) on 13--16\% of Astra and Matrix-Game 2.0 videos, and VGGT on 29--57\%.
+
+We agree that the external baselines cannot isolate the benefit of PCA over pose-derived labels, since they differ in data and architecture; that comparison needs a twin model trained on MegaSaM labels. Our claim is therefore narrower: without recorded or geometrically estimated action labels, our model is competitive with the strongest labelled baseline on rover footage. We will make the abstract and discussion say exactly this.
+\color{black}
+
+\textbf{Recent action-conditioned world models are missing from the comparison.} The six baselines include Matrix-Game 2.0 but omit LingBot-World and Matrix-Game 3.0, whose public releases preceded the submission deadline by several months. LingBot-World explicitly covers backward navigation and stationary observation, making it particularly relevant to the central claims. ABot-World-0 and LingBot-World v2 are also relevant, although their July releases were close to the deadline. The paper should explain baseline selection and assess representative available checkpoints under the same protocol, or narrow its comparative claims. Comparisons should account for training domains and interfaces; the public Matrix-Game 3.0 5B release, for example, targets Unreal first-person scenes.
+
+\color{red}
+We evaluated Matrix-Game 3.0 (5B distilled), ABot-World-0 (5B causal student) and LingBot-World v2 (1.3B, the same scale as our model) under the identical protocol and the CoTracker-free optical-flow readout from our response to W1. Frozen rollouts count as failures; legitimacy uses the one-seat references from our response to W2.
+
+\begin{tabular}{lccccc}
+\hline
+ & Ours & minWM & LingBot v2 & MG 3.0 & ABot-World-0 \\
+\hline
+Direction correct (\%) & 95.8 & 64.6 & 86.2 & 85.8 & 90.4 \\
+Backward correct (\%) & 95.6 & 60.0 & 96.7 & 72.2 & 74.4 \\
+Legitimate (\%) & 54.6 & 45.0 & 21.2 & 12.5 & 12.9 \\
+\hline
+\end{tabular}
+
+LingBot v2 reverses reliably, but 46\% of its rollouts leave the original scene and it freezes in 11\% of moving commands. As the reviewer anticipated, Matrix-Game 3.0 drifts towards game-like streets under sustained turns, consistent with its Unreal training domain (77\% of rollouts leave the original scene). ABot-World-0 rarely freezes (0.8\%) but leaves the original scene in 80\% of rollouts and changes its visual style in 55\%. We will add all three models, state our baseline selection criteria, and revise the abstract's claim about reversing.
+\color{black}
+
+
+\subsection*{Justification of Recommendation}
+The critic ablation supports the method's ability to learn control. However, the action metric lacks reported independent cross-model validation, the scene-change score has not been checked for sensitivity to the reference set, and recent relevant baselines are missing. The distinction from prior video-derived action methods is also unclear. These gaps leave the evaluation contribution and comparative advantages insufficiently established, so I recommend rejection.
+
+\subsection*{Specific Points of Feedback for Rebuttal}
+\begin{itemize}
+\item On a small sample of existing rollouts, how do CoTracker–PCA action judgments agree with an independent assessment, such as the relevant WorldRoamBench/WBench measures or blinded human annotations? Please cover backward turns and explain the Yume backward-right disagreement in W1, including failures of the alternative estimator where applicable.
+
+\end{itemize}
+\begin{itemize}
+\item Using the existing frames, how do scene-change rates and the combined pass rate change when the additional variants are removed from the reference set? Please use the same revised set for every model.
+\end{itemize}
+\begin{itemize}
+\item Which advantages over pose-based action estimates are demonstrated by the current experiments, and which remain hypotheses? Please also identify the existing experiment behind the statement that recorded commands destabilise training, or revise that statement if it was only a preliminary observation.
+\end{itemize}
+\begin{itemize}
+\item What motivated the omission of LingBot-World and Matrix-Game 3.0, and were the July releases of ABot-World-0 and LingBot-World v2 available when the experiments were finalized? Please identify any checkpoint or interface constraints and explain how they limit the comparative claims; a targeted comparison with a representative available model would be useful.
+\end{itemize}
+\textit{Rating: 4: Ok but not good enough - rejection}
+
+\section{Reviewer 3}
+\subsection*{Weaknesses}
+1.The method relies on videos with noticeable camera egomotion and assumes that the dominant motion patterns can be captured by the leading PCA components. However, it remains unclear whether these components consistently correspond to the same physical actions in scenes with many moving objects, complex camera motions, or significant scene variations. The experiments mainly focus on FrodoBots, with limited evaluation across datasets and motion patterns.
+
+\color{red}
+Egomotion moves the whole background coherently, while independently moving objects cover only part of the tracked grid and move in unrelated directions, so they average out of the leading components; the method fails only when moving objects fill most of the view, a limitation indeed. FrodoBots already tests this: real streets with pedestrians and traffic, filmed by low-cost cameras with compression and blur. PCA follows the blinded human labels in all six cities (yaw AUC 0.93--1.00; see ruK1), the wheel and gyro correlations hold in each of nine GPS locations (1{,}272 rides), and compound motion leaves the axes intact (yaw AUC 0.97 while driving and turning; throttle 0.995 during turns).
+\color{black}
+
+2.The authors use CoTracker-PCA to construct training labels and the same motion representation to evaluate the controllability of generated videos. Although the same evaluation procedure is applied to all models, this metric may inherently favor the proposed action space and does not fully demonstrate more accurate physical motion control.
+
+\color{red}
+We share this concern and tested it directly (see ruK1, cUmd W1). On real footage PCA agrees with blinded human labels, the rover's sensors and optical flow, so it measures physical motion rather than an arbitrary space. We then re-scored every rollout with two readouts that use neither CoTracker nor PCA, under the same per-axis sign rule (each commanded axis must move in the commanded direction; frozen rollouts, detected by a PCA-free ORB check, fail). Direction pass rate (\%):
+
+\begin{tabular}{lccccccc}
+\hline
+ & Ours & WorldPlay & MG 2.0 & minWM & Yume & WorldCam & Astra \\
+\hline
+Optical flow & 95.8 & 93.3 & 83.3 & 64.6 & 75.4 & 61.3 & 54.6 \\
+Camera pose (Pi3X) & 95.4 & 97.9 & 100.0 & 65.0 & 80.3 & 75.6 & 55.0 \\
+PCA & 96.2 & 88.8 & 90.8 & 64.6 & 70.8 & 61.7 & 56.7 \\
+\hline
+Submitted test (PCA) & 96.7 & 97.9 & 98.8 & 63.8 & 78.3 & 67.9 & 69.2 \\
+\hline
+\end{tabular}
+
+For our model the three readouts agree within one point, so PCA does not inflate its score; for the baselines PCA is, if anything, stricter than pose. Direction alone does not separate us from WorldPlay and Matrix-Game 2.0, which is why legitimacy also requires the scene to be kept. The leniency was in our submitted rule, which passed any PCA motion within 60$^\circ$ of the command; we will replace it with the per-axis test. Nor do PCA actions help by themselves: our No-Critic variant uses the same actions yet fails the per-axis test in 90\% of rollouts. We will report flow and pose alongside PCA.
+\color{black}
+
+
+3.The baselines use different action interfaces, training datasets, and model architectures, while the proposed model is trained on FrodoBots. Although the authors acknowledge these differences, they may still affect performance comparisons on the current evaluation scenarios.
+
+\color{red}
+We agree, and do not claim a domain-neutral ranking. Architecture is the smallest of these differences: minWM, Astra and WorldCam fine-tune the same Wan2.1-T2V-1.3B backbone as our model, Matrix-Game 2.0 and LingBot-World v2 use the same 1.3B Wan2.1 architecture, and the remaining baselines are larger (5--8B). The comparison is meant to show something narrower: a model trained without any action labels keeps up with action-labelled world models on real-world footage. It is ahead of the strongest of them, minWM, on legitimacy (55.0\% vs.\ 45.4\%, not significant over 30 contexts) and is the most reliable on direction under optical flow (responses to cUmd, W2 and W4). Interfaces and training data still differ, so this does not isolate our method; our response to GnTf, W2 addresses that.
+\color{black}
+
+
+\subsection*{Justification of Recommendation}
+The paper presents an interesting approach with promising results. However, concerns about PCA generalization, evaluation independence, and baseline fairness limit my confidence. Stronger evidence addressing these issues would increase my rating.
+
+\subsection*{Specific Points of Feedback for Rebuttal}
+\begin{itemize}
+\item 1.Can the authors clarify how well the PCA-based action representation generalizes across different scenes?
+\end{itemize}
+\begin{itemize}
+\item 2.How do the authors address potential evaluation bias from using CoTracker-PCA for both training and evaluation?
+\end{itemize}
+\begin{itemize}
+\item 3.Can the authors clarify the fairness of comparisons across different baseline action interfaces and training data?
+\end{itemize}
+\textit{Rating: 5: Marginally below acceptance threshold}
+
+\section{Reviewer 4}
+\subsection*{Weaknesses}
+\textbf{Grounding is measured with the instrument that defines the target. } Also state how the axes and arbitrary PCA signs were chosen, including manual inspection.
+
+\color{red}
+We have added independent validation of both the action space and the evaluation (details in our responses to ruK1 W1 and cUmd W1). On real clips labelled by blinded annotators, PCA yaw also separates left from right turns better than the rover's recorded steering command does (AUC 0.98 vs.\ 0.84; see W2 below).
+
+The axes were not hand-picked: throttle and yaw are the two leading principal components by explained variance. We kept the signs returned by the decomposition (Supp.~B): positive $g_0$ expands the image, as in forward motion, and positive $g_1$ shifts it as in a right turn.
+\color{black}
+
+\color{blue}
+External systems differ in data, backbone, control interface, frame rate, and FrodoBots exposure (Section 4).
+\color{black}
+
+\color{red}
+We agree that the external comparison cannot isolate our components; we rely on the matched ablations below for that. The differences are, however, smaller than they may appear. On backbone, minWM, Astra and WorldCam fine-tune the same Wan2.1-T2V-1.3B model as ours, and Matrix-Game 2.0 and LingBot-World v2 use the same 1.3B Wan2.1 architecture (see our response to 6tm1, W3). On interface, the difference is part of what the benchmark measures. Matrix-Game's keys and Yume's captions are discrete, and none of the released interfaces exposes or evaluates a stationary command, whereas our continuous action space has intermediate magnitudes and a computed no-motion point. Each model therefore receives the same eight compass commands and a no-op through its own released interface, at magnitudes taken from its own release wherever one is provided (Supp.~D.2), and we compare direction and composition rather than gain. On frame rate, every model is rolled out at its native rate over the same six-second horizon; retraining each baseline at a common rate would no longer evaluate the released models. On data, none of the baselines has seen FrodoBots, and Sections 4.2 and 4.4 state that the tables measure robustness on this deployment distribution. We see this as part of the motivation rather than only a confound: models trained largely on game footage carry its rendering into real street scenes (Matrix-Game 2.0 changes visual style in 62\% of rollouts, and Matrix-Game 3.0 drifts into game-like streets), which is the gap that training on unlabelled real video is meant to close. More broadly, the aim of the evaluation is to bring a range of action-conditioned world models under one control-focused protocol that others can reuse, and we will state this aim more clearly.
+\color{black}
+
+\color{blue}
+Internal variants change several factors, with no same-backbone, same-data tests of recorded commands, PCA conditioning without the critic, or a learned/dense motion representation.
+\color{black}
+
+\color{red}
+Each internal ablation changes one factor on the same Wan2.1 backbone, data, step count and seed: No Critic removes only the critic (Supp.~I.3), No AdaLN and No Act.~Tok.\ each remove one conditioning pathway, pca4 and pca2 narrow the critic's supervision, and Batch16 and Batch64 change the batch size with the learning rate scaled to match (Supp.~J). PCA conditioning without the critic is exactly the No-Critic variant. With the same actions, it fails control in 77\% of rollouts under the submitted test (90\% under the per-axis test), against 0.4\% (4\%) for our model. Recorded commands are addressed in the next paragraph. We did not train on a dense or learned motion representation, by design. A dense motion field as the control input would require a full target field at every step, which depends on the scene's depth and layout and is not something a user or planner can specify in advance; a learned latent-action model gives up the signed, interpretable axes that make the commands usable (Introduction). Our critic already supervises a richer, eight-component description of the rendered motion while keeping the two-dimensional control, and narrowing it to four or two components raises geometric corruption from 17\% to 38--40\% (Supp.~H). We will collect these ablations in one table in the main text.
+\color{black}
+
+\color{blue}
+The Introduction says recorded commands destabilize training without showing a controlled result.
+\color{black}
+
+\color{red}
+We agree that the Introduction states this more strongly than the submission supports, and we will revise it. Our method does not depend on the claim, since it never uses the recorded commands, but we have now measured why the logged commands are a poor training target. When we align them with the rover's wheel encoders, steering takes effect a median of 0.47\,s after the command and throttle 0.76\,s after it (interquartile ranges across rides 0.43--0.55\,s and 0.68--0.85\,s). This delay is not a single constant: it differs from ride to ride and, in about a third of rides, also changes within the ride. The log also drops out for 12\% of driving time; during these gaps the rover is moving in only 40\% of cases in which the last logged command says drive, against 88\% at other times. Compared with blinded human labels of the same clips, the recorded steering command separates left from right turns with an AUC of 0.84, and only 0.87 after shifting it by its typical lag, whereas PCA yaw reaches 0.98. Hirose et al.\ (MBRA, 2025), who also train on FrodoBots-2k, likewise describe these actions as low quality because of state-estimation errors and heterogeneous operators, and re-annotate them with a learned model instead of training on them directly.
+
+We did not train a recorded-command model because it would not give a clean comparison. Our critic is trained on the CoTracker--PCA readout of the generated video, so attaching it would bring back the PCA supervision that the comparison is meant to remove. Without the critic, the run reduces to our No-Critic setting, which fails (above), and the comparison would then measure the absence of the critic rather than the choice of labels. We will therefore replace ``actively destabilise training'' with the measurements above and the citation.
+\color{black}
+
+\color{blue}
+Reverse-control evidence is also confounded by 6x oversampling of 632 rare windows: “less than 1\%” describes the raw corpus, not optimizer exposure.
+\color{black}
+
+\color{red}
+Reverse windows make up 1\% of our distinct training footage. Because we oversample them six times, they account for 5.9\% of the samples the optimiser sees (3{,}792 of 63{,}792), and we will report both figures in the paper. We have no run without oversampling. This exposure alone does not explain reverse control, however. Our No-AdaLN ablation is trained on exactly the same data with the same oversampling, yet it reverses in only 3\% of backward rollouts, compared with 96\% for our model (CoTracker-free optical-flow readout, frozen rollouts counted as failures). The backbone does not explain it either: baselines built on the same Wan2.1 1.3B architecture behave very differently on backward commands, with Astra reversing in 8\% of cases, WorldCam in 30\%, minWM in 60\%, Matrix-Game 2.0 in 62\% and LingBot-World v2 in 97\%.
+\color{black}
+
+\textbf{The critic path and evaluation protocol are insufficiently specified.} Equation 12 trains $D_\phi$ with $(\hat{x}_\text{clean}, \tau, a)$, whereas Eq. 14 applies it without $a$. If the action enters prediction, the critic could copy the command; otherwise, the equations disagree. State the exact signatures and provide an action/latent-shuffling diagnostic. Separately, Sections 4.1–4.4 defer mappings, active-population construction, thresholds, human validation, and drift analyses to Appendices D–I, absent from the PDF. Tables use 32 contexts with eight correlated commands each and report no confidence intervals or seed variation, so the robustness of the 73\% versus 59\% legitimacy gap is unclear. Include essential definitions, agreement statistics, context-level bootstrap intervals, and run-to-run variation.
+
+\color{red}
+The critic receives the action in both updates; Eq.~14 omits $a$ by mistake. The critic is trained with $\|D_\phi(\mathrm{sg}(\hat{x}_\text{clean}), \tau, a) - T(\mathrm{sg}(\hat{x}_\text{clean}))\|^2$, where $T$ is the frozen decoder--CoTracker--PCA teacher applied to the generated latent, and the generator minimises $\|D_\phi(\hat{x}_\text{clean}, \tau, a) - a\|^2$ with $D_\phi$ frozen. Copying $a$ cannot lower the critic's loss, because its target is the motion the generator actually rendered, not the command. The shuffle diagnostic confirms this on 282 held-out windows: the latent explains 91--96\% of the variance in the critic's throttle prediction and the command 2--6\%. With commands shuffled across windows, the prediction still follows the latent's own motion ($r = 0.79$--$0.80$, against $0.87$--$0.89$ when matched), and its slope against the command is 0.06--0.13, where copying would give 1.
+
+Appendices D--I are part of the submission: they are in the technical supplement submitted with the paper, together with Appendix J on compute and statistics, and we will make the cross-references from the main text explicit. The thresholds of the five quality probes and their agreement with human labels are summarised in our response to bxvi (first question). For context-level uncertainty, a 30-context cluster bootstrap of the legitimacy gap between our model and minWM gives 13.3 points (95\% CI $-$0.8 to 27.1) under the submitted rule, 21.7 points (6.7 to 36.7) under the per-axis test, and 9.6 points ($-$6.2 to 25.4) with the one-seat references (cUmd W2). The lead over minWM is therefore not significant once the references are fair, and we will say so; our comparative claims rest on the larger separations, such as reversing while turning (cUmd W1). Each variant is a single training run (Supp.~J): training the eight variants once cost about 7{,}250 GPU-hours, so we spent the budget on matched ablations rather than seed replicates. The ablation effects we interpret, such as 4\% versus 90\% control failure without the critic, are far larger than the context-level uncertainty, but we cannot quantify training-seed variation and do not claim to.
+\color{black}
+
+\subsection*{Justification of Recommendation}
+The paper offers a clean idea, a difficult real-world dataset, and thoughtful control-oriented evaluation, placing it near the acceptance boundary. I lean weak reject because the central grounding evidence is not independent: CoTracker–PCA supplies both supervision and the main control readout, while the comparisons do not separate data and interface effects from the proposed components. The unresolved critic-input inconsistency and missing evaluation appendices further limit confidence in the reported gains. I would reconsider the score if the rebuttal provides independent grounding evidence, clarifies the critic inputs, and shows controlled same-data comparisons with context-level uncertainty.
+
+\subsection*{Specific Points of Feedback for Rebuttal}
+\begin{itemize}
+\item How are PC1/PC2 assigned to throttle/yaw and oriented in sign? Please report any existing quantitative validation of these coordinates against odometry, recorded commands, or human direction judgments, distinct from the CoTracker–PCA readout used for training.
+\end{itemize}
+\begin{itemize}
+\item Does the critic receive $a$ in the critic update, the generator update, both, or neither? If it receives
+$a$, what existing evidence rules out copying the requested action instead of reading motion from $\hat{x}_\text{clean}$?
+\end{itemize}
+\begin{itemize}
+\item Are Appendices D–I part of the submission package? Please provide the key human-agreement statistics and thresholds for the five quality probes, and any existing context-level confidence intervals or same-backbone results for recorded-action/no-critic baselines. These numbers could materially change my assessment.
+\end{itemize}
+\begin{itemize}
+\item What fraction of optimizer samples is reverse after the stated
+6x oversampling? If a no-oversampling run already exists, does it retain signed backward control?
+\end{itemize}
+\textit{Rating: 5: Marginally below acceptance threshold}
+
+\section{Reviewer 5}
+\subsection*{Weaknesses}
+\color{blue}
+My main concern is that the evaluation instruments cannot be assessed from the submitted PDF. The five quality signals and the controllability readout are named but not defined, and their thresholds, feature-valid populations, and human validation are deferred to absent appendices. Because the Table 3 legitimacy ranking is a function of these binary pass-or-fail decisions, I cannot judge whether it is well founded or how threshold-sensitive it is. Reporting each instrument's definition, threshold, and human agreement in the main body would let the legitimacy score stand on its own.
+\color{black}
+
+\color{red}
+We agree that the main text should let the legitimacy score stand on its own. The definitions, thresholds, populations and human validation are in the technical supplement submitted with the paper (Appendices F and G). With the extra camera-ready page we will move a summary table into Section 4.2; it is given under the first question below, together with an agreement rate for the legitimacy verdict. On sensitivity, we have scored legitimacy under eight variants: three control tests (the submitted PCA test, the per-axis test and a SIFT readout), each combined with the submitted and with fairer reference sets. Our model stays at or above minWM, the strongest baseline, in all eight, by 0.8 to 21.7 points. The lead is significant at the context level only in the two variants that use the submitted references, so we will present the ranking as robust and the size of the lead as uncertain.
+\color{black}
+
+\color{blue}
+The CoTracker-PCA readout is both the training signal and the controllability metric, so the comparison is hard to read as neutral. The paper argues the advantage is bounded because the pipeline is fixed, non-parametric, and available to all systems, but only the proposed model is trained to render motion as this readout measures it, so the agreement in Figures 2 to 4 may reflect alignment rather than better control. This is a property of the measurement, not merely a missing baseline. One independent measurement, such as a second tracker or a classical egomotion estimator where reliable, would show the advantage does not depend on training on the metric.
+\color{black}
+
+\color{red}
+We agree that this is a property of the measurement, and we now report two independent ones. We re-scored every rollout of every model with Farneb\"ack dense optical flow, which uses neither CoTracker nor PCA, and with camera trajectories from the Pi3X pose estimator, in the spirit of WBench's NavScore. Before using them on generated video, we checked all three readouts on real footage against blinded human labels and the rover's wheel and gyro sensors (response to ruK1). Our model's direction pass rate is 95.8\% under flow, 95.4\% under pose and 96.2\% under PCA, so its result does not depend on having been trained on the metric; for the baselines, PCA is if anything stricter than pose (table in our response to 6tm1, W2).
+\color{black}
+
+\color{blue}
+I am not convinced the cross-model conclusions separate capability from confounds. Baselines are evaluated outside their training domain while the proposed model is in domain, and because interfaces differ in units and command strengths the compass commands are mapped heuristically. The paper is candid that Tables 1 to 3 measure robustness on the rover deployment distribution rather than a domain-neutral ranking, yet the abstract still describes baselines as failing to reverse and struggling to remain still, which reads as a capability claim. I cannot tell whether poor reversal reflects a baseline's ability or an unfavourable mapping and domain shift. Aligning the capability language with this deployment scope, and reporting how each baseline command was calibrated, would let a reader gauge the mapping's fairness.
+\color{black}
+
+\color{red}
+We accept the point and will align the abstract with the deployment scope (fourth question below). For reversal and stationarity, however, we do not think the poor results come only from the mapping or the domain. First, the mapping is not tuned against the baselines: each one uses the magnitudes of its own released demonstration code or trajectory generator, fixed across scenes and directions (third question below). Second, reversing on these contexts is possible for a model that has never seen FrodoBots: LingBot-World v2, trained on game-engine and web video, reverses in 97\% of backward rollouts under optical flow, whereas Astra and WorldCam reverse in 8\% and 30\% (GnTf W2). Third, stationarity is outside the released protocols: none of the baselines exposes or evaluates a no-op, so we use the zero element of each interface (Supp.~D.2). Discrete keys and captions offer no value between commands, whereas our continuous action space has a computed no-motion point. We regard reversing and holding still as basic requirements for an action-conditioned world model, but we agree that our results show how the released models behave on rover footage, not what they could learn. Otherwise the evaluation is lenient: it scores the direction of motion, not its strength, and penalises magnitude only when a rollout barely moves.
+\color{black}
+
+\color{blue}
+The evidence for the central claim rests on a narrow base, a single dataset, a single backbone, 5,000 optimiser steps, and a six-second horizon. The paper concedes extrapolation outside the training support is lacking, with throttle saturating and the reverse response bending toward zero as batch size or critic supervision is reduced (Figure 3), so reversal and composition are established only for interpolation within support in one configuration. Reporting whether the recovery holds for a second dataset or backbone, or the command range over which reverse motion stays reliable, would clarify the reversal claim's generality.
+\color{black}
+
+\color{red}
+We agree that the evidence comes from one dataset, one backbone and a six-second horizon, and we will state this scope in the limitations. That the response follows the data support is inherent to a data-derived action space: the method learns the motions the footage contains and interpolates between them, but cannot extrapolate beyond them. Within that support, reverse control is reliable. In Figure 3, our model's reverse response grows monotonically down to a commanded value of about $-0.47$, beyond the $-0.3$ covered by the training data, and stays negative down to $-0.72$; the benchmark's backward command ($-0.5$) lies inside this range. Smaller batches and narrower critic supervision shrink the range, which is why we report them as ablations rather than as the method. On generality, the method needs only unlabelled video, a point tracker and PCA, and we demonstrate it on Wan2.1, a general video backbone that many world models already build on, using a difficult real-world dataset. A second dataset or backbone would cost about 860 GPU-hours per run, which was not available within the rebuttal period.
+\color{black}
+
+\color{blue}
+Several details needed to reproduce the method are absent from the main text. The critic architecture, the loss weighting terms, the action loss weight lambda\_act, the reason for predicting eight motion components, and the squashing scaling constants appear only in symbolic form or an appendix. Stating them in the main body would make the method reproducible on its own.
+\color{black}
+
+\color{red}
+We will move these into Section 3.4 using the extra page; the values are as follows. The critic is a 3D convolutional network on the generator's latent: a stem to 128 channels, two spatial downsamplings, four residual blocks with squeeze-and-excitation and attention pooling, conditioned on the flow timestep and the action, with one eight-dimensional output per latent chunk. It is trained with learning rate $2.12\times10^{-4}$ and two critic updates per generator step. The action loss weight is $\lambda_{\mathrm{act}} = 0.3$, switched on at step 50 and ramped up over 50 steps; within $\mathcal{L}_{\mathrm{act}}$, the two controlled components have weight 1 and the six auxiliary components weight $1/3$. Each PCA coordinate is squashed as $\tanh(P_k/s_k)$, where $s_k$ is 2.5 standard deviations of that component over the training data ($s_0 = 93.7$, $s_1 = 57.7$), so that about 1\% of values saturate. We predict eight components because those beyond throttle and yaw describe secondary camera and scene motion: supervising them keeps the rendered motion coherent without enlarging the control interface, and reducing them to four or two raises geometric corruption from 17\% to 38\% and 40\% (Supp.~H).
+\color{black}
+
+\color{blue}
+The claim that the recorded rover commands actively destabilise training is asserted but not quantified. Because discarding the labels is a central premise, a single comparison of training with and without them would make it evidence-based rather than assumed.
+\color{black}
+
+\color{red}
+We agree, and will replace the claim with measurements (details in our response to GnTf, W2). Aligned with the rover's wheel encoders, the logged commands take effect after a delay that varies between rides (median 0.47\,s for steering and 0.76\,s for throttle) and, in about a third of rides, within the ride. The log also drops out for 12\% of driving time. As a result, compared with blinded human labels, the recorded steering command separates left from right turns with an AUC of 0.84 (0.87 after correcting for the typical lag), against 0.98 for PCA yaw. A training run on the recorded commands could not use our critic, which is trained on the PCA readout, and without the critic it reduces to our No-Critic ablation, which fails control; the comparison would then measure the missing critic rather than the labels.
+\color{black}
+
+\color{blue}
+A few reported numbers need clarification. The Default model is said to reach legitimacy 13 points above the strongest baseline, whereas Table 3 shows a larger gap over minWM at 59\%, and Batch64 shows higher geometric corruption than Default in Table 1 despite a larger training batch. Clarifying the intended comparison and the geometry trend across batch sizes would remove these small inconsistencies.
+\color{black}
+
+\color{red}
+The gap is 13.3 points: our model passes 72.5\% of the 240 feature-valid rollouts (174) and minWM 59.2\% (142). Table 3 rounds these to 73 and 59, which is why the rounded values differ by 14; we will report one decimal place. Tables 1 and 3 use the same Default checkpoint (step 5{,}000) and the same rollouts.
+
+Batch64's higher geometric corruption is a genuine difference between the two trained models, not noise in the evaluation. On the 240 feature-valid rollouts, 34 fail only for Batch64 and 13 only for Default (paired McNemar $p = 0.003$). It is not caused by stronger motion: the two models move almost equally (median realised motion 0.56 for Batch64 and 0.54 for Default), and within each model, failing rollouts move no more than passing ones. The excess is concentrated on backward commands (37\% vs.\ 20\% of backward rollouts, against 17\% vs.\ 13\% for the rest). Batch size also has no monotone effect: geometric corruption is 32\% for Batch16, 17\% for Default (batch 32) and 26\% for Batch64. One possible explanation is that all variants train for 5{,}000 steps, so Batch64 makes about five passes over the data and sees each oversampled reverse window about 30 times, against about 15 for Default, which may lead it to fit the few reverse scenes. We have not tested this, and with one training run per variant we cannot separate a batch-size effect from run-to-run variation, so we will report the difference as an observation.
+\color{black}
+
+\subsection*{Justification of Recommendation}
+Strengths 2 and 4 carry the paper to the acceptance side for me, since the simple action-recovery idea and the reference-free evaluation are the contributions I value most, and Strengths 1 and 3 reinforce this through the strong motivation and the clean training-only critic.
+
+Weakness 1 and Weakness 2 are my main reservations, since the instruments and the controllability metric are what the headline claims rest on, but I read them as clarifications the authors can supply rather than flaws in the idea.
+
+Weaknesses 3 and 4 concern scope and generality and temper my enthusiasm without changing the recommendation.
+
+On balance the contribution outweighs these open points, so I lean accept, and resolving Weaknesses 1 and 2 in the rebuttal would make the case decisive.
+
+\subsection*{Specific Points of Feedback for Rebuttal}
+\begin{itemize}
+\item Are the thresholds and human-agreement results for the five quality signals available, and can you give the agreement rate for the legitimacy score?
+\end{itemize}
+
+\color{red}
+Yes. Each instrument was selected from several candidates using blinded human labels (Supp.~G):
+
+{\small
+\begin{tabular}{p{2.3cm}p{6.6cm}p{2.4cm}p{2.4cm}}
+\hline
+Signal & Flagged when & Human labels & Agreement \\
+\hline
+Geometric corruption & Qwen3-VL-8B, shown one real and 16 generated frames, answers Yes with $P > 0.5$ & 36 of 100 & AUC 0.78 \\
+Style shift & DINOv2 drift between context and final frames, $1-\cos > 0.72$ & 20 of 100 & AUC 0.72 \\
+Scene relocation & fewer than 50 RANSAC-verified ORB matches to the real reference and to every peer endpoint & 19 of 100 & AUC 0.70 \\
+Conjuration & a confident object born after the context away from the side borders, present at the end, and with no prior appearance (onset ratio $> 5$, zoom re-detection $< 0.5$, back-match $< 0.65$) & 15 positive, 22 clean & precision 1.00, recall 0.80 \\
+HF degradation & loss of Laplacian variance exceeds the same-scene peer median by more than 150 & 13 of 112 & AUC 0.85 \\
+\hline
+\end{tabular}}
+
+Geometry and conjuration are scored on all 256 rollouts. Style, relocation and HF are scored on the active population: the 240 rollouts outside two wet-lens contexts, minus near-static ones (more than 500 verified ORB matches between the first and last frames). For the legitimacy verdict, we compared the combined quality verdict (pass all five) with the annotators' ``any visible error'' label on the 97 blinded rollouts outside the wet-lens contexts. The two agree on 75\% of rollouts ($\kappa = 0.47$): when the instruments flag a rollout, the annotators saw an error in 88\% of cases (50 of 57), and the instruments catch 75\% of the rollouts the annotators flagged (50 of 67). These rollouts were also used to choose the instruments, so the figure is in-sample. The control part of legitimacy is checked separately: its direction verdicts agree with optical flow on 91\% and with camera pose on 92\% of rollouts (cUmd W1).
+\color{black}
+
+\begin{itemize}
+\item At evaluation, does any part of the CoTracker-PCA readout differ from the training-label pipeline, and if not, do you have a controllability measurement from an independent estimator?
+\end{itemize}
+
+\color{red}
+No part differs. The evaluation applies the same frozen pipeline as the training labels: the same $10\times10$ CoTracker grid, the same PCA basis and the same $\tanh$ scaling, with nothing refitted; only the video it reads changes. We now also report two independent estimators, optical flow and Pi3X camera pose, under which our model's direction pass rate is 95.8\% and 95.4\%, against 96.2\% under PCA (W2 above; full table in our response to 6tm1, W2).
+\color{black}
+
+\begin{itemize}
+\item How were the compass commands calibrated for each baseline, and were any baselines evaluated in their own training domain?
+\end{itemize}
+
+\color{red}
+Each baseline uses the command magnitudes of its own release (Supp.~D.2): 0.08 translation and $3^\circ$ yaw per step for minWM and WorldPlay, taken from their trajectory generators; Astra's 0.03 translation increment from its demonstration code; Matrix-Game's binary keys with its benchmark mouse-yaw of 0.1; and captions from Yume's training vocabulary. WorldCam's release has no eight-direction generator, so we built one through its pose interface ($\pm0.02$ units and $\pm1.5^\circ$ per frame), fixed before the benchmark was run. All parameters are fixed across scenes and directions, and the no-op is the zero element of each interface. We did not tune magnitudes per model against our metrics, and because the interfaces share no physical units, we score direction and composition rather than gain. No baseline was evaluated in its own training domain: all 32 contexts come from held-out FrodoBots rides, which none of the baselines saw in training.
+\color{black}
+
+\begin{itemize}
+\item Should the abstract claims that baselines fail to reverse and struggle to remain still be read as capability claims or as results specific to the rover distribution?
+\end{itemize}
+
+\color{red}
+As results specific to the rover distribution and the released interfaces. We will reword the abstract accordingly: ``On real rover footage, most evaluated systems, driven through their released interfaces, fail to reverse and struggle to remain still.'' The LingBot-World v2 result (97\% reversal on the same contexts) shows that these failures are not forced by the domain, but our experiments do not show what the other baselines could do in their own domains.
+\color{black}
+
+\begin{itemize}
+\item Is the legitimacy gap over the strongest baseline 13 or 14 points, and do Table 1 and Table 3 report the same Default checkpoint?
+\end{itemize}
+
+\color{red}
+13.3 points (72.5\% vs.\ 59.2\%); 14 is the difference of the rounded values. Both tables use the same step-5{,}000 Default checkpoint and the same rollouts (W7 above).
+\color{black}
+
+\textit{Rating: 6: Marginally above acceptance threshold}
+
+\end{document}

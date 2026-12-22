@@ -1,0 +1,18 @@
+Our response to W1 gives the agreement of flow and pose with PCA over all 3{,}328 rollouts, and our response to ruK1 validates PCA against blinded human labels on real footage. Backward turns are where the readouts disagree most, so we report them separately here. On the 420 backward-turn rollouts of the seven models below, the readouts agree on whether the model reversed in 76\% (PCA--flow), 75\% (PCA--pose) and 83\% (flow--pose) of cases, against 93--95\% over all commands. Share of backward-turn rollouts that reverse (\%, 60 per model; frozen rollouts count as failures; pose over the rollouts where it succeeds):
+
+\begin{tabular}{lccccccc}
+\hline
+ & Ours & minWM & WorldPlay & MG 2.0 & Yume & WorldCam & Astra \\
+\hline
+PCA throttle & 97 & 78 & 62 & 67 & 5 & 5 & 27 \\
+Optical flow & 98 & 77 & 88 & 43 & 30 & 43 & 8 \\
+Camera pose & 97 & 80 & 100 & 100 & 49 & 61 & 12 \\
+Pose failures & 3 & 2 & 8 & 78 & 15 & 40 & 32 \\
+\hline
+Submitted test passes & 100 & 80 & 100 & 100 & 100 & 100 & 95 \\
+\hline
+\end{tabular}
+
+All three readouts agree that our model reverses while turning and that Yume and Astra mostly do not; they disagree on WorldPlay, WorldCam and Matrix-Game 2.0, and pose fails on 78\% of Matrix-Game 2.0 rollouts. The last row exposes a flaw in our submitted control test: it passed a rollout whenever its PCA motion lay within 90$^\circ$ of the command, so a pure right turn passed as backward-right. We will replace it with a per-axis sign test that requires the reversal. Over all commands this lowers our direction pass rate from 99.6\% to 98.8\% and the baselines' by up to 25 points (best baseline 90.8\%).
+
+Yume's backward-right rollouts look the same as its pure right turns under every readout: SIFT contraction in 21 vs 22 of 32, flow 8 vs 12, pose 10 vs 10. The backward part of the command has no visible effect, and SIFT's contraction comes from the turn itself (PCA throttle is negative in only 1/32). Flow and pose also call 10--12 of Yume's pure right turns ``backward'', which is each readout's false-positive rate during turns.

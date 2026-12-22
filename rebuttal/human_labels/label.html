@@ -1,0 +1,729 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rover Motion Labelling</title>
+<style>
+:root {
+  --bg: #f6f6f4; --surface: #ffffff; --ink: #161616; --ink2: #5b5a56; --line: #dddcd7;
+  --big: #2a63c9; --small: #1d9a6c; --warn: #c2571a; --idle: #ecebe7;
+  --pos: #2a63c9; --neg: #c2571a; --sel: #161616; --head: #d12f2f; --ter: #7a4fc4;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #121212; --surface: #1c1c1c; --ink: #ececea; --ink2: #a2a19c; --line: #333331;
+    --big: #5b8ff0; --small: #3cc58f; --warn: #f08a4b; --idle: #2a2a29;
+    --pos: #5b8ff0; --neg: #f08a4b; --sel: #ececea; --head: #ff5c5c; --ter: #a785ea;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #121212; --surface: #1c1c1c; --ink: #ececea; --ink2: #a2a19c; --line: #333331;
+  --big: #5b8ff0; --small: #3cc58f; --warn: #f08a4b; --idle: #2a2a29;
+  --pos: #5b8ff0; --neg: #f08a4b; --sel: #ececea; --head: #ff5c5c; --ter: #a785ea;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--bg); color: var(--ink); overflow: hidden; height: 100%;
+  font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; }
+main { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; padding: 16px; height: 100%; }
+#stage { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+#vwrap { position: relative; background: #000; border-radius: 6px; overflow: hidden; flex: 1; min-height: 0;
+  display: flex; align-items: center; justify-content: center; }
+video { max-width: 100%; max-height: 100%; display: block; }
+#overlay { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+  background: rgba(0,0,0,.55); color: #fff; font-size: 20px; text-align: center; padding: 16px; white-space: pre-line; }
+#overlay.hidden { display: none; }
+#hud { position: absolute; left: 12px; top: 12px; background: rgba(0,0,0,.6); color: #fff; border-radius: 6px;
+  padding: 6px 10px; font-size: 16px; font-variant-numeric: tabular-nums; display: none; }
+#hud.show { display: block; }
+#hud .tag { font-size: 11px; letter-spacing: .08em; opacity: .8; }
+#bar { height: 6px; background: var(--idle); border-radius: 3px; overflow: hidden; }
+#bar > div { height: 100%; width: 0; background: var(--big); }
+#tl { width: 100%; height: 78px; display: none; cursor: crosshair; touch-action: none; }
+.review #tl { display: block; } .review #bar { display: none; }
+#meta { display: flex; justify-content: space-between; color: var(--ink2); font-variant-numeric: tabular-nums; }
+#legend { color: var(--ink2); font-size: 12px; display: none; gap: 14px; flex-wrap: wrap; }
+.review #legend { display: flex; }
+.sw { display: inline-block; width: 12px; height: 12px; border-radius: 2px; vertical-align: -2px; margin-right: 4px; }
+aside { display: flex; flex-direction: column; gap: 14px; overflow-y: auto; }
+h1 { font-size: 22px; margin: 0; font-variant-numeric: tabular-nums; }
+#mode { font-size: 12px; font-weight: 600; letter-spacing: .06em; color: var(--ink2); }
+.review #mode { color: var(--big); }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 12px; }
+.pads { display: flex; gap: 8px; justify-content: center; }
+.pad { display: grid; grid-template-columns: repeat(3, 26px); grid-template-rows: repeat(2, 26px); gap: 4px; }
+.k { border: 1px solid var(--line); border-radius: 5px; display: flex; align-items: center; justify-content: center;
+  background: var(--idle); color: var(--ink2); font-weight: 600; font-size: 13px; }
+.k.on.big { background: var(--big); color: #fff; border-color: var(--big); }
+.k.on.small { background: var(--small); color: #fff; border-color: var(--small); }
+.k.on.ter { background: var(--ter); color: #fff; border-color: var(--ter); }
+.k.up { grid-column: 2; grid-row: 1; } .k.lf { grid-column: 1; grid-row: 2; }
+.k.dn { grid-column: 2; grid-row: 2; } .k.rt { grid-column: 3; grid-row: 2; }
+.lbl { text-align: center; font-size: 12px; color: var(--ink2); margin-top: 6px; }
+#now { display: flex; justify-content: space-around; margin-top: 10px; font-variant-numeric: tabular-nums; }
+#now b { font-size: 18px; }
+.speed { display: flex; gap: 6px; }
+.speed button { flex: 1; padding: 6px; border: 1px solid var(--line); border-radius: 5px; background: var(--idle);
+  color: var(--ink); font: inherit; cursor: pointer; }
+.speed button.sel { background: var(--ink); color: var(--bg); }
+table { border-collapse: collapse; width: 100%; font-size: 12.5px; }
+td { padding: 2px 0; vertical-align: top; } td:first-child { font-weight: 600; width: 82px; }
+.help-review { display: none; } .review .help-review { display: table; } .review .help-label { display: none; }
+.k.on.unc { background: var(--warn); color: #fff; border-color: var(--warn); }
+.unc-row { display: flex; align-items: center; justify-content: center; gap: 8px; margin-top: 8px; }
+.unc-row .k { width: 34px; height: 28px; }
+.rate-card { display: none; } .review .rate-card { display: block; }
+.rate { display: grid; grid-template-columns: 106px repeat(5, 1fr); gap: 4px; align-items: center; margin-top: 4px; }
+.rate span { font-size: 12.5px; color: var(--ink2); }
+.rate button { padding: 4px 0; border: 1px solid var(--line); border-radius: 4px; background: var(--idle); color: var(--ink);
+  font: inherit; font-size: 12.5px; cursor: pointer; }
+.rate button.sel { background: var(--big); color: #fff; border-color: var(--big); }
+.rate.need span { color: var(--warn); font-weight: 600; }
+#pick { width: 100%; margin-top: 6px; padding: 4px; font: inherit; background: var(--surface); color: var(--ink);
+  border: 1px solid var(--line); border-radius: 5px; }
+#status { min-height: 20px; color: var(--ink2); }
+#status.warn { color: var(--warn); }
+#lag { font-size: 12px; color: var(--ink2); }
+#lag.warn { color: var(--warn); }
+@media (max-width: 760px) { main { grid-template-columns: 1fr; overflow-y: auto; } html, body { overflow: auto; } }
+</style>
+</head>
+<body>
+<main id="main">
+  <section id="stage">
+    <div id="vwrap">
+      <video id="v" muted playsinline preload="auto"></video>
+      <div id="hud"><div class="tag">YOUR LABEL</div><span id="hudv"></span></div>
+      <div id="overlay">Loading...</div>
+    </div>
+    <div id="bar"><div></div></div>
+    <canvas id="tl"></canvas>
+    <div id="legend">
+      <span><span class="sw" style="background:var(--pos)"></span>forward / left (dark = big, light = small, white line = tertiary)</span>
+      <span><span class="sw" style="background:var(--neg)"></span>backward / right</span>
+      <span><span class="sw" style="background:var(--idle);border:1px solid var(--line)"></span>0</span>
+      <span>&bull; = corrected</span>
+      <span><span class="sw" style="background:repeating-linear-gradient(45deg,var(--warn) 0 2px,transparent 2px 5px)"></span>unclear (left out)</span>
+    </div>
+    <div id="meta"><span id="time">0.0 / 0.0 s</span><span id="rec">not recording</span></div>
+  </section>
+  <aside>
+    <div><div id="mode">LABELLING</div><h1 id="clipno">Clip - / -</h1><div id="done" style="color:var(--ink2)"></div>
+      <div id="lag"></div>
+      <select id="pick" tabindex="-1" title="go to clip"></select></div>
+    <div class="card">
+      <div class="pads">
+        <div><div class="pad">
+          <div class="k small up" data-k="KeyW">W</div><div class="k small lf" data-k="KeyA">A</div>
+          <div class="k small dn" data-k="KeyS">S</div><div class="k small rt" data-k="KeyD">D</div>
+        </div><div class="lbl">small</div></div>
+        <div><div class="pad">
+          <div class="k big up" data-k="ArrowUp">&uarr;</div><div class="k big lf" data-k="ArrowLeft">&larr;</div>
+          <div class="k big dn" data-k="ArrowDown">&darr;</div><div class="k big rt" data-k="ArrowRight">&rarr;</div>
+        </div><div class="lbl">big</div></div>
+        <div><div class="pad">
+          <div class="k ter up" data-k="KeyI">I</div><div class="k ter lf" data-k="KeyJ">J</div>
+          <div class="k ter dn" data-k="KeyK">K</div><div class="k ter rt" data-k="KeyL">L</div>
+        </div><div class="lbl">tertiary</div></div>
+      </div>
+      <div class="unc-row"><div class="k unc" data-k="KeyX">X</div><span class="lbl" style="margin:0">unclear</span></div>
+      <div id="now"><span>throttle <b id="thr">0</b></span><span>yaw <b id="yaw">0</b></span></div>
+    </div>
+    <div class="card rate-card">
+      <div class="lbl" style="text-align:left;margin:0 0 4px">This clip's speeds (1 = very slow, 5 = very fast).
+        Click again to clear. Leave empty if never used.</div>
+      <div class="rate" data-ax="throttle" data-lv="weak"><span>throttle weak</span></div>
+      <div class="rate" data-ax="throttle" data-lv="strong"><span>throttle strong</span></div>
+      <div class="rate" data-ax="throttle" data-lv="tertiary"><span>throttle tertiary</span></div>
+      <div class="rate" data-ax="yaw" data-lv="weak"><span>yaw weak</span></div>
+      <div class="rate" data-ax="yaw" data-lv="strong"><span>yaw strong</span></div>
+      <div class="rate" data-ax="yaw" data-lv="tertiary"><span>yaw tertiary</span></div>
+    </div>
+    <div class="card">
+      <div class="lbl" style="text-align:left;margin:0 0 6px">speed (keys 1 / 5)</div>
+      <div class="speed"><button tabindex="-1" data-r="0.5">0.5&times;</button><button tabindex="-1" data-r="1" class="sel">1&times;</button></div>
+    </div>
+    <div class="card">
+      <table class="help-label">
+        <tr><td>W / S</td><td>small forward / backward</td></tr>
+        <tr><td>A / D</td><td>small turn left / right</td></tr>
+        <tr><td>&uarr; / &darr;</td><td>big forward / backward</td></tr>
+        <tr><td>&larr; / &rarr;</td><td>big turn left / right</td></tr>
+        <tr><td>I / K</td><td>tertiary forward / backward</td></tr>
+        <tr><td>J / L</td><td>tertiary turn left / right</td></tr>
+        <tr><td>X (hold)</td><td>unclear motion (bounces, up-down): no label</td></tr>
+        <tr><td>Space</td><td>pause / resume</td></tr>
+        <tr><td>Backspace</td><td>back 2 s (discard those 2 s)</td></tr>
+        <tr><td>R</td><td>restart clip (discard)</td></tr>
+        <tr><td>N, Enter</td><td>finish (twice before the end) &rarr; review</td></tr>
+        <tr><td>P</td><td>previous clip</td></tr>
+        <tr><td>Shift+X</td><td>face / can't use: skip whole clip</td></tr>
+      </table>
+      <table class="help-review">
+        <tr><td>Space</td><td>play / pause the replay (loops a selection)</td></tr>
+        <tr><td>click, drag</td><td>select chunks on the timeline (shift-click extends)</td></tr>
+        <tr><td>, / .</td><td>step one chunk back / forward</td></tr>
+        <tr><td>W S &uarr; &darr; I K</td><td>set throttle of the selection (or the chunk under the playhead)</td></tr>
+        <tr><td>A D &larr; &rarr; J L</td><td>set yaw of the selection</td></tr>
+        <tr><td>Q / E / 0</td><td>throttle 0 / yaw 0 / both 0</td></tr>
+        <tr><td>X</td><td>mark / unmark the selection unclear</td></tr>
+        <tr><td>Z</td><td>undo last correction</td></tr>
+        <tr><td>Esc</td><td>clear selection</td></tr>
+        <tr><td>Backspace</td><td>back 2 s</td></tr>
+        <tr><td>N, Enter</td><td>accept &amp; next clip</td></tr>
+        <tr><td>R</td><td>throw away and label again</td></tr>
+        <tr><td>P</td><td>previous clip (or pick one in the list)</td></tr>
+        <tr><td>Shift+X</td><td>skip whole clip</td></tr>
+      </table>
+    </div>
+    <div id="status"></div>
+  </aside>
+</main>
+<script>
+"use strict";
+const KEYS = ["KeyW", "KeyA", "KeyS", "KeyD", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "KeyX", "KeyI", "KeyJ", "KeyK", "KeyL"];
+const BIT = Object.fromEntries(KEYS.map((k, i) => [k, 1 << i]));   // W1 A2 S4 D8 Up16 Down32 Left64 Right128 X256 (unclear) I512 J1024 K2048 L4096
+// arrows = big (+-2), W/A/S/D = small (+-1), I/J/K/L = tertiary (+-3)  (key rule v3, 2026-10-25; clips 1-20 used
+// the same big/small keys). +-3 is a code for a third speed, not "faster than big": each clip's ratings give the speeds.
+const SET = { ArrowUp: ["throttle", 2], KeyW: ["throttle", 1], ArrowDown: ["throttle", -2], KeyS: ["throttle", -1],
+              ArrowLeft: ["yaw", 2], KeyA: ["yaw", 1], ArrowRight: ["yaw", -2], KeyD: ["yaw", -1],
+              KeyI: ["throttle", 3], KeyK: ["throttle", -3], KeyJ: ["yaw", 3], KeyL: ["yaw", -3] };
+const CHUNK = 0.6;
+const v = document.getElementById("v"), ov = document.getElementById("overlay"), tl = document.getElementById("tl");
+const $ = id => document.getElementById(id);
+let clips = [], idx = 0, held = 0, samples = [], events = [], rates = new Set(), rate = 1;
+let endedOnce = false, warnedSave = false, loadedAt = 0;
+let mode = "label";                 // "label": live key labelling; "review": replay + corrections
+let chunks = [], liveChunks = [], edits = [], undo = [], sel = null, dragFrom = null, lagInfo = null, lagS = 0;
+let reviewStartedAt = 0, warnedRate = false;
+const noRatings = () => ({ throttle: { weak: null, strong: null, tertiary: null }, yaw: { weak: null, strong: null, tertiary: null } });
+let ratings = noRatings();
+let keep = {};   // fields of the loaded file the page does not produce itself (e.g. magnitude_swap_*) - carried over on save
+
+// throttle: +forward / -backward; yaw: +left / -right. On one axis tertiary (+-3) wins over big (+-2) over small (+-1);
+// opposite keys on one level cancel (Up+Down -> 0 unless W or S is held).
+function axis(mask, levels) {   // levels: [[posKey, negKey, value], ...] in priority order
+  for (const [p, n, val] of levels) {
+    const b = (mask & BIT[p] ? 1 : 0) - (mask & BIT[n] ? 1 : 0);
+    if (b) return val * b;
+  }
+  return 0;
+}
+const thrOf = m => axis(m, [["KeyI", "KeyK", 3], ["ArrowUp", "ArrowDown", 2], ["KeyW", "KeyS", 1]]);
+const yawOf = m => axis(m, [["KeyJ", "KeyL", 3], ["ArrowLeft", "ArrowRight", 2], ["KeyA", "KeyD", 1]]);
+// a label value back to the key mask that shows it on the pads
+const KEY_OF = { throttle: { 3: "KeyI", 2: "ArrowUp", 1: "KeyW", "-1": "KeyS", "-2": "ArrowDown", "-3": "KeyK" },
+                 yaw: { 3: "KeyJ", 2: "ArrowLeft", 1: "KeyA", "-1": "KeyD", "-2": "ArrowRight", "-3": "KeyL" } };
+const maskOf = (t, y) => (BIT[KEY_OF.throttle[t]] || 0) | (BIT[KEY_OF.yaw[y]] || 0);
+
+function recording() { return mode === "label" && !v.paused && !v.ended && !v.seeking && v.readyState >= 2; }
+
+const fmt = x => x === null || x === undefined ? "–" : (x > 0 ? "+" : "") + x;
+function showMask(mask, t, y) {
+  document.querySelectorAll(".k").forEach(e => e.classList.toggle("on", !!(mask & BIT[e.dataset.k])));
+  $("thr").textContent = fmt(t); $("yaw").textContent = fmt(y);
+}
+function showKeys() { if (mode === "label") showMask(held, thrOf(held), yawOf(held)); }
+
+function status(msg, warn) { $("status").textContent = msg || ""; $("status").classList.toggle("warn", !!warn); }
+
+function setRate(r) {
+  rate = r; v.playbackRate = r;
+  document.querySelectorAll(".speed button").forEach(b => b.classList.toggle("sel", +b.dataset.r === r));
+}
+
+function setMode(m) {
+  mode = m;
+  $("main").classList.toggle("review", m === "review");
+  $("mode").textContent = m === "review" ? "REVIEW - check and correct" : "LABELLING";
+  $("hud").classList.toggle("show", m === "review");
+  if (m === "review") { held = 0; resizeTl(); } else showKeys();
+}
+
+function resetClip() {
+  samples = []; events = []; rates = new Set(); endedOnce = false; warnedSave = false;
+  chunks = []; liveChunks = []; edits = []; undo = []; sel = null; ratings = noRatings(); warnedRate = false;
+  renderRatings();
+}
+
+async function loadLag() {
+  try {
+    const r = await fetch("/api/reaction/latest");
+    if (!r.ok) throw new Error("none");
+    lagInfo = await r.json();
+    const p = lagInfo.median_press_lag_ms, q = lagInfo.median_release_lag_ms;
+    lagS = (p !== null && q !== null) ? (p + q) / 2000 : 0;
+    $("lag").textContent = `Reaction delay applied: ${Math.round(lagS * 1000)} ms (press ${Math.round(p)}, release ${Math.round(q)})`;
+    $("lag").classList.remove("warn");
+  } catch (e) {
+    lagInfo = null; lagS = 0;
+    $("lag").textContent = "No reaction test yet - do it first at /reaction";
+    $("lag").classList.add("warn");
+  }
+}
+
+async function loadClips() {
+  await loadLag();
+  const r = await fetch("/api/clips"); clips = await r.json();
+  const first = clips.findIndex(c => !c.reviewed);
+  idx = first < 0 ? clips.length : first;
+  open(idx);
+}
+
+function updateDone() {
+  const n = clips.filter(c => c.reviewed).length;
+  $("done").textContent = `${n} of ${clips.length} done`;
+  $("pick").innerHTML = clips.map((c, i) => `<option value="${i}"${i === idx ? " selected" : ""}>Clip ${i + 1}: ` +
+    (c.skipped ? "skipped" : c.reviewed ? (c.rated ? "done, speeds rated" : "done, speeds not rated") : c.labelled ? "draft" : "to do") +
+    "</option>").join("");
+}
+$("pick").addEventListener("change", ev => { const i = +ev.target.value; ev.target.blur(); v.pause(); open(i); });
+
+async function open(i) {
+  updateDone();
+  setMode("label");
+  if (i >= clips.length) {
+    idx = clips.length; v.removeAttribute("src"); v.load();
+    $("clipno").textContent = "All done";
+    ov.textContent = "All clips are labelled and reviewed.\nPress P to go back to a clip, or close the tab.";
+    ov.classList.remove("hidden"); return;
+  }
+  idx = Math.max(0, i); resetClip(); keep = {}; updateDone();
+  const c = clips[idx];
+  $("clipno").textContent = `Clip ${idx + 1} / ${clips.length}`;
+  v.src = `/clips/${c.clip}.mp4`; setRate(rate); loadedAt = Date.now();
+  status("");
+  if (c.labelled && !c.skipped) {
+    try {
+      const r = await fetch(`/api/label/${c.clip}`);
+      if (r.ok) {
+        const d = await r.json();
+        samples = d.samples || []; events = d.events || []; rates = new Set(d.playback_rates || []);
+        endedOnce = !!d.complete; liveChunks = d.chunks_live || d.chunks || []; chunks = clone(d.chunks || []);
+        edits = d.edits || [];
+        if (d.magnitude_ratings) for (const ax of ["throttle", "yaw"]) Object.assign(ratings[ax], d.magnitude_ratings[ax] || {});
+        keep = Object.fromEntries(Object.entries(d).filter(([k]) => k.startsWith("magnitude_swap")));
+        renderRatings();
+        startReview(false, d.reviewed === false ? "Saved draft (not yet accepted)." : "Saved label.");
+        return;
+      }
+    } catch (e) { /* fall through to labelling */ }
+  }
+  ov.textContent = (c.skipped ? "Previously skipped. " : "") + "Press Space to start";
+  ov.classList.remove("hidden");
+}
+
+const clone = x => JSON.parse(JSON.stringify(x));
+
+function pushSample() {
+  if (recording()) samples.push([+v.currentTime.toFixed(4), held, rate]);
+}
+
+function chunkAt(t) { return Math.min(chunks.length - 1, Math.max(0, Math.floor(t / CHUNK + 1e-9))); }
+
+function loop() {
+  pushSample();
+  const d = v.duration || 0;
+  $("time").textContent = `${v.currentTime.toFixed(1)} / ${d.toFixed(1)} s`;
+  $("bar").firstElementChild.style.width = d ? (100 * v.currentTime / d) + "%" : "0";
+  if (mode === "label") {
+    $("rec").textContent = recording() ? `recording (${rate}x)` : (v.ended ? "ended" : "paused - not recording");
+  } else {
+    // loop the selection while replaying
+    if (sel && !v.paused && v.currentTime >= (sel[1] + 1) * CHUNK) v.currentTime = sel[0] * CHUNK;
+    const c = chunks[chunkAt(v.currentTime)] || {};
+    if (c.unclear) { showMask(BIT.KeyX, null, null); $("hudv").textContent = "unclear (left out)"; }
+    else {
+      showMask(maskOf(c.throttle, c.yaw), c.throttle, c.yaw);
+      $("hudv").textContent = `throttle ${fmt(c.throttle)}   yaw ${fmt(c.yaw)}${c.edited ? "   (corrected)" : ""}`;
+    }
+    $("rec").textContent = v.paused ? "replay paused" : `replaying (${rate}x)`;
+    drawTl();
+  }
+  requestAnimationFrame(loop);
+}
+
+function keyEvent(type, code) {
+  events.push({ type, key: code, t: +v.currentTime.toFixed(4), wall_ms: Math.round(performance.now()),
+                playing: recording(), mask: held });
+}
+
+// Chunk labels from the held-key samples. Each sample's video time is moved earlier by the reaction delay
+// (wall-clock delay x the playback rate it was recorded at), so the label lines up with the motion that caused it.
+function chunkLabels(dur) {
+  const n = Math.round(dur / CHUNK), out = [];
+  for (let k = 0; k < n; k++) out.push({ k, n: 0, nx: 0, thr: {}, yaw: {}, ts: 0, ys: 0, tmin: Infinity, tmax: -Infinity });
+  for (const [t0, m, r] of samples) {
+    const t = t0 - lagS * (r || 1);
+    const k = Math.floor(t / CHUNK + 1e-9);
+    if (k < 0 || k >= n) continue;
+    const c = out[k], a = thrOf(m), b = yawOf(m);
+    c.n++; if (m & BIT.KeyX) c.nx++; c.thr[a] = (c.thr[a] || 0) + 1; c.yaw[b] = (c.yaw[b] || 0) + 1; c.ts += a; c.ys += b;
+    c.tmin = Math.min(c.tmin, t); c.tmax = Math.max(c.tmax, t);
+  }
+  // majority value; ties -> the larger magnitude (then the later key state is irrelevant)
+  const mode = h => {
+    let best = null, bn = -1;
+    for (const [val, cnt] of Object.entries(h)) {
+      const x = +val;
+      if (cnt > bn || (cnt === bn && Math.abs(x) > Math.abs(best))) { best = x; bn = cnt; }
+    }
+    return best;
+  };
+  // X held for at least half the chunk -> unclear: no value (the key values are kept as *_keys)
+  return out.map(c => c.n === 0 ? { k: c.k, throttle: null, yaw: null, n_samples: 0, coverage: 0 } : {
+    k: c.k, throttle: c.nx * 2 >= c.n ? null : mode(c.thr), yaw: c.nx * 2 >= c.n ? null : mode(c.yaw),
+    unclear: c.nx * 2 >= c.n, unclear_frac: +(c.nx / c.n).toFixed(3), throttle_keys: mode(c.thr), yaw_keys: mode(c.yaw),
+    throttle_mean: +(c.ts / c.n).toFixed(3), yaw_mean: +(c.ys / c.n).toFixed(3),
+    throttle_hist: c.thr, yaw_hist: c.yaw, n_samples: c.n,
+    coverage: +Math.min(1, (c.tmax - c.tmin + 1 / 60) / CHUNK).toFixed(3)
+  });
+}
+
+async function post(body) {
+  const c = clips[idx];
+  const r = await fetch(`/api/label/${c.clip}`, { method: "POST", headers: { "Content-Type": "application/json" },
+                                                body: JSON.stringify(body) });
+  if (!r.ok) throw new Error(await r.text());
+}
+
+function body(skipped, reviewed) {
+  const c = clips[idx], dur = v.duration || 60;
+  return {
+    ...keep,
+    clip: c.clip, skipped: !!skipped, reviewed: !!reviewed, complete: endedOnce, video_duration: dur,
+    saved_at: new Date().toISOString(), seconds_on_clip: Math.round((Date.now() - loadedAt) / 1000),
+    playback_rates: [...rates], key_bits: BIT,
+    key_rule: "v3: arrows big (+-2), W/A/S/D small (+-1), I/J/K/L tertiary (+-3)",
+    label_rule: "throttle +3 I, -3 K, +2 Up, -2 Down, +1 W, -1 S; yaw +3 J (left), -3 L (right), +2 Left, -2 Right, +1 A (left), -1 D (right); on an axis tertiary wins over big over small; big wins over small on an axis; opposite keys on a level cancel; X held = unclear (chunk value null when X is held for >= half its samples); chunk = majority over animation-frame samples with (t - reaction_lag_s * rate) in [0.6k, 0.6k+0.6); chunks = chunks_live after the review corrections in edits",
+    reaction_lag_s: lagS, reaction_test: lagInfo,
+    chunk_s: CHUNK, samples, events, chunks_live: skipped ? [] : liveChunks, chunks: skipped ? [] : chunks, edits,
+    n_chunks_labelled: skipped ? 0 : chunks.filter(x => x.throttle !== null).length,
+    n_chunks_corrected: skipped ? 0 : chunks.filter(x => x.edited).length,
+    n_chunks_unclear: skipped ? 0 : chunks.filter(x => x.unclear).length,
+    magnitude_ratings: ratings,
+    magnitude_ratings_scale: "per clip, 1 = very slow ... 5 = very fast; weak = the +-1 keys (W/A/S/D), strong = the +-2 keys (arrows), tertiary = the +-3 keys (I/J/K/L)"
+  };
+}
+
+// live labelling finished (clip ended, or N twice): save a draft at once, then replay for review
+async function finishLive() {
+  if (samples.length === 0) { status("Nothing recorded yet (press Space to play).", true); return; }
+  v.pause();
+  liveChunks = chunkLabels(v.duration || 60); chunks = clone(liveChunks); edits = []; undo = [];
+  try { await post(body(false, false)); clips[idx].labelled = true; clips[idx].skipped = false; }
+  catch (e) { status("DRAFT SAVE FAILED: " + e.message + " (is serve.py running?)", true); }
+  startReview(true, "Draft saved.");
+}
+
+function startReview(autoplay, msg) {
+  setMode("review"); sel = null; reviewStartedAt = Date.now(); renderRatings();
+  v.currentTime = 0;
+  if (autoplay) {
+    ov.textContent = "Replaying with your labels"; ov.classList.remove("hidden");
+    setTimeout(() => { if (mode === "review") { ov.classList.add("hidden"); v.play(); } }, 900);
+  } else {
+    ov.textContent = msg + "\nSpace to replay with your labels. Enter to accept, R to label again.";
+    ov.classList.remove("hidden");
+  }
+  status(msg + " Check the replay; correct anything that is off, then Enter.");
+}
+
+function missingRatings() {
+  const miss = [];
+  for (const ax of ["throttle", "yaw"]) for (const [lv, m] of [["weak", 1], ["strong", 2], ["tertiary", 3]])
+    if (ratings[ax][lv] === null && chunks.some(c => !c.unclear && Math.abs(c[ax] || 0) === m)) miss.push(`${ax} ${lv}`);
+  return miss;
+}
+function renderRatings() {
+  const miss = mode === "review" ? missingRatings() : [];
+  document.querySelectorAll(".rate").forEach(row => {
+    const ax = row.dataset.ax, lv = row.dataset.lv;
+    if (row.children.length === 1) for (let r = 1; r <= 5; r++) {
+      const b = document.createElement("button"); b.textContent = r; b.tabIndex = -1; b.dataset.r = r;
+      b.addEventListener("click", () => { ratings[ax][lv] = ratings[ax][lv] === r ? null : r; b.blur(); renderRatings(); });
+      row.appendChild(b);
+    }
+    row.querySelectorAll("button").forEach(b => b.classList.toggle("sel", +b.dataset.r === ratings[ax][lv]));
+    row.classList.toggle("need", miss.includes(`${ax} ${lv}`));
+  });
+}
+
+async function accept() {
+  v.pause();
+  const miss = missingRatings();
+  if (miss.length && !warnedRate) {
+    warnedRate = true; renderRatings();
+    return status(`Rate this clip's speeds first: ${miss.join(", ")} (Enter again to accept without).`, true);
+  }
+  try {
+    await post(body(false, true));
+    clips[idx].labelled = true; clips[idx].reviewed = true; clips[idx].skipped = false;
+    clips[idx].rated = ["throttle", "yaw"].some(ax => Object.values(ratings[ax]).some(r => r !== null));
+    const n = chunks.filter(x => x.edited).length;
+    open(idx + 1); status(`Clip saved${n ? ` (${n} chunks corrected)` : ""}.`);
+  } catch (e) { status("SAVE FAILED: " + e.message + " (is serve.py running?)", true); }
+}
+
+async function skip() {
+  v.pause();
+  try {
+    await post(body(true, true));
+    clips[idx].labelled = true; clips[idx].reviewed = true; clips[idx].skipped = true;
+    open(idx + 1); status("Clip skipped.");
+  } catch (e) { status("SAVE FAILED: " + e.message + " (is serve.py running?)", true); }
+}
+
+// ---------- corrections ----------
+function target() {
+  if (sel) return [sel[0], sel[1]];
+  const k = chunkAt(v.currentTime); return [k, k];
+}
+function setValue(lanes, value) {
+  if (!chunks.length) return;
+  const [a, b] = target();
+  const before = [];
+  for (let k = a; k <= b; k++) before.push(clone(chunks[k]));
+  undo.push({ a, before });
+  for (let k = a; k <= b; k++) {
+    const c = chunks[k];
+    if (c.unclear) {   // setting a value un-marks an unclear chunk; restore what it had before
+      const pre = c.pre_unclear || {};
+      c.throttle = pre.throttle ?? c.throttle_keys ?? 0; c.yaw = pre.yaw ?? c.yaw_keys ?? 0; c.unclear = false;
+    }
+    for (const lane of lanes) {
+      if (c[lane] === value && c.edited) continue;
+      c[lane] = value; c.edited = true;
+    }
+    if (c.throttle === null) c.throttle = 0;   // a chunk with no live samples gets 0 on the other axis
+    if (c.yaw === null) c.yaw = 0;
+    c.coverage = 1;
+  }
+  edits.push({ k0: a, k1: b, lanes, value, wall: new Date().toISOString() });
+  const t = lanes.length === 2 ? "throttle and yaw" : lanes[0];
+  status(`Chunks ${a + 1}${b > a ? "-" + (b + 1) : ""}: ${t} set to ${fmt(value)}.`);
+  renderRatings();
+}
+// X in review: mark the selection unclear (no value), or un-mark it if it is all unclear already
+function toggleUnclear() {
+  if (!chunks.length) return;
+  const [a, b] = target();
+  const before = [];
+  for (let k = a; k <= b; k++) before.push(clone(chunks[k]));
+  undo.push({ a, before });
+  const all = before.every(c => c.unclear);
+  for (let k = a; k <= b; k++) {
+    const c = chunks[k];
+    if (all) {
+      const pre = c.pre_unclear || {};
+      c.throttle = pre.throttle ?? c.throttle_keys ?? 0; c.yaw = pre.yaw ?? c.yaw_keys ?? 0; c.unclear = false;
+    } else if (!c.unclear) {
+      c.pre_unclear = { throttle: c.throttle, yaw: c.yaw }; c.throttle = null; c.yaw = null; c.unclear = true;
+    }
+    c.edited = true; c.coverage = 1;
+  }
+  edits.push({ k0: a, k1: b, unclear: !all, wall: new Date().toISOString() });
+  status(`Chunks ${a + 1}${b > a ? "-" + (b + 1) : ""}: ${all ? "no longer unclear" : "marked unclear (left out)"}.`);
+  renderRatings();
+}
+function undoLast() {
+  const u = undo.pop();
+  if (!u) return status("Nothing to undo.");
+  u.before.forEach((c, i) => { chunks[u.a + i] = c; });
+  edits.push({ undo: true, k0: u.a, k1: u.a + u.before.length - 1, wall: new Date().toISOString() });
+  status("Undone."); renderRatings();
+}
+
+// ---------- timeline ----------
+const LANES = [["throttle", "throttle"], ["yaw", "yaw"]];
+const PADL = 62;
+function css(n) { return getComputedStyle(document.documentElement).getPropertyValue(n).trim(); }
+function resizeTl() {
+  const r = tl.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+  tl.width = Math.max(1, Math.round(r.width * dpr)); tl.height = Math.round(78 * dpr);
+}
+function drawTl() {
+  if (!chunks.length) return;
+  const dpr = window.devicePixelRatio || 1, W = tl.width / dpr, H = 78;
+  const g = tl.getContext("2d"); g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  g.clearRect(0, 0, W, H);
+  const n = chunks.length, cw = (W - PADL) / n, laneH = 26, top = 4;
+  const col = { pos: css("--pos"), neg: css("--neg"), idle: css("--idle"), ink2: css("--ink2"), sel: css("--sel"), head: css("--head"), line: css("--line"), warn: css("--warn") };
+  g.font = "12px system-ui, sans-serif"; g.textBaseline = "middle";
+  LANES.forEach(([key, name], li) => {
+    const y = top + li * (laneH + 6);
+    g.fillStyle = col.ink2; g.fillText(name, 0, y + laneH / 2);
+    for (let k = 0; k < n; k++) {
+      const val = chunks[k][key], x = PADL + k * cw;
+      if (chunks[k].unclear) {
+        g.save(); g.beginPath(); g.rect(x + 0.5, y, Math.max(1, cw - 1), laneH); g.clip();
+        g.strokeStyle = col.warn; g.lineWidth = 1.5;
+        for (let d = -laneH; d < cw + laneH; d += 5) { g.beginPath(); g.moveTo(x + d, y + laneH); g.lineTo(x + d + laneH, y); g.stroke(); }
+        g.restore();
+        if (chunks[k].edited) { g.fillStyle = col.sel; g.beginPath(); g.arc(x + cw / 2, y + laneH - 4, Math.min(2.5, cw / 3), 0, 7); g.fill(); }
+        continue;
+      }
+      if (val === null || val === undefined) { g.fillStyle = col.line; g.globalAlpha = 0.35; }
+      else if (val === 0) { g.fillStyle = col.idle; g.globalAlpha = 1; }
+      else { g.fillStyle = val > 0 ? col.pos : col.neg; g.globalAlpha = Math.abs(val) === 1 ? 0.42 : 1; }
+      g.fillRect(x + 0.5, y, Math.max(1, cw - 1), laneH);
+      g.globalAlpha = 1;
+      if (Math.abs(val) === 3) { g.fillStyle = "#fff"; g.fillRect(x + 0.5, y + laneH / 2 - 1.5, Math.max(1, cw - 1), 3); }
+      if (chunks[k].edited) { g.fillStyle = col.sel; g.beginPath(); g.arc(x + cw / 2, y + laneH - 4, Math.min(2.5, cw / 3), 0, 7); g.fill(); }
+    }
+  });
+  // time ticks every 10 s
+  g.fillStyle = col.ink2; g.textBaseline = "top";
+  const yT = top + 2 * (laneH + 6) - 2;
+  for (let s = 0; s <= n * CHUNK + 1e-6; s += 10) { const x = PADL + s / CHUNK * cw; g.fillRect(x, yT, 1, 4); g.fillText(`${s}s`, x + 4, yT); }
+  if (sel) {
+    g.strokeStyle = col.sel; g.lineWidth = 2;
+    g.strokeRect(PADL + sel[0] * cw + 1, top - 2, (sel[1] - sel[0] + 1) * cw - 2, 2 * laneH + 10);
+  }
+  const xh = PADL + v.currentTime / CHUNK * cw;
+  g.fillStyle = col.head; g.fillRect(xh - 1, 0, 2, top + 2 * laneH + 8);
+}
+function chunkFromX(ev) {
+  const r = tl.getBoundingClientRect(), n = chunks.length, cw = (r.width - PADL) / n;
+  return Math.max(0, Math.min(n - 1, Math.floor((ev.clientX - r.left - PADL) / cw)));
+}
+tl.addEventListener("pointerdown", ev => {
+  if (mode !== "review" || !chunks.length) return;
+  tl.setPointerCapture(ev.pointerId);
+  const k = chunkFromX(ev);
+  dragFrom = ev.shiftKey && sel ? (k >= sel[0] ? sel[0] : sel[1]) : k;
+  sel = [Math.min(dragFrom, k), Math.max(dragFrom, k)];
+  v.pause(); v.currentTime = sel[0] * CHUNK + 0.001;
+});
+tl.addEventListener("pointermove", ev => {
+  if (dragFrom === null) return;
+  const k = chunkFromX(ev); sel = [Math.min(dragFrom, k), Math.max(dragFrom, k)];
+});
+tl.addEventListener("pointerup", () => {
+  if (dragFrom === null) return;
+  dragFrom = null;
+  status(`Selected ${(sel[1] - sel[0] + 1)} chunk${sel[1] > sel[0] ? "s" : ""} (${(sel[0] * CHUNK).toFixed(1)}-${((sel[1] + 1) * CHUNK).toFixed(1)} s). Space replays it; a key sets its value.`);
+});
+window.addEventListener("resize", () => { if (mode === "review") resizeTl(); });
+
+// ---------- transport ----------
+function togglePlay() {
+  if (idx >= clips.length) return;
+  if (mode === "review") {
+    if (v.paused) { if (v.ended) v.currentTime = sel ? sel[0] * CHUNK : 0; v.play(); ov.classList.add("hidden"); }
+    else v.pause();
+    return;
+  }
+  if (v.ended) return status("Clip ended.");
+  if (v.paused) { v.play(); ov.classList.add("hidden"); rates.add(rate); }
+  else { v.pause(); ov.textContent = "Paused (not recording) - Space to resume"; ov.classList.remove("hidden"); }
+}
+
+function restart() {
+  if (idx >= clips.length) return;
+  v.pause(); v.currentTime = 0; resetClip(); setMode("label");
+  ov.textContent = "Labels discarded - Space to start labelling again"; ov.classList.remove("hidden");
+  status("Restarted.");
+}
+
+// Backspace: go back 2 s. While labelling, the labels recorded from there on are discarded and the
+// playing/paused state is kept; in review it only moves the playhead.
+function rewind() {
+  if (idx >= clips.length) return;
+  const from = v.currentTime, to = Math.max(0, from - 2), wasEnded = v.ended;
+  if (mode === "label") {
+    samples = samples.filter(([t]) => t < to);
+    events.push({ type: "rewind", from: +from.toFixed(4), to: +to.toFixed(4), wall_ms: Math.round(performance.now()) });
+    endedOnce = false; warnedSave = false;
+  }
+  v.currentTime = to;
+  if (mode === "label" && wasEnded) { ov.textContent = "Back 2 s - Space to resume"; ov.classList.remove("hidden"); }
+  status(`Back to ${to.toFixed(1)} s.`);
+}
+
+function step(d) {
+  if (!chunks.length) return;
+  v.pause();
+  const k = Math.max(0, Math.min(chunks.length - 1, chunkAt(v.currentTime) + d));
+  v.currentTime = k * CHUNK + 0.001; sel = null;
+}
+
+window.addEventListener("keydown", e => {
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (mode === "review") {
+    if (SET[e.code]) { e.preventDefault(); if (!e.repeat) setValue([SET[e.code][0]], SET[e.code][1]); return; }
+    if (e.code === "Space") { e.preventDefault(); if (!e.repeat) togglePlay(); return; }
+    if (e.repeat) return;
+    switch (e.code) {
+      case "KeyQ": setValue(["throttle"], 0); break;
+      case "KeyE": setValue(["yaw"], 0); break;
+      case "Digit0": case "Numpad0": setValue(["throttle", "yaw"], 0); break;
+      case "KeyZ": undoLast(); break;
+      case "Escape": sel = null; status(""); break;
+      case "Comma": step(-1); break;
+      case "Period": step(1); break;
+      case "Backspace": e.preventDefault(); rewind(); break;
+      case "KeyN": case "Enter": case "NumpadEnter": e.preventDefault(); accept(); break;
+      case "KeyR": restart(); break;
+      case "KeyP": if (idx > 0) open(idx - 1); break;
+      case "KeyX": if (e.shiftKey) skip(); else toggleUnclear(); break;
+      case "Digit1": case "Numpad1": setRate(1); break;
+      case "Digit5": case "Numpad5": setRate(0.5); break;
+    }
+    return;
+  }
+  if (e.code === "KeyX" && e.shiftKey) { e.preventDefault(); if (!e.repeat) skip(); return; }
+  if (BIT[e.code] !== undefined) {
+    e.preventDefault();
+    if (!e.repeat && !(held & BIT[e.code])) { held |= BIT[e.code]; keyEvent("down", e.code); pushSample(); showKeys(); }
+    return;
+  }
+  if (e.code === "Space") { e.preventDefault(); if (!e.repeat) togglePlay(); return; }
+  if (e.repeat) return;
+  switch (e.code) {
+    case "KeyR": restart(); break;
+    case "Backspace": e.preventDefault(); rewind(); break;
+    case "KeyN": case "Enter": case "NumpadEnter":
+      e.preventDefault();
+      if (!endedOnce && !warnedSave) { warnedSave = true; status("Clip not finished. Press N again to finish here and review.", true); break; }
+      finishLive(); break;
+    case "KeyP": if (idx > 0) open(idx - 1); break;
+    case "Digit1": case "Numpad1": setRate(1); if (!v.paused) rates.add(1); break;
+    case "Digit5": case "Numpad5": setRate(0.5); if (!v.paused) rates.add(0.5); break;
+  }
+}, { capture: true });
+
+window.addEventListener("keyup", e => {
+  if (mode !== "label") return;
+  if (BIT[e.code] !== undefined) {
+    e.preventDefault();
+    if (held & BIT[e.code]) { held &= ~BIT[e.code]; keyEvent("up", e.code); pushSample(); showKeys(); }
+  }
+}, { capture: true });
+
+// window loses focus -> release everything (avoids stuck keys) and pause
+window.addEventListener("blur", () => {
+  if (mode === "label") {
+    for (const k of KEYS) if (held & BIT[k]) { held &= ~BIT[k]; keyEvent("up", k); }
+    showKeys();
+    if (!v.paused && !v.ended) togglePlay();
+  } else v.pause();
+});
+window.addEventListener("wheel", e => e.preventDefault(), { passive: false });
+
+v.addEventListener("ended", () => {
+  if (mode === "label") { endedOnce = true; finishLive(); return; }
+  ov.textContent = "End of replay - Enter to accept, Space to replay, or correct on the timeline";
+  ov.classList.remove("hidden");
+});
+v.addEventListener("error", () => status("Video failed to load: " + (clips[idx] || {}).clip, true));
+document.querySelectorAll(".speed button").forEach(b => b.addEventListener("click", ev => {
+  setRate(+b.dataset.r); if (mode === "label" && !v.paused) rates.add(rate); b.blur();
+}));
+window.addEventListener("focus", () => { if (mode === "label" && !recording()) loadLag(); });
+
+showKeys(); requestAnimationFrame(loop);
+loadClips().catch(e => { ov.textContent = "Could not reach serve.py: " + e.message; });
+</script>
+</body>
+</html>

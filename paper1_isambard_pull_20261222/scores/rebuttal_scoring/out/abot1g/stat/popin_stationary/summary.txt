@@ -1,0 +1,6 @@
+conjuration detector (rtdetr) on 32 clips in /projects/u6ye/rebuttal_scoring/stationary_abot
+
+system       clips  flagged   rate   scenes
+abot            32        0   0.00   []
+
+TOTAL flagged: 0 / 32  (0.000)

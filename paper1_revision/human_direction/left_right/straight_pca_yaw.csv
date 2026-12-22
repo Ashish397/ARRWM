@@ -1,0 +1,4 @@
+state,windows,rides,median_pca_yaw,ci,pct_right
+stationary,28681,821,-0.0,"(np.float64(-0.0), np.float64(-0.0))",39.5
+forward,11164,842,0.021,"(np.float64(0.02), np.float64(0.03))",57.7
+reverse,136,89,-0.005,"(np.float64(-0.01), np.float64(-0.0))",36.8

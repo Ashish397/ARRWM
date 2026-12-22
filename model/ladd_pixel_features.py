@@ -96,7 +96,7 @@ __all__ = [
 # never drift apart.
 SUPPORTED_PIXEL_FEATURE_SOURCES = ("pixgan", "dinov2", "vgg", "rn50")
 SUPPORTED_PIXEL_INPUT_FILTERS = (
-    "none", "dc", "swt", "dc_grad_hp", "raw_grad_hp",
+    "none", "dc", "swt", "dc_grad_hp", "raw_grad_hp", "dcstd_grad_hp", "dcstd", "dcstd_grad_bp64",
 )
 
 _IMAGENET_MEAN = (0.485, 0.456, 0.406)
@@ -900,6 +900,7 @@ class LaddPixelFeatureSource(nn.Module):
         grid_jitter: int = 8,
         input_filter: str = "none",
         swt_strength: float = 1.0,
+        multiscale: int = 1,
         device: Optional[torch.device] = None,
         dtype: torch.dtype = torch.float32,
     ):
@@ -972,6 +973,19 @@ class LaddPixelFeatureSource(nn.Module):
             self._size_multiple = max(self._tap_strides)
             self.variant = "vgg16:" + ",".join(names)
             self.encoder_pretrained = bool(self.encoder.pretrained)
+            if int(multiscale) in (2, 3):
+                # 2026-12-07 (opt-in ``ladd_pixel_multiscale=2|3``): the same shallow taps are ALSO computed on
+                # anti-aliased 2x (and, for 3, 4x) downsamples of the crop, so the orderless statistic sees structure
+                # at 2x / 4x the shallow taps' receptive field without adding the phase-sensitive relu3_3 tap. Each
+                # scale's taps get their own LayerNorm/Linear embeds (appended after the full-resolution taps).
+                _c0, _s0 = list(self._tap_channels), list(self._tap_strides)
+                self._tap_channels, self._tap_strides = [], []
+                for _lv in range(int(multiscale)):
+                    self._tap_channels += _c0
+                    self._tap_strides += [(2 ** _lv) * int(t) for t in _s0]
+                self.variant += ",x2" if int(multiscale) == 2 else ",x2,x4"
+            elif int(multiscale) != 1:
+                raise ValueError(f"LaddPixelFeatureSource: multiscale must be 1, 2 or 3; got {multiscale!r}.")
             self.pooled_readout = LaddPixelStatHead(
                 self._tap_channels,
                 proj_dim=int(vgg_stat_proj_dim),
@@ -1021,6 +1035,9 @@ class LaddPixelFeatureSource(nn.Module):
             self._size_multiple = _DINO_PATCH
             self.variant = str(dino_variant)
 
+        self.multiscale = int(multiscale)
+        if self.multiscale != 1 and source != "vgg":
+            raise ValueError("LaddPixelFeatureSource: multiscale=2 is implemented for source='vgg' only.")
         self.tap_indices = list(range(len(self._tap_channels)))
         # Requested by the researcher and enforced here rather than
         # left to the caller: an encoder that silently arrives frozen
@@ -1317,9 +1334,35 @@ class LaddPixelFeatureSource(nn.Module):
         """
         if self.input_filter == "none":
             return x
-        if self.input_filter != "raw_grad_hp":
+        if self.input_filter in ("dcstd_grad_hp", "dcstd", "dcstd_grad_bp64"):
+            # 2026-12-07 GAN fix (opt-in): D judges texture only. Per image, remove the per-channel spatial mean AND
+            # divide by the image's own std (one std over all channels and pixels, so colour relations are kept), then
+            # rescale to a fixed std (0.2 in [0,1] units) around the midpoint. D can no longer see exposure or global
+            # contrast, and the autograd Jacobian of this normalisation annihilates per-channel DC and global-scale
+            # cotangents; for ``dcstd_grad_hp`` the high-pass backward projection below is then applied as for
+            # ``dc_grad_hp``. ``dcstd`` stops here: that projection (I - B3 lowpass) passes only ~2-8% of the
+            # cotangent in the 16-32 px band, i.e. it blocks exactly the mid-scale structure the generator lacks, and
+            # the normalisation already removes the exposure/contrast directions it was protecting.
+            _xc = x - x.mean(dim=(-2, -1), keepdim=True)
+            _sd = _xc.flatten(1).std(dim=1).clamp_min(1.0e-3).view(-1, 1, 1, 1)
+            _s0 = 0.2 if float(midpoint) == 0.5 else 0.4
+            x = _xc / _sd * _s0 + float(midpoint)
+            if self.input_filter == "dcstd":
+                return x
+            if self.input_filter == "dcstd_grad_bp64":
+                # Same forward view as ``dcstd``. Backward: an EXACT FFT mask removes only cotangent wavelengths
+                # longer than 64 px (radial frequency < 1/64 cycles/px: local exposure blobs / layout, which the
+                # generator does not lack), and passes everything from 64 px down to 2 px unchanged, so the mid-scale
+                # (8-32 px) structure request reaches the generator.
+                _H, _W = int(x.shape[-2]), int(x.shape[-1])
+                _fy = torch.fft.fftfreq(_H, device=x.device)[:, None]
+                _fx = torch.fft.fftfreq(_W, device=x.device)[None, :]
+                _lowm = (((_fy ** 2 + _fx ** 2).sqrt()) < (1.0 / 64.0)).to(torch.float32)
+                _low = torch.fft.ifft2(torch.fft.fft2(x.float()) * _lowm).real.to(x.dtype)
+                return (x - _low) + _low.detach()
+        elif self.input_filter != "raw_grad_hp":
             x = x - x.mean(dim=(-2, -1), keepdim=True) + float(midpoint)
-        if self.input_filter in ("swt", "dc_grad_hp", "raw_grad_hp"):
+        if self.input_filter in ("swt", "dc_grad_hp", "raw_grad_hp", "dcstd_grad_hp"):
             kernel = self._swt_lowpass.to(device=x.device, dtype=x.dtype)
             kernel = kernel.expand(int(x.shape[1]), 1, 5, 5)
             low = F.conv2d(F.pad(x, (2, 2, 2, 2), mode="reflect"),
@@ -1327,7 +1370,7 @@ class LaddPixelFeatureSource(nn.Module):
             detail = x - low
             if self.input_filter == "swt" and self.swt_strength > 0.0:
                 x = x + self.swt_strength * detail
-            elif self.input_filter in ("dc_grad_hp", "raw_grad_hp"):
+            elif self.input_filter in ("dc_grad_hp", "raw_grad_hp", "dcstd_grad_hp"):
                 # The extra projection makes the global-DC guarantee exact
                 # even with reflect-padding boundary weights: the backward
                 # signal of this branch has zero spatial sum by construction.
@@ -1372,6 +1415,15 @@ class LaddPixelFeatureSource(nn.Module):
 
         if self.source in ("pixgan", "vgg", "rn50"):
             maps = self.encoder(x)
+            if getattr(self, "multiscale", 1) > 1:
+                # anti-aliased 2x downsamples: separable [1,3,3,1]/8 blur, stride 2, reflect padding, applied
+                # repeatedly (x2, then x4 for multiscale=3)
+                _k = x.new_tensor([1.0, 3.0, 3.0, 1.0]) / 8.0
+                _k = (_k[:, None] * _k[None, :]).view(1, 1, 4, 4).expand(int(x.shape[1]), 1, 4, 4)
+                maps, xs = list(maps), x
+                for _lv in range(1, int(self.multiscale)):
+                    xs = F.conv2d(F.pad(xs, (1, 1, 1, 1), mode="reflect"), _k, stride=2, groups=int(x.shape[1]))
+                    maps += list(self.encoder(xs))
         else:
             maps = self.encoder.get_intermediate_layers(
                 x, n=self.dino_taps, reshape=True, norm=True,
@@ -1534,6 +1586,7 @@ def build_pixel_feature_source(
         grid_jitter=int(g("ladd_pixel_grid_jitter", 8)),
         input_filter=str(g("ladd_pixel_input_filter", "none")),
         swt_strength=float(g("ladd_pixel_swt_strength", 1.0)),
+        multiscale=int(g("ladd_pixel_multiscale", 1)),
         device=device,
         dtype=dtype,
     )

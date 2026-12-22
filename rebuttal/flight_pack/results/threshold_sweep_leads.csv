@@ -1,0 +1,169 @@
+varied,factor,model,lead,lo,hi,sig
+sty,0.75,minWM,-0.8,-15.0,13.3,False
+sty,0.75,Yume,24.2,15.0,33.8,True
+sty,0.75,WorldCam*,30.8,19.6,41.3,True
+sty,0.75,LingBot v2,33.8,23.3,44.2,True
+sty,0.75,Astra*,40.0,30.8,49.2,True
+sty,0.75,ABot,42.1,32.1,52.1,True
+sty,0.75,MG3*,9.2,-2.5,21.2,False
+sty,0.75,MG2,52.9,43.3,62.1,True
+sty,0.875,minWM,0.0,-15.0,14.6,False
+sty,0.875,Yume,24.2,15.0,33.8,True
+sty,0.875,WorldCam*,25.8,15.0,35.8,True
+sty,0.875,LingBot v2,34.6,23.3,44.6,True
+sty,0.875,Astra*,41.7,32.1,50.4,True
+sty,0.875,ABot,42.9,33.3,52.5,True
+sty,0.875,MG3*,10.8,-1.2,23.3,False
+sty,0.875,MG2,54.2,44.6,64.2,True
+submitted,1.0,minWM,0.4,-13.8,15.4,False
+submitted,1.0,Yume,24.6,15.0,34.6,True
+submitted,1.0,WorldCam*,25.8,15.8,35.8,True
+submitted,1.0,LingBot v2,35.0,24.2,45.4,True
+submitted,1.0,Astra*,42.5,32.5,51.7,True
+submitted,1.0,ABot,43.8,33.8,53.8,True
+submitted,1.0,MG3*,11.2,-1.2,23.8,False
+submitted,1.0,MG2,55.0,45.0,65.0,True
+sty,1.125,minWM,0.0,-14.6,15.0,False
+sty,1.125,Yume,24.6,15.0,34.6,True
+sty,1.125,WorldCam*,25.8,15.0,36.2,True
+sty,1.125,LingBot v2,35.0,24.2,46.2,True
+sty,1.125,Astra*,42.5,32.9,52.1,True
+sty,1.125,ABot,43.8,33.3,53.3,True
+sty,1.125,MG3*,11.2,-0.4,23.3,False
+sty,1.125,MG2,55.0,44.6,65.0,True
+sty,1.25,minWM,0.0,-15.0,14.6,False
+sty,1.25,Yume,24.6,14.6,34.2,True
+sty,1.25,WorldCam*,25.8,15.0,36.2,True
+sty,1.25,LingBot v2,35.0,24.2,45.8,True
+sty,1.25,Astra*,42.5,32.9,51.7,True
+sty,1.25,ABot,43.8,33.8,53.8,True
+sty,1.25,MG3*,11.2,-0.4,23.3,False
+sty,1.25,MG2,55.0,45.0,65.0,True
+unc,0.75,minWM,-1.2,-16.2,12.9,False
+unc,0.75,Yume,23.3,13.8,33.3,True
+unc,0.75,WorldCam*,24.6,13.8,35.0,True
+unc,0.75,LingBot v2,34.6,23.8,45.0,True
+unc,0.75,Astra*,41.7,31.7,51.7,True
+unc,0.75,ABot,43.8,33.8,53.8,True
+unc,0.75,MG3*,12.5,0.4,25.0,True
+unc,0.75,MG2,53.3,43.3,63.7,True
+unc,0.875,minWM,-0.8,-15.8,14.6,False
+unc,0.875,Yume,23.3,13.8,33.3,True
+unc,0.875,WorldCam*,24.6,13.8,34.6,True
+unc,0.875,LingBot v2,34.2,23.3,44.6,True
+unc,0.875,Astra*,41.2,31.7,50.8,True
+unc,0.875,ABot,43.3,32.9,52.9,True
+unc,0.875,MG3*,10.8,-1.2,23.3,False
+unc,0.875,MG2,53.8,43.8,63.7,True
+unc,1.125,minWM,0.4,-14.6,15.4,False
+unc,1.125,Yume,24.6,15.0,34.2,True
+unc,1.125,WorldCam*,25.4,14.6,35.8,True
+unc,1.125,LingBot v2,34.6,23.8,45.0,True
+unc,1.125,Astra*,41.7,32.1,50.8,True
+unc,1.125,ABot,43.8,33.3,53.3,True
+unc,1.125,MG3*,10.4,-0.8,22.5,False
+unc,1.125,MG2,54.6,44.2,65.0,True
+unc,1.25,minWM,0.8,-13.3,15.4,False
+unc,1.25,Yume,25.0,15.0,34.6,True
+unc,1.25,WorldCam*,25.8,15.0,35.8,True
+unc,1.25,LingBot v2,34.6,23.8,45.4,True
+unc,1.25,Astra*,42.1,32.9,50.4,True
+unc,1.25,ABot,44.2,33.8,55.0,True
+unc,1.25,MG3*,10.8,-1.2,22.9,False
+unc,1.25,MG2,55.0,44.6,65.0,True
+cons,0.75,minWM,2.1,-11.7,15.8,False
+cons,0.75,Yume,24.2,14.6,33.8,True
+cons,0.75,WorldCam*,24.2,12.5,35.0,True
+cons,0.75,LingBot v2,35.4,25.4,45.4,True
+cons,0.75,Astra*,43.8,34.2,52.5,True
+cons,0.75,ABot,45.0,35.4,55.0,True
+cons,0.75,MG3*,12.9,1.2,24.2,True
+cons,0.75,MG2,55.4,45.4,64.6,True
+cons,0.875,minWM,0.8,-13.8,15.0,False
+cons,0.875,Yume,24.2,14.6,33.8,True
+cons,0.875,WorldCam*,24.2,12.5,35.0,True
+cons,0.875,LingBot v2,35.4,24.6,46.2,True
+cons,0.875,Astra*,42.5,32.5,52.5,True
+cons,0.875,ABot,43.8,34.6,53.8,True
+cons,0.875,MG3*,11.7,0.0,23.8,False
+cons,0.875,MG2,55.0,45.0,65.0,True
+cons,1.125,minWM,0.0,-14.2,14.6,False
+cons,1.125,Yume,24.2,15.0,33.8,True
+cons,1.125,WorldCam*,25.0,14.6,34.6,True
+cons,1.125,LingBot v2,35.4,24.6,45.8,True
+cons,1.125,Astra*,42.1,32.1,50.8,True
+cons,1.125,ABot,42.9,32.9,52.5,True
+cons,1.125,MG3*,10.4,-1.7,22.5,False
+cons,1.125,MG2,54.6,44.2,64.6,True
+cons,1.25,minWM,-0.8,-15.4,13.3,False
+cons,1.25,Yume,25.4,16.7,34.6,True
+cons,1.25,WorldCam*,24.2,13.8,33.8,True
+cons,1.25,LingBot v2,34.6,24.6,44.6,True
+cons,1.25,Astra*,41.7,32.5,50.4,True
+cons,1.25,ABot,42.1,32.1,51.7,True
+cons,1.25,MG3*,10.0,-2.1,22.1,False
+cons,1.25,MG2,55.0,45.4,64.6,True
+B,0.75,minWM,1.2,-13.8,15.4,False
+B,0.75,Yume,24.6,15.0,34.6,True
+B,0.75,WorldCam*,24.6,13.3,34.2,True
+B,0.75,LingBot v2,37.1,26.2,47.1,True
+B,0.75,Astra*,40.4,30.4,49.6,True
+B,0.75,ABot,44.2,33.3,55.4,True
+B,0.75,MG3*,11.7,-0.4,23.8,False
+B,0.75,MG2,52.9,42.5,63.3,True
+B,0.875,minWM,-0.8,-15.8,13.3,False
+B,0.875,Yume,22.9,12.9,32.5,True
+B,0.875,WorldCam*,24.6,13.8,34.6,True
+B,0.875,LingBot v2,34.2,23.8,45.4,True
+B,0.875,Astra*,40.8,31.7,50.0,True
+B,0.875,ABot,44.2,33.8,55.0,True
+B,0.875,MG3*,10.4,-2.1,23.3,False
+B,0.875,MG2,53.3,42.9,63.3,True
+B,1.125,minWM,0.0,-15.8,15.8,False
+B,1.125,Yume,25.4,15.8,35.0,True
+B,1.125,WorldCam*,26.2,15.4,36.2,True
+B,1.125,LingBot v2,35.8,24.6,46.7,True
+B,1.125,Astra*,43.3,33.3,52.9,True
+B,1.125,ABot,43.8,33.8,53.8,True
+B,1.125,MG3*,12.1,0.0,25.0,False
+B,1.125,MG2,56.2,45.8,66.2,True
+B,1.25,minWM,0.0,-15.4,15.8,False
+B,1.25,Yume,25.8,15.4,35.8,True
+B,1.25,WorldCam*,27.1,16.7,36.7,True
+B,1.25,LingBot v2,35.4,25.0,46.2,True
+B,1.25,Astra*,44.2,34.6,53.8,True
+B,1.25,ABot,43.3,33.8,52.9,True
+B,1.25,MG3*,12.5,-0.8,25.4,False
+B,1.25,MG2,57.1,47.1,67.1,True
+inl,0.75,minWM,16.7,0.4,32.9,True
+inl,0.75,Yume,22.9,13.8,32.5,True
+inl,0.75,WorldCam*,29.2,19.6,38.3,True
+inl,0.75,LingBot v2,33.8,22.1,45.4,True
+inl,0.75,Astra*,43.8,35.0,53.3,True
+inl,0.75,ABot,41.7,31.2,52.1,True
+inl,0.75,MG3*,20.4,7.9,32.5,True
+inl,0.75,MG2,52.1,42.1,61.3,True
+inl,0.875,minWM,7.9,-7.5,23.3,False
+inl,0.875,Yume,23.3,13.3,32.9,True
+inl,0.875,WorldCam*,26.2,15.4,36.2,True
+inl,0.875,LingBot v2,34.6,23.8,45.4,True
+inl,0.875,Astra*,42.9,33.3,52.1,True
+inl,0.875,ABot,42.5,32.5,52.5,True
+inl,0.875,MG3*,17.1,3.8,30.4,True
+inl,0.875,MG2,53.8,43.3,63.7,True
+inl,1.125,minWM,-5.0,-18.8,8.3,False
+inl,1.125,Yume,24.6,15.0,34.2,True
+inl,1.125,WorldCam*,25.0,14.2,35.0,True
+inl,1.125,LingBot v2,34.6,23.8,45.8,True
+inl,1.125,Astra*,41.2,31.7,50.8,True
+inl,1.125,ABot,43.8,33.8,53.8,True
+inl,1.125,MG3*,6.2,-5.0,17.5,False
+inl,1.125,MG2,55.0,45.0,65.4,True
+inl,1.25,minWM,-11.2,-23.8,1.2,False
+inl,1.25,Yume,24.6,15.0,34.6,True
+inl,1.25,WorldCam*,23.3,12.9,34.2,True
+inl,1.25,LingBot v2,34.6,23.8,45.4,True
+inl,1.25,Astra*,40.0,30.8,48.8,True
+inl,1.25,ABot,43.3,32.9,53.8,True
+inl,1.25,MG3*,3.8,-7.9,15.8,False
+inl,1.25,MG2,55.0,45.0,65.0,True

@@ -355,7 +355,7 @@ def main(argv=None) -> int:
     ap.add_argument("--tag", default="probe")
     ap.add_argument("--chunks", type=int, default=4)
     ap.add_argument("--denoising_steps", type=int, default=4)
-    ap.add_argument("--kv_cache_chunks", type=int, default=7)
+    ap.add_argument("--kv_cache_chunks", type=int, default=7)  # Dec-15 evening: unpinned default again
     ap.add_argument("--magnitude", type=float, default=0.8)
     ap.add_argument("--device", default="cuda")
     ap.add_argument("--noise_seed", type=int, default=1234)

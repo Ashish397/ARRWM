@@ -1,0 +1,17 @@
+model,family,thr_str,turn_str
+minWM,backward-containing,0.67,0.56
+minWM,forward,0.86,0.0
+minWM,forward diagonal,0.03,0.82
+minWM,pure turn,0.0,1.0
+No Critic,backward-containing,0.42,0.13
+No Critic,forward,0.36,0.05
+No Critic,forward diagonal,0.63,0.1
+No Critic,pure turn,0.21,0.15
+Default,backward-containing,1.23,0.31
+Default,forward,1.0,0.03
+Default,forward diagonal,1.0,0.31
+Default,pure turn,0.24,0.99
+Yume-1.5,backward-containing,0.66,0.99
+Yume-1.5,forward,1.67,0.0
+Yume-1.5,forward diagonal,0.97,1.12
+Yume-1.5,pure turn,0.12,1.16

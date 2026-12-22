@@ -1,0 +1,6 @@
+conjuration detector (rtdetr) on 24 fleet rollouts, capped at ctx + 6s of generation
+
+model            clips  flagged   rate   scenes
+worldcam            24        1  0.042   r02_BL
+
+TOTAL flagged: 1 / 24  (0.042)

@@ -1,0 +1,13 @@
+We evaluated Matrix-Game 3.0 (5B distilled), ABot-World-0 (5B causal student) and LingBot-World v2 (1.3B, the same scale as our model) under the identical protocol and the CoTracker-free optical-flow readout from our response to W1. Frozen rollouts count as failures; legitimacy uses the one-seat references from our response to W2.
+
+\begin{tabular}{lccccc}
+\hline
+ & Ours & minWM & LingBot v2 & MG 3.0 & ABot-World-0 \\
+\hline
+Direction correct (\%) & 95.8 & 64.6 & 86.2 & 85.8 & 90.4 \\
+Backward correct (\%) & 95.6 & 60.0 & 96.7 & 72.2 & 74.4 \\
+Legitimate (\%) & 54.6 & 45.0 & 21.2 & 12.5 & 12.9 \\
+\hline
+\end{tabular}
+
+LingBot v2 reverses reliably, but 46\% of its rollouts leave the original scene and it freezes in 11\% of moving commands. As the reviewer anticipated, Matrix-Game 3.0 drifts towards game-like streets under sustained turns, consistent with its Unreal training domain (77\% of rollouts leave the original scene). ABot-World-0 rarely freezes (0.8\%) but leaves the original scene in 80\% of rollouts and changes its visual style in 55\%. We will add all three models, state our baseline selection criteria, and revise the abstract's claim about reversing.

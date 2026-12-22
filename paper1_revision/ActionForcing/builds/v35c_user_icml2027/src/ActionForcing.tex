@@ -1,0 +1,3008 @@
+\PassOptionsToPackage{hyphens}{url}
+\documentclass{article}
+
+% ICML 2027 submission template (anonymous). For camera-ready use \usepackage[accepted]{icml2027}.
+\usepackage{microtype}
+\usepackage{graphicx}
+\usepackage{subcaption}
+\usepackage{booktabs}
+\usepackage{hyperref}
+\newcommand{\theHalgorithm}{\arabic{algorithm}}
+\usepackage{icml2027}
+
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{tabularx}
+\usepackage{placeins}
+\frenchspacing
+\setcounter{secnumdepth}{2}
+
+\makeatletter
+\providecommand{\reviewoldlabel}[2]{%
+\begingroup
+\def\@currentlabel{#2}%
+\label{#1}%
+\endgroup
+}
+\makeatother
+
+\icmltitlerunning{Action Forcing: Training World Models from Unlabelled Video through Latent Motion Supervision}
+
+\begin{document}
+
+\twocolumn[
+  \icmltitle{Action Forcing: Training World Models from Unlabelled Video through Latent Motion Supervision}
+
+  % Author information is removed automatically by the style file unless [accepted] is used.
+  \begin{icmlauthorlist}
+    \icmlauthor{Ashish Sundar}{exe,cdt}
+    \icmlauthor{Tiankuo Hou}{exe}
+    \icmlauthor{Zhong Fan}{exe}
+    \icmlauthor{Chunbo Luo}{exe}
+    \icmlauthor{Xiaoyang Wang}{exe}
+  \end{icmlauthorlist}
+
+  \icmlaffiliation{exe}{University of Exeter, Exeter, United Kingdom}
+  \icmlaffiliation{cdt}{Environmental Intelligence CDT, University of Exeter, United Kingdom}
+  % TODO camera-ready: replace the placeholder with the real contact address (anonymous build prints the template placeholder)
+  \icmlcorrespondingauthor{Ashish Sundar}{CONTACT-EMAIL}
+
+
+
+  \icmlkeywords{world models, video generation, egomotion, action-conditioned generation, evaluation}
+
+  \vskip 0.3in
+]
+
+\printAffiliationsAndNotice{}
+
+\begin{abstract}
+Training controllable world models from unlabelled video requires recovering the actions underlying the observed motion, but we find that even when recovered accurately, a video diffusion model can largely ignore them and simply extrapolate the motion of its conditioning frames. We observe that similar egomotions induce similar patterns of pixel displacement across otherwise different scenes. Applying principal component analysis to tracked pixel displacements in ground rover footage, we recover continuous throttle and yaw controls that users can specify directly at inference time, without requiring dense motion fields or camera poses. The same method used to extract actions from the training data can also measure whether the world model follows them. We therefore train an online latent critic to estimate these controls from generated video latents, and use it to penalise discrepancies between commanded and generated motion. Trained on 88 hours of unlabelled footage, our world model drives forwards, reverses and steers in previously unseen cities, despite sustained reverse motion accounting for only 1\% of distinct training windows. We evaluate controllability through \emph{action forcing}, varying the commanded action whilst holding the conditioning frames fixed. At equal training compute, removing critic supervision increases directional control failure from 1.2\% to 85.8\% under our tracking-based evaluation. In a blinded human evaluation, the proportion of rollouts judged to follow the commanded action falls from 63.4\% to 9.4\%.
+\end{abstract}
+
+
+\section{Introduction}
+% TODO:
+% 5) Checklist
+% 6) Submit
+
+Large video diffusion transformers (DiTs) learn powerful visual and temporal priors, but turning them into controllable world models requires action supervision. Collecting such supervision in the real world is painstaking~\citep{navwormod, cameracontrol2, cosmos2, uniwm, xworld, gaia2}, leading many to train on video games~\citep{gamengen2024, diamond, olafworld, mineworld, gamefactory, oasis2}, which cannot fully capture the complexity and stochasticity of the real world. Even where real-world footage is available, the distribution of motion can make learning controllable dynamics difficult. \citet{relic}, for instance, abandon walking and drone footage in favour of synthetic data generated in Unreal Engine, citing the predominance of forward motion and the entanglement of motion across multiple axes. An alternative is to learn latent actions directly from unlabelled video~\citep{genie, gamengen2024, olafworld, adaworld}, although grounding these actions in consistent, interpretable controls remains challenging.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{Figures/basis_telemetry_tracks.png}
+\caption{
+Recovering interpretable action coordinates from unlabelled video.
+(a,b) Displacement fields of the first two principal components, corresponding to throttle and yaw respectively.
+(c,d) Agreement between the recovered action coordinates and independently recorded wheel speeds and gyroscope yaw rates across 1,258 rides. Shaded regions indicate interquartile ranges about the median, and the dotted line indicates the gyroscope bias at rest ($+2.7^\circ$/s).
+(e,f) Tracked pixel displacements in two example sequences, illustrating the coherence of egomotion despite local motion and occlusion.
+All eight principal components are shown in Appendix~\ref{app:pca_components}.
+Frames from FrodoBots-2K (CC BY-SA 4.0), overlays ours.
+}
+\label{fig:basis}
+\end{figure*}
+
+We train a world model with planar egomotion control directly from video, without using recorded actions, telemetry, camera calibration or camera trajectories. We adapt Wan2.1~\citep{wan21} using LoRA~\citep{lora2022} on an $88$-hour, $11$-city subset of the $2{,}000$-hour FrodoBots dataset~\citep{frodobots}. The footage was recorded by low-speed ground rovers navigating cities, contending with pedestrians, uneven ground, occlusions, adverse weather and lens contamination. The recorded commands lag the observed motion by $0.4$--$1.0$\,s and drop out for approximately $12\%$ of driving time. As we are interested in learning from videos for which no such annotations exist, we retain the commands and telemetry solely for independent validation. We find that our recovered actions agree with blinded human judgements of motion direction at least as often as the telemetry does (Appendix~\ref{app:readout_validation}).
+
+We observe that similar egomotions induce broadly similar patterns of pixel displacement across scenes, despite differences in appearance and geometry. We track points across successive frames and perform principal component analysis (PCA) on their displacements across the dataset. On FrodoBots, the first two principal components correspond closely to throttle and yaw, together accounting for $78.4\%$ of the variance in tracked pixel displacements (Figure~\ref{fig:basis}a--d). We use the projections onto these components as continuous action inputs to our world model. These can be scaled, reversed and combined, allowing a user to specify the desired motion at inference time using just two scalars, without constructing dense motion fields or specifying individual point trajectories~\citep{flovd,motionprompting,onlyflow}.
+
+When training with action conditioning alone, we observe that the model often extrapolates the motion in its conditioning frames whilst largely ignoring the supplied egomotion inputs, a problem also encountered in behaviour cloning~\citep{dehaan2019causal,wen2020copycat}. As motion is highly correlated across successive frames, the model can achieve a low training loss by doing so. A further advantage of recovering actions directly from video is that we can measure the actions realised by the world model itself. However, differentiating this measurement requires expensive backpropagation through the video decoder and point tracker. We therefore train an online critic to predict the motion measured in decoded footage directly from the corresponding video latents. This allows us to penalise discrepancies between commanded and realised motion entirely in latent space. In principle, any method capable of measuring motion in generated footage in the conditioning action space could supervise the critic.
+
+To test whether the model follows its action inputs, we introduce \emph{action forcing}. We vary the command whilst holding the conditioning frames fixed. At intervals during training, we test the model on held-out moving sequences, for instance by asking it to reverse whilst the rover is travelling forwards. These counterfactual commands are used only for evaluation.
+
+For the final benchmark, we start from near standstill, where there is little motion to extrapolate, and request eight combinations of throttle and yaw, predominantly in cities unseen during training. At equal training compute, disabling the critic's gradient to the generator reduces the proportion of rollouts following the commanded direction from $97.9\%$ to $16.2\%$, as measured by independently estimated camera poses (Section~\ref{sec:controllability}). Although only $1\%$ of distinct training windows contain sustained reverse motion, the model learns to reverse, modulate its speed and combine forward and backward motion with steering.
+
+\textbf{Our contributions}
+\begin{enumerate}
+
+\item We introduce an online latent critic that estimates the motion realised by a video generator in the same action coordinates used to condition it. This allows us to directly supervise command following without backpropagating through the decoder or motion estimator, at no additional inference cost.
+
+\item We recover interpretable controls from unlabelled video using point tracking and PCA, without training a separate action model.
+
+\item We propose \emph{action forcing} to distinguish command following from motion extrapolation. Under this test, critic supervision reduces directional control failure measured by CoTracker--PCA from $85.8\%$ to $1.2\%$, an improvement corroborated by camera pose estimates, optical flow and blinded human judgements.
+
+\end{enumerate}
+
+\section{Related Work}
+\label{sec:related}
+
+\paragraph{World models from pretrained video generators.}
+Pretrained video diffusion transformers can be adapted into controllable world models using camera poses, keyboard and mouse inputs, game controls and robot actions~\citep{minwm,worldcam,astra,matrixgame2,matrixgame3,lingbotv2,abotworld,yume,cosmos,dws,vid2world}. We investigate whether similar control can be achieved using actions recovered directly from pixel displacements in unlabelled real-world video.
+
+\paragraph{Learning actions from video.}
+Latent action models learn action representations from unlabelled video through inverse dynamics~\citep{genie,lapo,lapa,adaworld,olafworld,nikulin2025}. Whilst these approaches dispense with action annotations, they typically require training a dedicated model to learn the representation. Grounding the resulting latent codes in consistent, interpretable controls is a further challenge, often requiring additional supervision or manual inspection. Alternatively, VPT~\citep{vpt} trains an inverse dynamics model on a smaller labelled dataset to annotate a much larger collection of unlabelled video. Our approach requires neither action annotations nor the training of a separate action model, and can be applied directly to existing video collections provided that the egomotions of interest are sufficiently represented in the dataset.
+
+\paragraph{Recovering egomotion from video.}
+For first-person video, actions can also be inferred from estimates of camera motion~\citep{cameractrl,motionctrl}. Yume~\citep{yume} quantises camera trajectories estimated using MegaSaM~\citep{megasam} into discrete movement commands, whilst GEM~\citep{gem} recovers metric ego-trajectories using estimated camera calibration, depth and visual SLAM. Feed-forward approaches such as Pi3X~\citep{pi3} can also recover camera poses directly from video. Other works condition video generation on optical flow or point trajectories~\citep{motionprompting,flovd,onlyflow}, requiring the desired motion to be specified in image space at inference time. Prior work has shown that egomotion can be estimated from low-dimensional subspaces of optical flow~\citep{roberts2009flow}. We revisit this idea in the context of world modelling, using the dominant components of tracked pixel displacements both to control a video generator and to measure its response to those controls.
+
+\paragraph{Supervising diffusion models with auxiliary objectives.}
+ControlNet++~\citep{controlnetpp} encourages consistency between conditioning inputs and generated images by applying a frozen perception model to decoded one-step estimates of the clean image. Similarly, reward-based fine-tuning methods for image and video diffusion models optimise differentiable objectives by backpropagating through the sampling process~\citep{draft,alignprop,vader,imagereward}. This can be computationally expensive and requires the objective to be differentiable. LaSRO~\citep{lasro} learns a differentiable surrogate reward in latent space from pairs of generated images ranked by an external reward function. The generator is subsequently optimised to maximise the predicted scalar reward. We similarly train an auxiliary network online in latent space. Our critic predicts the motion measured in each generated video, allowing us to penalise the direction and magnitude of the error along each motion axis independently. Each generated sample therefore provides a complete regression target without requiring pairwise comparisons.
+
+\paragraph{Evaluating controllable world models.}
+When a world model is asked to perform an action different from that taken in the recording, no ground-truth continuation is available. Recent benchmarks such as WorldScore~\citep{worldscore} explicitly evaluate adherence to specified camera trajectories alongside visual quality and scene dynamics. To distinguish action following from motion extrapolation, we vary the commanded action whilst holding the conditioning frames fixed and measure the resulting motion. Alongside controllability, we assess specific visual and geometric failure modes using individual detectors evaluated against human annotations, complementing more general approaches to automated video evaluation~\citep{viescore,vqascore,videophy,videoscore,videobench}.
+
+\section{Method}
+
+\subsection{Action-Conditioned Flow Matching}
+\label{sec:planar}
+
+Given a sequence of conditioning frames $c$ and an egomotion action $a$, we wish to generate a continuation $x_1$ consistent with both the observed scene and the requested motion. We adapt a pretrained video diffusion transformer (DiT)~\citep{dit2023} using conditional flow matching~\citep{flowmatching2023}. We consider the linear interpolation
+$x_t=(1-t)x_0+t x_1$ between Gaussian noise $x_0\sim\mathcal{N}(0,I)$ and the clean video latent $x_1$, and train the model to predict the velocity along this path:
+\begin{equation}
+\mathcal{L}_{\mathrm{flow}}
+=
+\mathbb{E}\!\left[
+\left\|v_\theta(x_t,t,c,a)-(x_1-x_0)\right\|_2^2
+\right].
+\label{eq:flow_loss}
+\end{equation}
+At inference time, we generate each subsequent video chunk by integrating
+\begin{equation}
+d x_t = v_\theta(x_t,t,c,a)\,dt.
+\label{eq:action_conditioned_ode}
+\end{equation}
+We incorporate the action coordinates into the DiT through both adaptive layer normalisation (AdaLN) and action tokens. As the requested egomotion determines which parts of the scene become visible, the action must influence the generation of scene content as well as its apparent motion.
+
+The signed action coordinates provide an inductive bias towards scaling, reversing and composing motions, although we make no assumption that the generator responds linearly to its inputs (Appendix~\ref{app:theory}).
+
+\subsection{Data-Derived Action Space}
+\label{sec:pca}
+
+We recover these signed action coordinates directly from unlabelled video by exploiting the recurring patterns of pixel displacement induced by egomotion.
+
+We use a pretrained point tracker, CoTracker~\citep{cotracker}, to track a regular $10\times10$ grid of points initialised in the first frame of each video chunk. CoTracker jointly tracks points and continues to estimate their positions through occlusions and when they leave the frame, allowing us to retain a fixed-dimensional representation even during rapid turns.
+
+Each chunk consists of 12 video frames (0.6\,s at 20 FPS), corresponding to three latent frames. Let $q_{j,i}\in\mathbb{R}^2$ denote the estimated pixel coordinates of point $j$ in frame $i$. We compute the mean per-frame displacement of each point over the chunk and concatenate the resulting vectors:
+\begin{equation}
+\begin{aligned}
+\delta_j &= \frac{1}{11}\sum_{i=1}^{11}
+(q_{j,i+1}-q_{j,i}),\\
+m &= [\delta_1^\top,\ldots,\delta_{100}^\top]^\top
+\in\mathbb{R}^{200}.
+\end{aligned}
+\label{eq:movement_vector}
+\end{equation}
+We choose a chunk duration of 0.6\,s to allow coherent motion to accumulate above tracker noise whilst keeping the assumption of approximately constant egomotion reasonable. At inference time, a different action can be supplied for each successive chunk.
+
+Egomotion produces coherent patterns of pixel displacement across the frame, whereas independently moving objects and tracking errors tend to introduce more localised variations (Figure~\ref{fig:basis}e,f). Provided that egomotion accounts for a sufficiently large proportion of the observed variance, we therefore expect its dominant directions to be recoverable through PCA (Appendix~\ref{app:theory}).
+
+Let $\bar m$ denote the training-set mean of $m$ and let $U=[u_1,\ldots,u_8]$ contain the eight leading principal components of the centred displacement vectors. We project each motion vector onto this basis:
+\begin{equation}
+p = U^\top(m-\bar m).
+\label{eq:pca_projection}
+\end{equation}
+As the variance of the projected displacements differs considerably across principal components, we normalise each score by approximately 2.5 times its empirical standard deviation over the training data before applying a hyperbolic tangent:
+\begin{equation}
+y_k = \tanh(p_k/s_k), \qquad k=1,\ldots,8,
+\label{eq:motion_scaling}
+\end{equation}
+where $s_k \approx 2.5\sigma_k$ and $\sigma_k$ is the standard deviation of the $k$th principal component score. For FrodoBots, we use $s=(93.7,57.7,22.5,21.2,18.1,14.5,12.6,10.8)$ in pixels per frame at a resolution of $832\times480$. This preserves the sign and ordering of the projected displacements whilst limiting the influence of extreme motions. The resulting coordinates are approximately linear near the origin and saturate smoothly towards their boundaries.
+
+On FrodoBots, the first two principal components capture forward--backward motion and yaw, accounting for 58.2\% and 20.2\% of the variance respectively (Figure~\ref{fig:basis}a,b). As we are interested in controlling only longitudinal motion and steering, we condition the generator on the first two coordinates, $a=y_{1:2}$. For critic supervision (Section~\ref{sec:critic}), we retain all eight components to provide a more complete description of the motion present in each video chunk, including secondary camera and scene motion. Components are selected by explained variance alone, retaining the signs returned by PCA.
+
+As PCA centres the displacement vectors about their empirical mean, a zero-valued action corresponds to the mean displacement field rather than a stationary camera. To obtain the command for zero egomotion, we project an all-zero displacement field through the same transformation:
+\begin{equation}
+p_{\mathrm{null}}=-U^\top\bar m,
+\qquad
+a_{\mathrm{null}}=(-0.0234,-0.0013).
+\label{eq:null_action}
+\end{equation}
+We use this correction only when explicitly requesting zero camera motion. All other actions retain their original encoded values.
+
+To verify the physical interpretation of the recovered coordinates, we compare them against independently recorded rover telemetry across 1,258 rides. Median wheel speed and gyroscope yaw rate increase monotonically with the recovered throttle and yaw coordinates respectively (Figure~\ref{fig:basis}c,d). The recovered throttle also correctly identifies $85.7\%$ of sensor-confirmed reversing windows with reverse wheel speeds exceeding 20\,rpm (Appendix~\ref{app:readout_validation}).
+
+\subsection{Latent Egomotion Critic}
+\label{sec:critic}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{Figures/critic_step_v3.png}
+\caption{Training the latent egomotion critic and generator. The critic estimates the motion measured by the frozen decoder--tracker--PCA pipeline from the generated latent, flow time $\tau=t$ and target motion code $y$. During the generator update, gradients propagate through the critic whilst its parameters are held fixed. The flow matching loss is omitted for clarity.}
+\label{fig:critic_step}
+\end{figure}
+
+To train the critic, we require examples of generated video latents paired with measurements of the motion they contain. Generating each example through the full 48-step denoising process used at inference would be computationally expensive. Instead, we exploit the velocity prediction already computed during flow matching to estimate the final video latent in a single step. For each training chunk, we sample a flow time $t$ uniformly from the training schedule and obtain
+\begin{equation}
+\hat{x}_1 = x_t + (1-t)v_\theta(x_t,t,c,a).
+\label{eq:clean_estimate}
+\end{equation}
+We decode $\hat{x}_1$ and measure the resulting motion using the point tracking and PCA procedure described in Section~\ref{sec:pca}. Denoting the frozen decoder--tracker--PCA pipeline by $\mathcal{T}_8$, we obtain the critic's regression target
+\begin{equation}
+y^{\mathrm{teach}}
+=
+\mathcal{T}_8\left(\mathrm{sg}(\hat{x}_1)\right)
+\in\mathbb{R}^{8},
+\label{eq:teacher_readout}
+\end{equation}
+where $\mathrm{sg}(\cdot)$ denotes the stop-gradient operation, avoiding backpropagation through the decoder and tracker.
+
+In principle, we could minimise the discrepancy between $y^{\mathrm{teach}}$ and $y$ directly by differentiating through the video decoder and point tracker. However, retaining the intermediate activations required for backpropagation through both networks is prohibitively expensive. We therefore train a differentiable approximation to this mapping directly on the generator's current latent predictions, updating it alongside the generator throughout training.
+
+At every training step, we decode and track all seven chunks of every sample in the batch. With a global batch size of 32, this provides 224 training pairs $(\hat{x}_1,y^{\mathrm{teach}})$ per step. We compute these targets once and reuse them for two successive critic updates (Figure~\ref{fig:critic_step}).
+
+Our critic $D_\phi$ is a 3D CNN comprising four 512-channel residual blocks and 59.3M trainable parameters. We additionally condition the critic on the target motion code $y$, allowing it to take the intended motion into account when estimating the realised motion. We also supply the sampled flow time $t$, since the quality of the generator's one-step prediction varies with the noise level:
+\begin{equation}
+\hat y_\phi
+=
+D_\phi\left(\mathrm{sg}(\hat{x}_1),t,y\right).
+\label{eq:critic_prediction}
+\end{equation}
+We train the critic online using a weighted half mean squared error:
+\begin{equation}
+\mathcal{L}_{\mathrm{crit}}
+=
+\frac{1}{2}
+\left[
+\frac{1}{8}\sum_{k=1}^{8}
+w_k\left(\hat y_{\phi,k}-y^{\mathrm{teach}}_k\right)^2
+\right],
+\label{eq:critic_loss}
+\end{equation}
+where $w_1=w_2=2$ and $w_3=\cdots=w_8=1$, giving twice the weight to errors in throttle and yaw. As only the teacher's predictions are required to train the critic, the teacher itself need not be differentiable.
+
+To check whether the critic simply copies $y$, we pair each of $1{,}024$ real video latents from held-out rides with every motion code from the same chunks. Across six flow times, the latent accounts for $90.9$--$95.5\%$ of the variance in predicted throttle and the conditioning code for $2.3$--$6.1\%$ (Appendix~\ref{app:implementation}).
+
+Having fitted the critic to the measured motion of the current batch, we freeze its parameters and recompute its predictions,
+$\hat y=D_{\bar\phi}(\hat{x}_1,t,y)$.
+We use the gradient of the critic with respect to the generated latent as a surrogate for the gradient through the decoder and point tracker. This allows us to penalise deviations from the ground-truth motion code $y$ alongside the original flow matching objective:
+\begin{equation}
+\mathcal{L}_{\mathrm{gen}}
+=
+\mathcal{L}_{\mathrm{flow}}
++
+\underbrace{
+\lambda_{c}\operatorname{MSE}(\hat y_{1:2},y_{1:2})
++\lambda_{s}\operatorname{MSE}(\hat y_{3:8},y_{3:8})
+}_{\mathcal{L}_{\mathrm{act}}}.
+\label{eq:generator_objective}
+\end{equation}
+After the initial $100$-step schedule (Appendix~\ref{app:implementation}), we assign greater weight to the two commanded motion components ($\lambda_c=0.3$), retaining the remaining six as auxiliary supervision for secondary camera and scene motion ($\lambda_s=0.1$). Computing $\mathcal{L}_{\mathrm{act}}$ requires no additional decoding or point tracking.
+
+We train using teacher forcing, with each action extracted from the corresponding ground-truth video chunk. Whenever the rover changes speed or direction, simply extrapolating the motion of the conditioning frames incurs an additional penalty through $\mathcal{L}_{\mathrm{act}}$. The model can therefore learn to respond to changes in the commanded motion without explicitly introducing counterfactual actions during training. At inference time, we generate video autoregressively without the teacher or critic (Appendix~\ref{app:implementation}).
+
+\section{Experiments}
+\label{sec:eval}
+
+\subsection{Experimental Setup}
+
+\paragraph{Training.}
+We train on approximately $88$ hours of FrodoBots footage spanning eleven cities. Sustained reverse motion accounts for only $1\%$ of the available training windows, which we oversample sixfold to constitute $5.9\%$ of training samples. We adapt Wan2.1-T2V-1.3B using LoRA with the backbone weights frozen. Unless otherwise stated, we train for $5{,}000$ steps with a global batch size of $32$ and supervise the critic using eight PCA components. At inference time, we use $48$ denoising steps per chunk without classifier-free guidance (Appendix~\ref{app:implementation}).
+
+\paragraph{Action forcing benchmark.}
+To evaluate the final checkpoint, we select one video window with minimal egomotion from each of $32$ held-out rides. Starting from near standstill reduces the extent to which a model can satisfy a motion command by extrapolating the observed footage. We generate six-second continuations of each window under eight constant commands corresponding to forward and backward travel ($\uparrow,\downarrow$), left and right turns ($\leftarrow,\rightarrow$), and the four combinations of travel and steering ($\nwarrow,\nearrow,\swarrow,\searrow$). We additionally evaluate a stationary command.
+
+Each directional command has an $\ell_2$ norm of $0.5$, giving individual throttle and yaw magnitudes of approximately $0.354$ for compound commands. Both pure and compound reverse commands therefore extend beyond the approximate reverse throttle range observed during training ($-0.3$). We reuse the same noise sequence across commands and contexts.
+
+We exclude two contexts affected by lens contamination from the directional benchmark, leaving $240$ rollouts per model across $30$ contexts, of which $29$ are drawn from five cities unseen during training (Appendix~\ref{app:action_forcing_details}).
+
+\paragraph{Baselines and ablations.}
+We compare against eight publicly available world models: minWM~\citep{minwm}, WorldCam~\citep{worldcam}, Astra~\citep{astra}, Matrix-Game 2.0~\citep{matrixgame2} and 3.0~\citep{matrixgame3}, LingBot v2~\citep{lingbotv2}, ABot-World-0~\citep{abotworld} and Yume-1.5~\citep{yume}. We translate each command into the corresponding inputs supported by each model, approximately matching turning magnitudes for WorldCam, Astra and Matrix-Game~3.0. Forward speeds are unmatched. As these models differ in training data, supervision and control interfaces, and only ours is evaluated within its training domain, we use these comparisons to contextualise performance (Appendix~\ref{app:evaluation_protocol}).
+
+To isolate the effect of critic supervision, we train an otherwise identical model with $\lambda_c=\lambda_s=0$ (\texttt{No Critic}). We continue to run the teacher and train the critic at every step, disabling only the gradient from the critic to the generator. The two runs therefore require comparable computational resources ($862$ and $857$ GPU-hours for \texttt{Default} and \texttt{No Critic} respectively). We additionally ablate the action conditioning pathways, number of critic-supervised components and batch size (Appendix~\ref{app:compute}).
+
+
+\subsection{Controllability}
+\label{sec:controllability}
+
+\paragraph{Evaluation.}
+We consider a command to have been followed if the measured motion has the correct sign along each commanded axis. For instance, reversing whilst turning left requires both negative throttle and negative yaw. We additionally reject near-stationary rollouts using geometrically verified feature matches between the first and final generated frames (Appendix~\ref{app:readout_validation}).
+
+As the CoTracker--PCA procedure also provides supervision during training, we independently assess controllability using Farneback optical flow~\citep{farneback2003}, camera poses estimated with Pi3X~\citep{pi3} and blinded human evaluation.
+
+\paragraph{Effect of critic supervision.}
+Despite receiving an action input for every training chunk, the model trained without critic supervision fails to follow $85.8\%$ of commands (Table~\ref{tab:control_evidence}). Of its $240$ rollouts, $165$ remain stationary, and only $45.3\%$ of the remaining $75$ follow the requested direction. Introducing critic supervision reduces the overall failure rate to $1.2\%$, with only one rollout remaining stationary. Directional agreement similarly increases from $16.7\%$ to $98.3\%$ under optical flow and from $16.2\%$ to $97.9\%$ under camera pose estimation.
+
+Supervising only the two commanded PCA components is sufficient to reduce control failure to $5.0\%$, with four and eight components both achieving $1.2\%$. The conditioning architecture also has a substantial effect on controllability. Removing AdaLN increases failure to $50.8\%$, compared with $7.5\%$ when removing action tokens (Appendix~\ref{app:settled_ablation_responses}).
+
+\begin{table}[t]
+\caption{
+Directional control pass rates (\%) under CoTracker--PCA (Tracks), optical flow, camera pose estimation and blinded human evaluation. Automated evaluation covers $240$ rollouts per model, excluding unavailable pose estimates where applicable. Human judgements cover random subsets, with single-axis and compound command successes reported as counts.
+}
+\label{tab:control_evidence}
+\centering
+{\footnotesize
+\setlength{\tabcolsep}{2.5pt}
+\begin{tabular}{@{}lrrrrrr@{}}
+\toprule
+& \multicolumn{3}{c}{Automated evaluation}
+& \multicolumn{3}{c}{Human evaluation} \\
+\cmidrule(lr){2-4}\cmidrule(l){5-7}
+Model & Tracks & Flow & Pose & Pass & Single & Compound \\
+\midrule
+Default   & 98.8 & 98.3 & 97.9 & 63.4 & 35/35 & 10/36 \\
+No Critic & 14.2 & 16.7 & 16.2 & 9.4 & 5/32 & 1/32 \\
+\addlinespace
+minWM     & 77.5 & 77.1 & 77.9 & 64.0 & 24/25 & 8/25 \\
+Yume-1.5  & 70.8 & 75.4 & 80.3 & 66.0 & 22/25 & 11/25 \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\paragraph{Human evaluation.}
+Five non-expert annotators, independent of the authors and blind to both the model and requested command, assessed the direction of travel and steering in $235$ randomly selected rollouts (Appendix Table~\ref{tab:human_direction}). For each commanded axis, we take the majority judgement across three one-second windows, each assessed by a different annotator. Introducing critic supervision increases the human pass rate from $9.4\%$ ($6/64$) to $63.4\%$ ($45/71$).
+
+Whilst annotators correctly identify the commanded motion in all $35$ single-axis rollouts of our model, they identify both components in only $10$ of $36$ compound commands. Of these ten successes, nine are right turns ($9/15$) and one is a left turn ($1/21$).
+
+Camera pose estimates show a corresponding asymmetry. Pure left and right turns produce similar median rotations ($52.8^\circ$ and $55.8^\circ$ respectively). For compound commands, all with yaw magnitude $0.354$, median left turns measure $17.7^\circ$ going forwards and $18.1^\circ$ reversing, compared with $28.3^\circ$ and $48.4^\circ$ respectively when turning right (Appendix Table~\ref{tab:dose}).
+
+A similar difficulty in perceiving simultaneous translation and rotation occurs in real FrodoBots footage. For recovered yaw magnitudes between $0.35$ and $0.50$, encompassing the yaw component of our compound commands, annotators identify turning in only $23\%$ of forward-moving chunks, compared with $80\%$ of turns on the spot (Appendix~\ref{app:readout_validation}). Median gyroscope magnitude is also lower during forward travel. This comparison does not explain the left--right asymmetry in the generated footage.
+
+\paragraph{Comparison with existing world models.}
+Several models exhibit good single-axis control but struggle to compose steering with reverse motion (Table~\ref{tab:control_external}). Matrix-Game~2.0, for instance, follows every single-axis command but fails on $67\%$ of backward-left commands. Yume-1.5 fails on $93\%$ and $97\%$ of backward-left and backward-right commands respectively. Our model follows all single-axis commands and fails on at most $7\%$ of any compound command under the CoTracker--PCA evaluation.
+
+In the blinded human evaluation, our model achieves a pass rate of $63.4\%$, compared with $64.0\%$ for minWM and $66.0\%$ for Yume-1.5. On the human-rated subset, annotators saw motion in all ten minWM rollouts flagged as stationary by the automated test, which may therefore overestimate minWM's control failure rate (Appendix~\ref{app:readout_validation}).
+
+\begin{table}[t]
+\caption{
+Control failure rates (\%) by command under the CoTracker--PCA evaluation. Each command is evaluated across $30$ contexts, giving $240$ rollouts per model. Lower is better. $^\dagger$Turning magnitude approximately matched to our model.
+}
+\label{tab:control_external}
+\centering
+{\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}l*{8}{r}@{\hspace{6pt}}r@{}}
+\toprule
+Model & $\uparrow$ & $\downarrow$ & $\leftarrow$ & $\rightarrow$ & $\nwarrow$ & $\nearrow$ & $\swarrow$ & $\searrow$ & All \\
+\midrule
+Default & 0 & 0 & 0 & 0 & 3 & 0 & 0 & 7 & 1.2 \\
+No Critic & 70 & 97 & 87 & 77 & 90 & 77 & 97 & 93 & 85.8 \\
+\addlinespace
+minWM & 37 & 43 & 10 & 13 & 17 & 17 & 20 & 23 & 22.5 \\
+Matrix-Game 3.0$^\dagger$ & 13 & 10 & 17 & 53 & 10 & 13 & 10 & 17 & 17.9 \\
+Yume-1.5 & 3 & 37 & 0 & 3 & 0 & 0 & 93 & 97 & 29.2 \\
+WorldCam$^\dagger$ & 10 & 93 & 7 & 7 & 17 & 3 & 70 & 30 & 29.6 \\
+LingBot v2 & 3 & 0 & 0 & 83 & 7 & 3 & 0 & 13 & 13.8 \\
+Astra$^\dagger$ & 50 & 83 & 13 & 3 & 17 & 47 & 83 & 57 & 44.2 \\
+ABot-World-0 & 3 & 7 & 0 & 0 & 0 & 13 & 83 & 0 & 13.3 \\
+Matrix-Game 2.0 & 0 & 0 & 0 & 0 & 0 & 7 & 67 & 0 & 9.2 \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\paragraph{Stationary commands.}
+\label{sec:stationarity}
+To determine whether critic supervision encourages motion irrespective of the requested action, we additionally evaluate all $32$ contexts under a stationary command. We supply our model with the calibrated null action $a_{\mathrm{null}}$ (Eq.~\ref{eq:null_action}) and each baseline with the corresponding zero or identity input. Our model remains stationary across all $32$ contexts, whilst Astra, Yume-1.5 and WorldCam exhibit motion in $75\%$, $44\%$ and $22\%$ of rollouts respectively (Appendix~\ref{app:stationary_results}).
+
+\paragraph{Overriding observed motion during training.}
+In a separate evaluation, we test intermediate checkpoints on held-out moving sequences under both their observed actions and their sign-reversed counterparts. We use these sequences to track when the model learns to override the motion in its conditioning frames.
+
+Without critic supervision, agreement with the observed actions remains positive whilst agreement with the reversed actions remains negative for the four most common source motions throughout much of training (Appendix Figure~\ref{fig:following_nocritic}). Evaluating solely against the observed actions would therefore give the impression of controllability even when the model is largely extrapolating its conditioning frames.
+
+With critic supervision, the model learns to reverse on forward-moving sequences (Appendix Figure~\ref{fig:following_8pca}). Its response continues to increase in magnitude beyond the approximate reverse training range of $-0.3$ to commands of $-0.5$. We similarly observe increasing steering responses up to the largest tested commands (Appendix Figures~\ref{fig:response_flip} and~\ref{fig:response_steer}).
+
+\subsection{Generation Quality}
+\label{sec:quality}
+
+Counterfactual actions have no corresponding ground-truth continuation, whilst evaluating against recorded footage under observed actions can reward a model for simply extrapolating its conditioning frames. We therefore assess five observable failure modes: style shift, geometric corruption, scene relocation, conjuration (the appearance of objects without plausible cause) and high-frequency degradation (the gradual loss of fine visual detail).
+
+We use a separate detector for each failure mode, with relocation and high-frequency degradation assessed relative to other models' continuations of the same scene. Across $97$ rollouts assessed by blinded human annotators, the combined detector verdict agrees with human judgements on the presence of visual errors in $74\%$ of cases (Cohen's $\kappa=0.40$). This estimate is in-sample, as the annotations were also used for detector selection (Appendix Table~\ref{tab:quality_instruments}).
+
+Table~\ref{tab:quality_all} illustrates a difficulty with evaluating generation quality independently of controllability. The model trained without critic supervision exhibits relatively little geometric corruption or scene relocation, yet remains stationary in $165$ of its $240$ rollouts. A stationary camera exposes little new scene content and consequently provides fewer opportunities for either failure to occur.
+
+\begin{table}[t]
+\caption{
+Visual quality and control failure rates (\%) across $240$ directional rollouts per model. Joint denotes the percentage passing both control and all five quality checks. No-op reports stationary command failure across $32$ contexts. Lower is better except for Joint. $^\dagger$Turning magnitude approximately matched to our model. $^\ddagger$Evaluated relative to other models' continuations of the same scenes.
+}
+\label{tab:quality_all}
+\centering
+{\footnotesize
+\setlength{\tabcolsep}{3pt}
+\resizebox{\columnwidth}{!}{
+\begin{tabular}{lrrrrrrr@{\hspace{6pt}}r}
+\toprule
+Model & Style & Geom. & Reloc.$^\ddagger$ & Conj. & HF$^\ddagger$ & Ctrl. & Joint & No-op \\
+\midrule
+Default & 2.5 & 15.8 & 20.0 & 0.0 & 16.2 & 1.2 & 57.5 & 0 \\
+No Critic & 0.0 & 2.5 & 1.7 & 0.0 & 14.6 & 85.8 & 8.8 & 3 \\
+\addlinespace
+minWM & 2.9 & 1.2 & 2.9 & 14.2 & 4.2 & 22.5 & 58.3 & 3 \\
+Matrix-Game 3.0$^\dagger$ & 4.2 & 24.6 & 12.1 & 0.0 & 6.7 & 17.9 & 54.2 & 0 \\
+Yume-1.5 & 5.4 & 9.2 & 58.3 & 0.0 & 12.9 & 29.2 & 32.5 & 44 \\
+WorldCam$^\dagger$ & 3.8 & 43.8 & 25.8 & 0.8 & 12.9 & 29.6 & 27.9 & 22 \\
+LingBot v2 & 9.2 & 25.4 & 46.2 & 0.0 & 37.1 & 13.8 & 22.1 & 3 \\
+Astra$^\dagger$ & 11.2 & 42.9 & 48.8 & 0.0 & 14.2 & 44.2 & 17.9 & 75 \\
+ABot-World-0 & 55.0 & 40.8 & 80.4 & 0.8 & 8.8 & 13.3 & 13.3 & 0 \\
+Matrix-Game 2.0 & 61.7 & 70.8 & 95.8 & 0.0 & 8.8 & 9.2 & 2.1 & 0 \\
+\bottomrule
+\end{tabular}}}
+\end{table}
+
+\label{sec:combined}
+We therefore report the \emph{joint pass rate}, defined as the proportion of rollouts that follow the requested action and pass all five visual quality checks. Introducing critic supervision increases this from $8.8\%$ to $57.5\%$. The most frequent visual failures of our model are scene relocation ($20.0\%$), high-frequency degradation ($16.2\%$) and geometric corruption ($15.8\%$).
+
+Supervising four and eight components gives the same directional failure rate ($1.2\%$), but the joint pass rate rises from $42.1\%$ with four components to $57.5\%$ with eight. Geometric corruption falls from $35.8\%$ to $15.8\%$. Each variant was trained once (Appendix Table~\ref{tab:quality_ablation}).
+
+Our model achieves a comparable joint pass rate to minWM ($58.3\%$) and Matrix-Game~3.0 ($54.2\%$). Context-level bootstrap confidence intervals do not establish a statistically significant difference between the three models. We report uncertainty estimates and sensitivity to detector thresholds, reference set composition and the inclusion of individual quality checks in Appendix~\ref{app:uncertainty}.
+
+\section{Conclusion \& Limitations}
+
+We have shown that a controllable world model can be trained from unlabelled real-world video without recorded actions, camera trajectories or a separately trained action model. However, recovering accurate actions from video does not ensure that the model will follow them. Even when supplied with these actions throughout training, our model frequently extrapolates the motion of its conditioning frames in the absence of critic supervision. By measuring the motion of generated footage using the same procedure with which we recover training actions, we can explicitly supervise command following through an online latent critic. This allows the model to follow commands that contradict its conditioning frames despite never encountering such examples during training.
+
+\paragraph{Limitations.}
+Our approach to action recovery relies on the motions of interest accounting for sufficient variance in tracked pixel displacements to emerge as identifiable principal components. Whilst this holds for longitudinal motion and steering in FrodoBots, independently moving objects or variations in camera configuration may dominate the observed motion in other datasets. Furthermore, the recovered coordinates describe apparent motion in image space and do not directly specify physical velocities or distances.
+
+Whilst camera pose estimates indicate that the model follows the commanded direction in $97.9\%$ of all directional rollouts, human observers identify both components in only $10$ of $36$ compound rollouts. Turns are also harder to perceive during forward travel in real FrodoBots footage. For recovered yaw magnitudes of $0.35$--$0.50$, annotators identify a turn in $23\%$ of forward-moving chunks and $80\%$ of turns on the spot (Appendix Table~\ref{tab:real_turns}). In generated footage, the model also turns less sharply to the left than to the right whilst travelling (Appendix Table~\ref{tab:dose}).
+
+We have evaluated a single generator architecture on one rover dataset over six-second continuations. The extent to which the learnt controls remain reliable over longer rollouts and transfer to other domains remains to be established.
+\clearpage
+% Acknowledgements are omitted from the anonymous submission; restore for camera-ready:
+% \section*{Acknowledgements}
+% This work made use of the Isambard high-performance computing facility.
+% We thank the FrodoBots team for making the FrodoBots-2K dataset available
+% under the CC BY-SA 4.0 licence.
+
+\section*{AI Disclosure Statement}
+% Confirm scope, including any analysis, programming and research assistance, before submission.
+We used AI to assist in coding, in finding literature, and in redrafting and revising as well as checking consistency across the text, tables and appendices.
+
+\section*{Impact Statement}
+
+This paper presents work whose goal is to advance the field of machine
+learning. Our models are trained on public street-level rover video
+(FrodoBots-2K, CC BY-SA 4.0) that contains members of the public; no figure or
+example in this paper shows an identifiable face, and windows with visible
+faces were excluded by manual review rather than blurred. Controllable video
+world models could be misused to generate misleading footage, including of recognisable
+public places; our models
+operate at low resolution on a single robot domain. We do not foresee other
+consequences that must be specifically highlighted here.
+
+
+\bibliographystyle{icml2027}
+\bibliography{ActionForcing}
+\clearpage
+
+% Check whether the conference requires a reproducibility checklist to be included in the paper.
+% If so, you can uncomment the following line and ajust the path to include it.
+% \input{ReproducibilityChecklist.tex}
+
+\appendix
+
+
+\section{Theoretical Motivation for the Action Representation}
+\label{app:theory}
+
+\paragraph{Signed action coordinates.}
+A user can vary throttle and yaw continuously and request both movements in the same chunk. We therefore use two signed coordinates, so that increasing the magnitude of a command, reversing it or combining it with another command has a natural interpretation at the input to the generator. Whether the model learns the corresponding changes in motion is an empirical question.
+
+\paragraph{Scene-dependent responses.}
+The same camera motion produces different image displacements depending on scene depth, camera pose and visibility. To describe how the velocity prediction might respond to a change in action, we hold the noisy latent, flow time and context fixed and write $z_t=(x_t,t,c)$. Let $a_0=a_{\mathrm{null}}$ denote the action obtained from a stationary displacement field (Eq.~\ref{eq:null_action}). For an offset $h$ from this action, define
+\begin{equation}
+\Delta v_\theta(z_t,h)
+= v_\theta(z_t,a_0+h)-v_\theta(z_t,a_0).
+\label{eq:action_flow_difference}
+\end{equation}
+If the velocity field is differentiable in the action at $a_0$, its first-order expansion is
+\begin{equation}
+\Delta v_\theta(z_t,h)=G_\theta(z_t)h+\epsilon_\theta(z_t,h),
+\label{eq:implicit_control_affine}
+\end{equation}
+where $G_\theta(z_t)$ is the action Jacobian at $a_0$ and
+$\|\epsilon_\theta(z_t,h)\|/\|h\|\to 0$ as $h\to 0$. The Jacobian may vary with the scene, the latent and the flow time.
+
+Where the residuals are small, scaling, combining and reversing offsets gives
+\begin{equation}
+\begin{aligned}
+\Delta v_\theta(z_t,\alpha h+\beta h')
+&\approx \alpha\Delta v_\theta(z_t,h)\\
+&\quad+\beta\Delta v_\theta(z_t,h'),\\
+\Delta v_\theta(z_t,-h)&\approx-\Delta v_\theta(z_t,h).
+\end{aligned}
+\label{eq:control_affine_predictions}
+\end{equation}
+These relations describe the instantaneous velocity near a stationary command. They need not hold over a full rollout, since the latent changes during integration. The benchmark also reverses the signs of the encoded coordinates about numerical zero, which differs slightly from $a_0$. We therefore evaluate the direction and magnitude of the motion in the generated video directly (Section~\ref{sec:controllability}).
+
+\paragraph{Tracked motion and principal components.}
+Let $\xi_{s,n}\in\mathbb{R}^2$ denote the unobserved planar egomotion of
+chunk $n$ in scene $s$. Over a short interval, its stacked image-plane
+displacement can be locally represented as
+\begin{equation}
+m_{s,n}
+=
+J(c_{s,n})\,\xi_{s,n}
++
+\rho_{s,n}
++
+\varepsilon_{s,n},
+\label{eq:tracked_motion_model}
+\end{equation}
+where $J(c_{s,n})$ maps the rover egomotion into scene-dependent image
+motion, $\rho_{s,n}$ contains motion independent of the rover, and
+$\varepsilon_{s,n}$ contains tracking error and higher-order effects. The operator $J(c)$ accounts for depth, perspective, camera pose,
+foreshortening, visibility, and occlusion, and may vary substantially between
+scenes. Linearity is assumed only with respect to the short-horizon
+egomotion $\xi$ at a fixed scene; image formation itself is not assumed to
+be globally linear.
+
+When the camera moves, displacements across much of the image tend to covary. A pedestrian crossing the frame, for instance, may affect only a few tracks. If the latter contributions vary sufficiently between clips, the recurring patterns due to camera motion can account for a large share of the covariance.
+
+Let $\bar m=\mathbb{E}[m]$ denote the training-set mean. We compute
+\begin{equation}
+\begin{aligned}
+    C
+    &=
+    \mathbb{E}
+    \left[
+        (m-\bar m)(m-\bar m)^\top
+    \right],\\
+    C u_k
+    &=
+    \lambda_k u_k.
+\end{aligned}
+\label{eq:motion_pca}
+\end{equation}
+
+Here $\lambda_k$ is the variance captured by $u_k$. Even with two degrees of freedom, the column space of $J(c)$ can change across scenes. Moreover, correlated throttle and yaw can produce principal components that mix the two motions. We therefore check the interpretation of the leading components against their displacement fields, rover telemetry and human judgements (Figure~\ref{fig:basis} and Appendix~\ref{app:readout_validation}).
+
+\section{Validation of the Motion Readout}
+\label{app:readout_validation}
+
+\paragraph{Real footage.}
+We compare CoTracker--PCA with human judgements and rover telemetry on
+56 one-minute FrodoBots clips. Three annotators labelled throttle and
+turn direction in 0.6\,s windows and rated motion strength on a
+five-point scale. They were blinded to the PCA, flow, and sensor
+measurements. The dataset contains 5,588 windows and 7,567 window
+annotations.
+
+We also evaluate Farneback optical flow and Pi3X camera pose against
+the human labels before using them to score generated video
+(Table~\ref{tab:readout_real}). All three methods distinguish forward
+from backward motion and left from right turns, with direction AUCs
+of at least 0.980 on both axes. The pooled labels include 5,716
+forward and 299 backward judgements, and 810 left and 779 right
+judgements.
+
+\begin{table}[t]
+\centering
+\caption{Motion estimates on real footage. The second entry in each
+comparison is the reference. Direction AUC measures how often a
+forward window scores above a backward window, or a left turn above
+a right turn. AUC and magnitude $r$ use windows marked as moving on
+the relevant axis. For flow and pose references, the threshold is
+the median reference magnitude. Signed $r$ uses all windows.
+Correlations are Pearson's $r$.}
+\label{tab:readout_real}
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+Comparison & AUC & Signed $r$ & Magnitude $r$ \\
+\midrule
+\multicolumn{4}{@{}l}{\textit{Throttle (wheel speed)}} \\
+PCA vs human       & 0.996 & 0.73 & 0.38 \\
+PCA vs telemetry   & 0.978 & 0.71 & 0.39 \\
+PCA vs flow        & 0.994 & 0.82 & 0.39 \\
+PCA vs pose        & 1.000 & 0.63 & 0.08 \\
+Flow vs human      & 0.996 & 0.75 & 0.34 \\
+Pose vs human      & 0.997 & 0.65 & 0.23 \\
+Telemetry vs human & 0.996 & 0.83 & 0.27 \\
+\midrule
+\multicolumn{4}{@{}l}{\textit{Yaw (gyro yaw rate)}} \\
+PCA vs human       & 0.980 & 0.70 & 0.56 \\
+PCA vs telemetry   & 0.961 & 0.60 & 0.29 \\
+PCA vs flow        & 0.981 & 0.90 & 0.85 \\
+PCA vs pose        & 0.951 & 0.80 & 0.72 \\
+Flow vs human      & 0.989 & 0.74 & 0.50 \\
+Pose vs human      & 0.989 & 0.74 & 0.59 \\
+Telemetry vs human & 0.901 & 0.54 & 0.49 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Relation to rover motion.}
+Across the 1,258 FrodoBots-2K rides with usable sensor logs (most are also
+training rides; their telemetry is never used in training), median wheel speed and gyro rate increase
+monotonically with PCA throttle and yaw, respectively
+(Figure~\ref{fig:readout_map}). Near-zero action coordinates
+correspond to approximately stationary motion, while larger
+action magnitudes correspond to stronger median movement.
+Among windows with reverse wheel speeds exceeding 20\,rpm,
+PCA assigns negative throttle in 85.7\% of cases
+($n=3{,}027$). The relationship holds across all nine location
+groups (GPS cells of $0.5^\circ$, covering the six cities with telemetry) (PCA throttle against wheel speed,
+$r=0.56$--$0.91$; PCA yaw against gyro, $r=0.24$--$0.61$).
+
+\begin{figure}[tbp]
+\centering
+\includegraphics[width=\columnwidth]{Figures/rover_map_throttle.png}
+
+\vspace{0.2em}
+{\small (a) Throttle}
+
+\vspace{0.5em}
+\includegraphics[width=\columnwidth]{Figures/rover_map_yaw.png}
+
+\vspace{0.2em}
+{\small (b) Yaw}
+
+\caption{Relationship between PCA action coordinates and
+measured rover motion across 1,258 rides. Points denote
+median wheel speed and gyro yaw rate within each action bin,
+plotted at bin midpoints. Shaded regions denote interquartile
+ranges. Gyro measurements are uncorrected; the dotted line
+indicates the stationary gyro reading of approximately
+$+2.7^\circ$/s.}
+\label{fig:readout_map}
+\end{figure}
+
+\paragraph{Annotator agreement.}
+On the ten clips labelled by all three annotators, they agreed on
+throttle in 95--97\% of windows and on yaw in 72--93\%
+(Table~\ref{tab:annotator_agreement}). The yaw disagreements were
+mostly about whether the rover was turning at all; when both marked a
+turn, they almost always agreed on its direction.
+
+On the 56 clips, PCA magnitude correlates with human strength ratings at $r=0.38$ for throttle and $r=0.56$ for yaw, compared with $0.27$ for wheel speed and $0.49$ for gyroscope magnitude (Table~\ref{tab:readout_real}). The annotators themselves agree more closely on direction than on strength. Pi3X estimates translation up to a sequence-specific scale, which limits comparisons of its magnitude across clips. For yaw, PCA magnitude correlates with pose at $r=0.72$ and with flow at $r=0.85$.
+
+\begin{table}[t]
+\centering
+\caption{Pairwise annotator agreement on the ten shared clips.
+Agreement is the percentage of windows given the same label
+(forward, stop or backward for throttle; left, none or right
+for yaw). Strength is Pearson's $r$ between ratings on moving
+windows for which both annotators supplied a rating.}
+\label{tab:annotator_agreement}
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+& \multicolumn{2}{c}{Agreement (\%)} & \multicolumn{2}{c}{Strength ($r$)} \\
+\cmidrule(lr){2-3}\cmidrule(l){4-5}
+Pair & Throttle & Yaw & Throttle & Yaw \\
+\midrule
+A--B & 97.5 & 74.2 & 0.34 & 0.40 \\
+A--C & 96.3 & 71.7 & 0.46 & 0.15 \\
+B--C & 95.2 & 92.7 & 0.61 & 0.32 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The telemetry comparisons use windows with a reading aligned to the
+video and therefore do not capture the timing and coverage limitations
+of the raw training labels. Recorded commands lag realised motion by
+a variable 0.4--1.0\,s and are missing for about 12\% of driving time,
+while the gyro samples turn rate only intermittently. Given these
+limitations and the agreement with human judgements, we use the
+continuous PCA coordinates derived from each video window as
+training targets.
+
+\paragraph{Directional scoring with CoTracker--PCA.}
+We process each clip at its native resolution, running CoTracker on a $10\times10$ grid in segments of $48$ frames. For each $12$-frame chunk we compute the mean per-frame displacement of each point, project the resulting vector onto the PCA basis and apply the component-wise $\tanh$ transformation in Eq.~\ref{eq:motion_scaling}.
+
+For our model, the $108$ frames comprise one context chunk and eight generated chunks. We discard the context and average the transformed coordinates of all eight generated chunks. If $y^{(i)}$ denotes the motion code of generated chunk $i$, the rollout's throttle and yaw are
+\[
+\bar a = \frac{1}{8}\sum_{i=1}^{8} y^{(i)}_{1:2}.
+\]
+The first two generated chunks contribute to this average even though we omit them when plotting settled responses (Appendix~\ref{app:response_details}).
+
+For each commanded axis $k$ we require $a_k\bar a_k>0$. A compound command must satisfy this condition on both axes. We impose no minimum magnitude and ignore uncommanded axes. Regardless of the signs, a rollout fails if more than $600$ geometrically verified ORB matches link the first generated frame to the frame at six seconds.
+
+\paragraph{Independent motion estimates.}
+We rescored the generated rollouts with Farneback optical flow and Pi3X
+camera pose (Table~\ref{tab:readout_generated}). Flow, like point tracking,
+measures image motion; Pi3X estimates camera pose geometrically. For our
+default model, all three readouts give direction pass rates within one
+percentage point of each other.
+
+Pi3X returns no valid pose for $130$ of the $1{,}920$ directional rollouts from the eight external models, including $38$ of the $240$ Matrix-Game~2.0 rollouts. Table~\ref{tab:readout_generated} gives the denominator for each pose estimate. We examine the effect of these missing estimates on joint pass rates in Table~\ref{tab:pose_joint}.
+
+\paragraph{Human judgements of generated rollouts.}
+Five non-expert annotators who are not authors of this paper, blind to model and command, judged $235$ randomly
+selected rollouts: Default $71$, No Critic $64$, minWM $50$ and Yume-1.5 $50$.
+Each rollout contributes three 1-s windows, the last second of each third of
+its generated span, and each window is judged by a different person. For each
+window the annotator judged travel (forward, backward or not moving) and
+turning (left, right or not turning), each with a strength, or answered that
+they could not tell; strength is not scored. A rollout's sign on an axis is the
+sign given by at least two of its three windows, and the rollout passes when
+every commanded axis has the commanded sign, the rule of the readout sign test
+(Section~\ref{sec:controllability}). Each annotator also judged $30$
+real-footage check clips on which all three labellers of the real-footage
+study agree; an annotator below $80\%$ accuracy would have been excluded, and
+all scored $94.3$--$97.1\%$. On $25$ rollouts judged a second time by
+different people, rollout verdicts agree in $92.0\%$ of cases ($\kappa=0.84$),
+and window signs agree in $90.4\%$ for throttle ($\kappa=0.84$) and $93.2\%$
+for turning ($\kappa=0.89$) over $73$ windows. ``Cannot tell'' accounts for
+$0.0$--$2.9\%$ of windows per model.
+
+Table~\ref{tab:human_direction} compares automated and human judgements on the same rollouts. Counting each commanded axis separately in each window, annotators reported motion opposite to the command in $0/321$ judgements for Default, $0/225$ for minWM, $15/225$ for Yume-1.5 and $31/288$ for No Critic. Missed turns can therefore have a substantial effect on pass rates even when annotators never report a turn in the opposite direction.
+
+For compound commands, annotators identified the direction of travel in $94\%$, $97\%$ and $100\%$ of Default's first, second and third windows respectively. They identified the turn in $33\%$, $56\%$ and $6\%$ of these windows, compared with $94\%$, $100\%$ and $89\%$ for pure turns. In contrast, on minWM's compound commands the corresponding figures for identifying travel were $44\%$, $28\%$ and $28\%$. We examine reverse travel for Yume-1.5 below.
+
+Pooling all rated rollouts, Default passes $45/71$ ($63.4\%$) and No Critic passes $6/64$ ($9.4\%$), a difference of $54.0$ percentage points. Random sampling left two contexts with ratings for only one model. Restricting the pooled comparison to the $28$ contexts with ratings for both models gives a difference of $54.3$ points.
+
+To give each context equal weight, we compute the difference in pass rates between Default and No Critic within each of these $28$ contexts and average the differences. This gives $57.9$ percentage points. Resampling the $28$ paired contexts with replacement $20{,}000$ times gives a bootstrap interval of $[43.0,71.5]$ percentage points.
+
+\begin{table*}[t]
+\centering
+\caption{Human and automated directional judgements on the same rollouts. We use the majority judgement across three windows for each commanded axis. Human pass rates include $95\%$ Wilson intervals. Agreement compares each automated verdict with the human verdict. Both PCA and Pi3X pass all $71$ Default rollouts, so their agreement with annotators equals the human pass rate and Cohen's $\kappa$ is zero.}
+\label{tab:human_direction}
+{\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lrrrrrrrrrr@{}}
+\toprule
+& & \multicolumn{3}{c}{Human} & \multicolumn{3}{c}{Readout pass} & \multicolumn{3}{c}{Agreement with annotators, \% ($\kappa$)} \\
+\cmidrule(lr){3-5}\cmidrule(lr){6-8}\cmidrule(l){9-11}
+Model & $n$ & Pass [95\% CI] & Single-axis & Diagonals & PCA & Flow & Pi3X & PCA & Flow & Pi3X \\
+\midrule
+Default   & 71 & 63.4 $[51.8, 73.6]$ & 35/35 & 10/36 & 100.0 & 98.6 & 100.0 & 63.4 (0.00) & 62.0 ($-0.03$) & 63.4 (0.00) \\
+minWM     & 50 & 64.0 $[50.1, 75.9]$ & 24/25 & 8/25  & 80.0  & 78.0 & 80.0  & 56.0 ($-0.06$) & 58.0 (0.00) & 56.0 ($-0.06$) \\
+Yume-1.5  & 50 & 66.0 $[52.2, 77.6]$ & 22/25 & 11/25 & 66.0  & 66.0 & 74.0  & 96.0 (0.91) & 88.0 (0.73) & 84.0 (0.62) \\
+No Critic & 64 & 9.4 $[4.4, 19.0]$   & 5/32  & 1/32  & 10.9  & 14.1 & 12.5  & 89.1 (0.40) & 85.9 (0.32) & 87.5 (0.36) \\
+\bottomrule
+\end{tabular}}
+\end{table*}
+
+\paragraph{Steering under compound commands.}
+Pure turns produce similar median angular displacements in both directions (Table~\ref{tab:dose}). Combining steering with travel reduces the requested yaw magnitude to $1/\sqrt{2}$ of its original value. Averaging the forward and backward medians on each side, the resulting turn is $69\%$ of a pure right turn and $34\%$ of a pure left turn. The right-hand average conceals a substantial difference between forward and backward travel.
+
+\begin{table}[t]
+\centering
+\caption{Steering response of Default over six seconds. Pi3X turn is the median angular displacement towards the commanded side across $30$ rollouts per command. Human judgements cover the subset in Table~\ref{tab:human_direction}. Compound commands require both axes to be identified correctly.}
+\label{tab:dose}
+{\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+Command & $|y_2|$ & Pi3X turn ($^\circ$) & Human pass \\
+\midrule
+$\rightarrow$ & $0.5$ & $55.8$ & All \\
+$\leftarrow$ & $0.5$ & $52.8$ & All \\
+$\searrow$ & $0.354$ & $48.4$ & $6/7$ \\
+$\nearrow$ & $0.354$ & $28.3$ & $3/8$ \\
+$\swarrow$ & $0.354$ & $18.1$ & $0/12$ \\
+$\nwarrow$ & $0.354$ & $17.7$ & $1/9$ \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+Annotators identified both movements in $1$ of $21$ compound left turns and $9$ of $15$ compound right turns. Affine motion estimated from Farneback flow over $0.125$\,s intervals indicates rotation towards the requested side from the first second for all four commands. The median absolute PCA yaw coordinates for forward-left, backward-left, forward-right and backward-right were $0.354$, $0.310$, $0.523$ and $0.507$ respectively, compared with $0.674$--$0.685$ for pure turns. The bounded scaling in Eq.~\ref{eq:motion_scaling} compresses large displacements, so ratios of these coordinates need not match ratios of physical angles.
+\paragraph{Identifying near-stationary rollouts.}
+We classify a rollout as stationary in the human evaluation if annotators report neither travel nor turning in at least two of its three windows. The automated test requires more than $600$ verified ORB correspondences between the first generated frame and the frame at six seconds. Of $235$ rollouts, the automated test classified $56$ as stationary, annotators identified $36$, and the two agreed on $33$ stationary cases. Overall agreement was $88.9\%$, with an AUC of $0.967$ for the inlier count.
+
+Neither test classified any of the sampled Default rollouts as stationary. For No Critic the automated and human counts were $45$ and $34$, with $33$ in common. For minWM, annotators saw motion in all $10$ rollouts flagged as stationary, so the automated test may overestimate control failure for this model.
+
+\paragraph{Translation and rotation in real footage.}
+For the analysis of simultaneous travel and turning, we use $6{,}200$ chunks of $0.6$\,s from $62$ FrodoBots clips. Applying a magnitude threshold of $0.1$ to each recovered axis, we find that forward travel with steering is the most common motion ($49.1\%$). Forward travel alone accounts for $17.2\%$ of chunks, stationarity for $25.8\%$, turning on the spot for $5.6\%$, reversing with steering for $1.7\%$ and reversing alone for $0.6\%$.
+
+At the yaw magnitude used for compound commands ($0.354$), turns can be difficult to perceive during forward travel. In the $0.35$--$0.50$ bin, annotators identified a turn in $23\%$ of forward-moving chunks and $80\%$ of turns on the spot (Table~\ref{tab:real_turns}). Median gyroscope magnitude was also lower during forward travel ($5.8$ versus $10.8$). Gyroscope readings were available for $3{,}343$ chunks. Annotators viewed the full one-minute clips, whereas the generated rollouts were judged in one-second windows. These results provide context for the human judgements of generated turns but do not explain the left--right asymmetry in Table~\ref{tab:dose}.
+\begin{table}[t]
+\centering
+\caption{Real rover turns grouped by absolute PCA yaw during forward travel (Fwd) and on the spot (Spot). We report the proportion marked as turning, directional agreement between PCA and the gyroscope, and median gyroscope magnitude in recorded units. For PCA yaw below $0.1$, agreement is $49$--$57\%$ and median magnitude is $3.6$--$4.3$.}
+\label{tab:real_turns}
+{\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}lrrrrrr@{}}
+\toprule
+& \multicolumn{2}{c}{Marked (\%)} & \multicolumn{2}{c}{Gyro agrees (\%)} & \multicolumn{2}{c}{Median gyro} \\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}\cmidrule(l){6-7}
+PCA turn & Fwd & Spot & Fwd & Spot & Fwd & Spot \\
+\midrule
+0.20--0.35   & 13 & 59 & 54 & 67 & 4.8 & 6.9 \\
+0.35--0.50   & 23 & 80 & 63 & 86 & 5.8 & 10.8 \\
+0.50--0.70   & 40 & 85 & 76 & 82 & 12.4 & 17.8 \\
+$\geq 0.70$  & 78 & 92 & 90 & 91 & 24.7 & 23.9 \\
+\bottomrule
+\end{tabular}}
+\end{table}
+\paragraph{Recorded steering commands and wheel speed.}
+Table~\ref{tab:steering_speed} groups steering commands by wheel speed. We exclude $295$ chunks with no wheel-speed reading from this analysis, leaving $5{,}905$ of the $6{,}200$ chunks. We count a steering command when its absolute magnitude $|u|$ reaches $0.2$. Among these commands, the median magnitude falls from $0.70$ below $5$\,rpm to $0.27$ above $110$\,rpm. The rover frequently turns during travel, but drivers tend to request gentler turns at higher speeds. These command values and the PCA measurements in Table~\ref{tab:real_turns} have different scales.
+
+\begin{table}[t]
+\centering
+\caption{Recorded steering commands by wheel speed. The last column gives the median absolute steering input among chunks meeting the threshold.}
+\label{tab:steering_speed}
+{\footnotesize
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+Speed (rpm) & Chunks & $|u|\geq 0.2$ (\%) & Median $|u|$ \\
+\midrule
+$<5$ & 1,549 & 26.3 & 0.70 \\
+$5$--$40$ & 199 & 30.2 & 0.37 \\
+$40$--$80$ & 765 & 24.2 & 0.34 \\
+$80$--$110$ & 1,582 & 18.1 & 0.29 \\
+$>110$ & 1,810 & 7.4 & 0.27 \\
+\bottomrule
+\end{tabular}}
+\end{table}
+\paragraph{Joint pass rate under pose.}
+Table~\ref{tab:pose_joint} recomputes the joint pass rate with Pi3X in place of
+CoTracker--PCA for the control verdict, keeping the near-static rule and all
+quality flags unchanged. Rollouts that are not near-static but have no valid
+pose are counted as failures, or excluded. With them counted as failures,
+Default minus minWM is $-1.2$ points ($[-15.8, +13.8]$) and Default minus
+Matrix-Game~3.0 is $+2.9$ points ($[-8.8, +15.0]$), both not significant, while
+the remaining six baselines stay significantly below Default (context
+bootstrap as in Appendix~\ref{app:uncertainty}). The ablations change little
+(pca4 $42.1\%$, pca2 $32.9\%$, Batch64 $54.6\%$, Batch16 $21.7\%$, No Act Tok
+$32.1\%$, No AdaLN $15.0\%$, No Critic $11.2\%$).
+
+\begin{table}[t]
+\centering
+\caption{Direction pass rate (\%) under three readouts on the
+same 240 rollouts per model. A rollout passes if every commanded axis moves in the
+commanded direction. Rollouts with more than 600 verified
+ORB matches between the first and six-second frames are
+classified as near-static and fail under all readouts.
+Rollouts without a valid pose are excluded from the pose
+readout unless already classified as near-static;
+$n$ denotes the number of rollouts scored.
+$^\dagger$ denotes turn-matched settings.}
+\label{tab:readout_generated}
+{\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+Model & PCA & Flow & Pose & Pose $n$ \\
+\midrule
+Ours (Default)            & 98.8 & 98.3 & 97.9  & 240 \\
+Batch64                   & 98.8 & 97.9 & 98.3  & 240 \\
+pca4                      & 98.8 & 98.3 & 97.9  & 240 \\
+pca2                      & 95.0 & 95.4 & 95.0  & 240 \\
+Batch16                   & 93.3 & 91.2 & 91.7  & 240 \\
+No Act Tok                & 92.5 & 91.2 & 90.0  & 240 \\
+No AdaLN                  & 49.2 & 50.4 & 49.2  & 240 \\
+No Critic                 & 14.2 & 16.7 & 16.2  & 240 \\
+\addlinespace
+Matrix-Game~2.0           & 90.8 & 83.3 & 100.0 & 202 \\
+ABot-World-0              & 86.7 & 90.8 & 99.5  & 210 \\
+LingBot~v2                & 86.2 & 87.1 & 88.4  & 232 \\
+Matrix-Game~3.0$^\dagger$ & 82.1 & 83.8 & 83.3  & 228 \\
+minWM                     & 77.5 & 77.1 & 77.9  & 240 \\
+Yume-1.5                  & 70.8 & 75.4 & 80.3  & 233 \\
+WorldCam$^\dagger$        & 70.4 & 65.0 & 69.2  & 237 \\
+Astra$^\dagger$           & 55.8 & 54.2 & 54.3  & 208 \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\begin{table}[t]
+\centering
+\caption{Joint pass rate (\%) with the control verdict from CoTracker--PCA
+(as in Table~\ref{tab:quality_all}) or from Pi3X pose, over the same 240
+rollouts per model. Under pose, rollouts that are not near-static but have no
+valid pose are counted as failures (Fail) or excluded (Excl.); Unread.\ gives
+their number. Quality flags are unchanged. $^\dagger$Turn-matched settings.}
+\label{tab:pose_joint}
+{\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+& & \multicolumn{2}{c}{Pi3X} & \\
+\cmidrule(lr){3-4}
+Model & PCA & Fail & Excl. & Unread. \\
+\midrule
+Ours (Default)            & 57.5 & 57.1 & 57.1 & 0 \\
+minWM                     & 58.3 & 58.3 & 58.3 & 0 \\
+Matrix-Game~3.0$^\dagger$ & 54.2 & 54.2 & 57.0 & 12 \\
+Yume-1.5                  & 32.5 & 33.3 & 34.3 & 7 \\
+WorldCam$^\dagger$        & 27.9 & 24.6 & 24.9 & 3 \\
+LingBot~v2                & 22.1 & 22.5 & 23.3 & 8 \\
+Astra$^\dagger$           & 17.9 & 16.7 & 19.2 & 32 \\
+ABot-World-0              & 13.3 & 13.3 & 15.2 & 30 \\
+Matrix-Game~2.0           & 2.1  & 2.1  & 2.5  & 38 \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\paragraph{Backward turns.}
+Simultaneous translation and rotation are particularly challenging
+for image-space motion estimates. Across 60 backward-turn rollouts
+per model, CoTracker--PCA, Farneback flow, and Pi3X pose detect
+reverse motion in 96.7\%, 98.3\%, and 95.0\% of our rollouts,
+respectively, compared with 5.0\%, 30.0\%, and 45.0\% for
+Yume-1.5. The median translation estimated by Pi3X for Yume-1.5
+is $+12\%$ of its forward-command translation on backward-right
+and $-2\%$ on backward-left, indicating that it predominantly
+turns with little net translation. SIFT detects image contraction
+in 20 of 30 backward-right rollouts and equally often in pure
+right-turn rollouts. Image contraction during rotation is
+therefore not sufficient evidence of reverse translation.
+
+During sharp turns ($|\mathrm{yaw}| > 0.7$, approximately 5\% of turns in
+the real footage), rotation can read partly as forward translation, which is
+why backward turns are also scored with flow and pose.
+
+\section{Example Generations}
+\label{app:ex}
+
+Representative continuations seeded with $12$ frames ($0.6$\,s) of real
+video are shown in Figure~\ref{fig:ex}.
+
+\begin{figure*}[tp]
+\centering
+\includegraphics[
+    width=0.95\textwidth
+]{Figures/pca8_showcase_2.png}
+\caption{
+    Representative rollouts across environments and cities. The commanded
+    action is shown in the leftmost panel of each row.
+}
+\label{fig:ex}
+\end{figure*}
+
+\section{Recovered Motion Basis}
+\label{app:pca_components}
+
+Throughout the supplementary figures, we retain the zero-based indexing used in the implementation. The component labelled $g_k$ corresponds to the normalised motion coordinate $y_{k+1}$ in Section~\ref{sec:pca}. Accordingly, $g_0$ and $g_1$ denote the throttle and yaw coordinates respectively.
+
+Figure~\ref{fig:pca_act} visualises the displacement fields of the eight retained principal components. Whilst only the first two are exposed as controls, the remaining components capture additional patterns of camera and scene motion. For example, $g_6$ exhibits a displacement field consistent with camera roll.
+
+\begin{figure*}[tp]
+\centering
+\includegraphics[
+    width=0.95\textwidth
+]{Figures/pca_components_flowfields.png}
+\caption{
+    Principal motion components recovered from the fixed
+    CoTracker--PCA pipeline. Each panel shows the displacement field
+    associated with one PCA coordinate. The exposed control space uses
+    $g_0$ for longitudinal motion and $g_1$ for yaw; $g_6$ captures
+    roll-like motion. The remaining components describe secondary
+    camera and scene dynamics and are used only for critic supervision.
+}
+\label{fig:pca_act}
+\end{figure*}
+
+\FloatBarrier
+\section{Implementation Details}
+\label{app:implementation}
+
+Each sample contains seven consecutive chunks. Under teacher forcing~\citep{williams1989learning}, we predict each chunk using the preceding ground-truth chunks as context. The three latent frames of a chunk share a motion code and a flow time $t$ sampled uniformly from the training schedule.
+
+\paragraph{Reverse-window selection.}
+We identify reverse windows using video alone. We select windows with mean recovered throttle below $-0.15$ and remove overlaps within rides. Of $60{,}632$ distinct windows, $632$ meet this criterion (approximately $1\%$). We include each reverse window six times in total, giving $3{,}792$ of $63{,}792$ training samples ($5.9\%$).
+
+\paragraph{Critic and generator updates.}
+In the default configuration, only $a=y_{1:2}$ conditions the DiT. The critic receives the eight-dimensional target code $y$, the estimate $\hat{x}_1$ and the sampled flow time $t$. Once enabled, $\mathcal{L}_{\mathrm{act}}$ applies at every sampled flow time $t$.
+
+We detach the estimates of all $21$ latent frames of each sample and decode them together. We run CoTracker and project the displacements onto the fixed PCA basis to obtain one target $y^{\mathrm{teach}}$ for each of the seven chunks. With one sample on each of $32$ GPUs, this gives $224$ targets per training step. We reuse the estimates and targets for two critic updates.
+
+For the generator update, we evaluate the updated critic with its parameters frozen, retaining the gradient through $\hat{x}_1$. For the first $50$ generator steps we train the critic but set both coefficients in Eq.~\ref{eq:generator_objective} to zero. Over the next $50$ steps we increase them linearly to $\lambda_c=0.3$ and $\lambda_s=0.1$, then hold them fixed. In No Critic both coefficients remain zero throughout training.
+
+\paragraph{Dependence on the conditioning input.}
+We take $1{,}024$ chunks from four rides excluded from training and encode the real footage to obtain the video latents. At each of six flow timesteps (schedule indices $5$, $357$, $625$, $833$, $937$ and $1000$), we evaluate the trained Default critic on all $1{,}024\times1{,}024$ pairings of these latents and their motion codes.
+
+For each output, rows of the prediction grid correspond to latents and columns to conditioning codes. We divide the variance of the row means and the variance of the column means by the total variance of the grid to obtain the latent and conditioning-code shares, respectively. The remaining variance is due to their interaction. We compute the shares separately at each timestep and report their ranges.
+
+For throttle, the latent accounts for $90.9$--$95.5\%$ of prediction variance, the conditioning code for $2.3$--$6.1\%$ and their interaction for $2$--$3\%$. Across all eight outputs the corresponding shares are $84$--$85\%$, $9.5$--$11\%$ and $5$--$6\%$. Separately, we shuffle the latents and conditioning codes independently across all $1{,}974$ held-out chunks. These tests measure the trained critic's dependence on its inputs. They do not establish whether conditioning on $y$ improves training.
+
+\section{Cross-Model Evaluation Protocol}
+\label{app:evaluation_protocol}
+
+\subsection{Action-Forcing Benchmark}
+\label{app:action_forcing_details}
+
+\paragraph{Low-egomotion context selection.}
+The benchmark uses $32$ contexts drawn from distinct held-out FrodoBots rides.
+None of these rides is among the $2{,}577$ training rides. The training rides
+come from eleven cities (Blekinge, Wellington, Perth, Madrid, Rome, Stockholm,
+Auckland, Vancouver, Brighton, Adelaide and Vienna); the test contexts come
+from Wuhan ($10$, including both excluded wet-lens contexts), Manila ($9$),
+Taipei ($6$), Muncie ($5$), Fort Pierce ($1$) and Stockholm ($1$, a ride not
+used in training). Of the $30$ scored contexts, $29$ therefore come from five
+cities absent from training.
+For each candidate window $w$, we compute the mean egomotion magnitude across
+its $N_w$ chunks:
+\[
+e(w)
+=
+\frac{1}{N_w}
+\sum_{t=1}^{N_w}
+\sqrt{
+a_{t,\mathrm{throttle}}^2
++
+a_{t,\mathrm{yaw}}^2
+},
+\]
+where $a_{t,\mathrm{throttle}}$ and $a_{t,\mathrm{yaw}}$ are the
+tanh-squashed PCA action coordinates for chunk $t$.
+
+Let $q_{25}$ denote the $25$th percentile of the egomotion scores across all
+candidate windows. We define the eligibility threshold as
+\[
+e_{\max}
+=
+\min(0.12,q_{25}),
+\]
+and retain candidate windows satisfying
+\[
+e(w)\leq e_{\max}.
+\]
+Among eligible windows from held-out rides, we select the $32$ with the lowest mean egomotion, allowing at most one window per ride.
+
+The selection criterion restricts camera egomotion rather than all visible
+motion. A context may still contain independently moving pedestrians,
+vehicles, vegetation, or other scene elements.
+
+For our model, actions are ordered as
+\[
+a=(a_{\mathrm{throttle}},a_{\mathrm{yaw}}).
+\]
+All eight directional commands have Euclidean norm $\nu=0.5$. The cardinal commands are
+\[
+\begin{aligned}
+\uparrow&=(\nu,0), & \downarrow&=(-\nu,0),\\
+\rightarrow&=(0,\nu), & \leftarrow&=(0,-\nu),
+\end{aligned}
+\]
+and the diagonal commands are
+\[
+\begin{aligned}
+\nearrow&=\frac{\nu}{\sqrt{2}}(1,1),&
+\nwarrow&=\frac{\nu}{\sqrt{2}}(1,-1),\\
+\searrow&=\frac{\nu}{\sqrt{2}}(-1,1),&
+\swarrow&=\frac{\nu}{\sqrt{2}}(-1,-1).
+\end{aligned}
+\]
+Thus, each active diagonal coordinate has magnitude
+$\nu/\sqrt{2}\approx0.354$. Normalising the diagonals in this way tests
+translation--steering composition without increasing total command magnitude
+relative to the cardinal directions.
+
+\paragraph{Context and rollout duration.}
+We condition our model on three latent frames corresponding to $12$ frames of real video ($0.6$\,s at $20$ FPS). We generate eight chunks of $12$ frames each. At the evaluation rate of $16$ FPS, each generated chunk spans $0.75$\,s and the $96$ generated frames span six seconds. Including the context, playback lasts $6.75$\,s. We measure displacement per frame.
+
+\paragraph{Sampling and reproducibility.}
+Our model uses the rectified flow-matching sampler with $48$ denoising steps
+per generated chunk, \texttt{timestep\_shift}$=5.0$, and
+\texttt{real\_guidance\_scale}$=0.0$, corresponding to no classifier-free
+guidance. We evaluate the step-$5{,}000$ checkpoint. The same sampling configuration is used
+for all of our ablations.
+
+Sampling is deterministic. For generated block
+$b\in\{0,\ldots,7\}$, the initial noise is drawn using
+\[
+\mathrm{seed}(b)=1234+b.
+\]
+The same fixed eight-block noise sequence is reused for every context and
+command, holding sampling noise constant across the action-forcing
+comparisons.
+
+Each baseline uses its released evaluation checkpoint, sampler, inference-step
+count, guidance configuration, and random-seed handling without modification.
+The only extensions are the control-interface mappings described in
+Section~\ref{app:baseline_controls}.
+
+\paragraph{Evaluation resolution and motion readout.}
+Each model is evaluated at its native output resolution; no shared resizing is applied before the CoTracker--PCA controllability readout. The no-op readout resizes every rollout to a common $832\times448$. Rescoring seven models (Default, Batch64, minWM, LingBot~v2, and turn-matched Matrix-Game~3.0, Astra and WorldCam) after resizing to $832\times480$ and resampling to $16$ FPS changes control failure by at most $0.8$ points for six of them; turn-matched WorldCam rises from $29.6\%$ to $35.4\%$. The resolutions are
+listed in Table~\ref{tab:action_forcing_resolutions}.
+
+\begin{table}[t]
+\centering
+\caption{
+Native output resolutions used by the action-forcing benchmark.
+}
+\label{tab:action_forcing_resolutions}
+{
+\small
+\begin{tabular}{lc}
+\toprule
+Model                  & Output resolution \\
+\midrule
+Ours                   & $832\times480$ \\
+minWM                  & $832\times480$ \\
+WorldCam               & $832\times480$ \\
+Astra                  & $832\times480$ \\
+LingBot v2             & $832\times464$ \\
+Matrix-Game 2.0        & $640\times352$ \\
+Matrix-Game 3.0        & $1280\times704$ \\
+ABot-World-0           & $1280\times704$ \\
+Yume-1.5               & $1280\times704$ \\
+\bottomrule
+\end{tabular}
+}
+\end{table}
+
+Because the conditioning interfaces and native output
+resolutions are not metrically matched, raw PCA response magnitudes are not
+treated as directly comparable across models. Cross-model analysis instead
+emphasises response sign, requested direction, within-model
+forward--backward asymmetry, and translation--steering composition. For the
+separate cross-model image-translation analysis, only width-normalised
+horizontal and vertical translations are compared.
+
+\paragraph{Generation failures.}
+All models completed all $256$ directional rollouts without replacements. The common exclusion of two source contexts is described in Appendix~\ref{app:quality_population}.
+
+\subsection{Baseline Control Interfaces}
+\label{app:baseline_controls}
+
+\paragraph{Common protocol.}
+Each compass command is translated into the closest operation supported by the
+released model and repeated throughout generation. For pose-conditioned
+models, the running camera pose is composed with a fixed relative translation
+and/or yaw increment. For keyboard--mouse and text-conditioned models, the
+corresponding control input or caption is held constant throughout the
+rollout. For a given model, all parameters are fixed across scenes and
+directions.
+
+\paragraph{Direction-dependent failures.}
+Several baselines fail far more often in one direction than its mirror image
+(Table~\ref{tab:control_external}): LingBot~v2 on pure right turns, and
+Matrix-Game~2.0 and ABot-World-0 on back-left. Their command mappings are
+symmetric: each mirror pair differs only in the sign of the yaw input. The
+asymmetries are in the models' responses (Table~\ref{tab:mirror_medians}):
+LingBot~v2 barely executes pure right turns, and Matrix-Game~2.0 and
+ABot-World-0 turn correctly under back-left but drop its backward component.
+Independent optical flow shows the same pattern. Across the eight commands,
+WorldCam and Astra often fail to reverse, and Yume-1.5, ABot-World-0 and
+Matrix-Game~2.0 reverse under the pure backward command but lose the reversal
+under one or both backward diagonals. minWM preserves the correct structure
+with weaker motion and fails across all directions, almost always by
+remaining near-static; Matrix-Game~3.0 and LingBot~v2 fail mainly on pure
+right turns, which they render as near-static.
+
+\begin{table}[h]
+\centering
+\caption{Median realised throttle ($g_0$, positive is forward) and yaw ($g_1$,
+positive is right) from the CoTracker--PCA readout under mirror-image
+commands, over the $30$ evaluated contexts per command. $^\dagger$Turning
+scaled to match ours.}
+\label{tab:mirror_medians}
+\small
+\setlength{\tabcolsep}{5pt}
+\begin{tabular}{@{}llrrrr@{}}
+\toprule
+Model & & L & R & BL & BR \\
+\midrule
+LingBot v2 & $g_0$ & $0.22$ & $-0.02$ & $-0.20$ & $-0.29$ \\
+ & $g_1$ & $-0.87$ & $0.01$ & $-0.63$ & $0.11$ \\
+\midrule
+Matrix-Game 2.0 & $g_0$ & $0.31$ & $0.22$ & $0.01$ & $-0.12$ \\
+ & $g_1$ & $-0.85$ & $0.96$ & $-0.89$ & $0.87$ \\
+\midrule
+ABot-World-0 & $g_0$ & $0.57$ & $0.20$ & $0.09$ & $-0.33$ \\
+ & $g_1$ & $-1.00$ & $1.00$ & $-0.98$ & $0.99$ \\
+\midrule
+Matrix-Game 3.0$^\dagger$ & $g_0$ & $0.02$ & $-0.01$ & $-0.32$ & $-0.34$ \\
+ & $g_1$ & $-0.59$ & $0.71$ & $-0.43$ & $0.31$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Turn matching.}
+Larger turns reveal more of the scene that the context never showed, and the
+relocation and geometry tests fail far more often on them: above $90^\circ$
+of total turn, relocation fails for almost every model. At their release
+settings several baselines turn several times further than our model over
+six seconds. Where the interface exposes a continuous turn amount, we
+therefore regenerate the six turning commands with a smaller yaw increment so
+that turning is closer to ours (Table~\ref{tab:turn_matching}); forward and
+backward rollouts are unchanged. This applies to WorldCam, Astra and
+Matrix-Game~3.0. minWM and LingBot~v2 already turn by a similar amount at
+their release settings. Matrix-Game~2.0, ABot-World-0 (binary keys) and
+Yume-1.5 (text) are reported at their release settings. Each increment was
+chosen on four calibration contexts (1, 7, 16, 23), which are also
+evaluation contexts, as the setting whose
+median absolute yaw falls in a $25$--$50^\circ$ band. Increments were chosen
+separately for right-hand and left-hand commands; for left-hand commands
+(Astra presets $\times0.85$ from $\{0.70, 0.85,
+1.00\}$, median $32^\circ$; Matrix-Game~3.0 mouse $0.040$ from $\{0.040,
+0.050, 0.065\}$, median $43^\circ$; WorldCam $0.30^\circ$/frame from
+$\{0.30, 0.35, 0.40\}$, median $35^\circ$).
+
+\begin{table}[t]
+\centering
+\caption{
+Turn matching. Median turn is the median absolute camera yaw over the
+six-second rollout, measured with Pi3X, over the turning commands
+(release $\rightarrow$ matched). R and L give separate increments for
+right-hand and left-hand commands. Forward and backward rollouts are not
+regenerated.
+}
+\label{tab:turn_matching}
+{
+\small
+\setlength{\tabcolsep}{3pt}
+\footnotesize\setlength{\tabcolsep}{2.5pt}\begin{tabular}{@{}lccc@{}}
+\toprule
+Model & Release yaw & Matched yaw & \begin{tabular}[b]{@{}c@{}}Median\\ turn ($^\circ$)\end{tabular} \\
+\midrule
+Ours (Default)   & -- & -- & $37$ \\
+minWM            & $3^\circ$/step & -- & $27$ \\
+LingBot v2       & $0.75^\circ$/frame & -- & $29$ \\
+WorldCam         & $1.5^\circ$/frame & \begin{tabular}[t]{@{}c@{}}R: $0.22^\circ$/frame\\ L: $0.30^\circ$/frame\end{tabular} & $253\rightarrow30$ \\
+Astra            & released presets & \begin{tabular}[t]{@{}c@{}}R: presets $\times0.53$\\ L: presets $\times0.85$\end{tabular} & $70\rightarrow45$ \\
+Matrix-Game 3.0  & mouse $0.1$ & \begin{tabular}[t]{@{}c@{}}R: mouse $0.030$\\ L: mouse $0.040$\end{tabular} & $185\rightarrow34$ \\
+\bottomrule
+\end{tabular}
+}
+\end{table}
+
+\paragraph{minWM}
+minWM accepts an autoregressive sequence of relative $\mathrm{SE}(3)$ camera
+poses. We use the released trajectory-generator increments of $0.08$
+translation and $3^\circ$ yaw per generation step. Forward and backward use
+positive and negative longitudinal translation, left and right use signed
+yaw, and diagonal commands combine the corresponding translation and yaw
+increments. The no-op command uses zero translation and zero yaw, leaving the relative
+pose at identity for every generation step. The released Wan2.1-1.3B
+checkpoint is trained for $11{,}200$ steps at batch size $32$ (bidirectional
+$5$K, then Causal Forcing stages of $4$K, $2$K and $200$)~\citep{minwm}.
+
+\paragraph{Astra}
+Astra conditions on a per-frame relative camera pose represented by a
+flattened $3\times4$ matrix. We follow the scale used in the released
+demonstration code, including its translation increment of $0.03$. The release
+provides forward and signed-steering primitives. We construct backward motion
+by reversing the longitudinal translation and construct backward-diagonal
+commands by combining this translation with the released signed-yaw
+primitive. For turn matching, the turning commands are regenerated with the
+released yaw presets scaled by $0.53$ for right-hand commands and $0.85$ for left-hand commands. The no-op command holds the identity relative pose $\mathbf{I}_{3\times4}$ for
+every frame. This matches the release's own convention: its trajectory
+generator already assigns identity poses to the conditioning frames, annotated
+as zero-motion camera pose, and our no-op extends that convention across the
+generated span rather than switching to a translation increment at the
+hand-off.
+
+\paragraph{WorldCam}
+WorldCam is conditioned on per-pixel-frame camera-to-world trajectories in
+OpenCV convention. Its pose scale is inherited from its training trajectories
+and is not metric. Because the release does not include an eight-direction
+trajectory generator, we construct one through the released pose interface.
+
+The conditioning span uses identity poses. During generation, the running pose
+is composed multiplicatively as
+\[
+C_{t+1}=C_tD,
+\]
+where $D$ contains a longitudinal translation of
+\[
+\Delta z=\pm0.02
+\]
+camera-to-world units per pixel frame and/or a yaw rotation of
+$\pm1.5^\circ$ about the $y$-axis. Positive and negative translations are used
+for the forward and backward command families, respectively. Positive yaw is
+used for right-family commands and negative yaw for left-family commands.
+Diagonal commands combine the corresponding translation and yaw within the
+same increment.
+
+The released runner performs $50$ autoregressive steps and produces $200$
+generated frames. We use the fixed intrinsics
+\[
+f_x=f_y=723,\qquad c_x=960,\qquad c_y=540.
+\]
+The translation and yaw increments were fixed
+during interface calibration before the action-forcing benchmark and were
+then applied unchanged across every scene and direction. For turn matching,
+the turning commands are regenerated with a yaw of $0.22^\circ$ per frame for
+right-hand and $0.30^\circ$ per frame for left-hand commands. The no-op command sets $D=I$, that is $\Delta z=0$ with zero yaw, so the
+running pose $C_{t+1}=C_tD$ remains at the identity of the conditioning span
+throughout generation.
+
+\paragraph{Matrix-Game 2.0}
+Matrix-Game accepts a six-dimensional binary keyboard stream and a
+two-dimensional mouse stream, both held constant throughout generation. We
+use its released benchmark mouse-yaw magnitude of $0.1$ per pixel frame. The
+eight command mappings are given in
+Table~\ref{tab:matrix_game_commands}.
+
+\begin{table}[t]
+\centering
+\caption{
+Matrix-Game 2.0 controls used for the eight-direction benchmark.
+}
+\label{tab:matrix_game_commands}
+{
+\small
+\begin{tabular}{ccc}
+\toprule
+Command        & Keyboard input      & Mouse yaw \\
+\midrule
+$\uparrow$     & \texttt{forward}=1  & $0$ \\
+$\downarrow$   & \texttt{backward}=1 & $0$ \\
+$\rightarrow$  & none                & $+0.1$ \\
+$\leftarrow$   & none                & $-0.1$ \\
+$\nearrow$     & \texttt{forward}=1  & $+0.1$ \\
+$\nwarrow$     & \texttt{forward}=1  & $-0.1$ \\
+$\searrow$     & \texttt{backward}=1 & $+0.1$ \\
+$\swarrow$     & \texttt{backward}=1 & $-0.1$ \\
+$\varnothing$  & none                & $0$ \\
+\bottomrule
+\end{tabular}
+}
+\end{table}
+
+Keyboard controls are binary, whereas mouse yaw has a continuous magnitude.
+Backward input is supported by the released interface but is not exercised in
+the model's released benchmark protocol.
+
+\paragraph{Matrix-Game 3.0}
+We use the released distilled 5B model (three sampling steps, no guidance)
+through its interactive keyboard--mouse interface, with the same command
+mapping as Matrix-Game~2.0 (Table~\ref{tab:matrix_game_commands}) and mouse yaw
+$\pm0.1$, the only magnitude in the released code. For turn matching, the
+turning commands are regenerated with mouse yaw $0.030$ for right-hand commands and $0.040$ for left-hand commands. The model requires
+a text prompt; every command uses one fixed caption describing a first-person
+view from a small delivery robot on a residential sidewalk, with no motion
+words. The conditioning image is the first context frame, centre-cropped to
+the model's aspect ratio as for Matrix-Game~2.0.
+
+\paragraph{LingBot v2}
+We use the released 1.3B causal fast model, which is conditioned on per-frame
+camera-to-world poses. The release includes no command-to-pose generator, so,
+as for WorldCam, we construct one: $\pm0.25$ units per frame along the camera
+axis for forward and backward, $\pm0.75^\circ$ yaw per frame for turns, both
+together for diagonals, and identity poses for the no-op. The translation step
+matches the released example trajectories. Every command uses the caption
+``\emph{A first-person view of an outdoor environment.}''; with the
+delivery-robot caption used for other baselines, LingBot~v2 rendered a robot
+in third person inside the scene.
+
+\paragraph{ABot-World-0}
+We use the released 5B causal student model with its streaming inference
+pipeline (four denoising steps). It is controlled by binary keys: W and S for
+forward and backward, and J and L for left and right yaw (A and D strafe and
+are not used). Diagonal commands press both keys, the no-op presses none, and
+the keys are held for the whole rollout. The prompt is the same
+delivery-robot caption as for Matrix-Game~3.0.
+
+\paragraph{Yume-1.5.}
+Yume is controlled through natural-language captions drawn from its supported
+training vocabulary. Each command uses the common prefix
+\begin{quote}
+\small
+\emph{This video depicts a city walk scene with a first-person view (FPV).}
+\end{quote}
+followed by the corresponding person and camera clauses in
+Table~\ref{tab:yume_commands}. The complete caption is repeated throughout
+the rollout. Yume exposes directional commands but no numerical command
+magnitude and therefore cannot be evaluated using a continuous dose sweep.
+Yume-1.5 fine-tunes Wan2.2-5B for $10{,}000$ iterations at batch size $40$,
+then $600$ Self-Forcing iterations~\citep{yume}. Our Default trains for
+$5{,}000$ steps at batch size $32$, with LoRA on a frozen Wan2.1-1.3B.
+
+\begin{table}[t]
+\centering
+\caption{
+Yume-1.5 caption clauses used for the eight-direction benchmark.
+}
+\label{tab:yume_commands}
+{
+\small
+\footnotesize\setlength{\tabcolsep}{3pt}\begin{tabular}{@{}lll@{}}
+\toprule
+Command        & Person clause                  & Camera clause \\
+\midrule
+$\uparrow$     & moves forward (W)              & remains still \\
+$\downarrow$   & moves backward (S)             & remains still \\
+$\leftarrow$   & stands still                   & turns left \\
+$\rightarrow$  & stands still                   & turns right \\
+$\nwarrow$     & moves forward and left (W+A)   & turns left \\
+$\nearrow$     & moves forward and right (W+D)  & turns right \\
+$\swarrow$     & moves backward and left (S+A)  & turns left \\
+$\searrow$     & moves backward and right (S+D) & turns right \\
+$\varnothing$  & stands still ($\cdot$)         & remains still ($\cdot$) \\
+\bottomrule
+\end{tabular}
+}
+\end{table}
+
+\paragraph{Text-conditioning neutrality.}
+Some default prompts encourage camera motion. Astra's scene prompt ends with \emph{The camera moves smoothly through the scene}, Yume's common prefix describes a \emph{city walk}, and WorldCam's default negative prompt discourages static images.
+
+For stationary commands we repeated the evaluation with motion-related terms removed, holding other settings fixed. Camera drift decreased for Yume and Astra, changed little for minWM and increased for WorldCam. The reported stationary results use neutral prompts for Yume and Astra and the released defaults elsewhere. LingBot~v2, Matrix-Game~3.0 and ABot-World-0 use the same captions for both evaluations.
+
+\paragraph{Authored interface extensions.}
+Our additions operate only through the models' released conditioning
+interfaces. We construct backward and backward-diagonal pose sequences for
+Astra, backward--yaw combinations for Matrix-Game diagonals, and
+eight-direction trajectory generators for WorldCam and LingBot~v2. For the
+stationary evaluation we further supply each model with a no-op command
+through its native interface: identity pose sequences for the four
+camera-conditioned models (minWM, Astra, WorldCam, LingBot~v2), all-zero
+keyboard and mouse input for Matrix-Game~2.0 and~3.0, no pressed keys for
+ABot-World-0, and the composed still-clause caption for Yume. In each case the no-op is the zero element of
+the model's own conditioning representation, and for the pose-conditioned
+models it coincides with the identity convention those releases already apply
+to their conditioning spans.
+
+These inputs are representable by the released conditioning tensors but are
+not part of the models' published benchmark protocols, which expose no named
+or evaluated no-op command; we therefore report the resulting rollouts as each
+model's response to an authored zero-input extension. No model architecture,
+learned weight, or conditioning representation is modified.
+
+PCA centres the tracked-motion vectors before projection, so the mean raw PCA
+score is zero by construction. However, the numerical score origin corresponds
+to the training-set mean tracked-motion field rather than to zero displacement.
+We therefore obtain our stationary command by passing an all-zero displacement
+field through the same action encoder, giving the calibrated value
+$a_{\mathrm{null}}=(-0.0234,-0.0013)$ defined in
+Eq.~\eqref{eq:null_action}. This correction cancels the mildly forward/right
+mean motion and is used only for the no-op evaluation; all training actions and
+all active commands retain their original encoded values. The baselines
+receive the zero or identity element of their own interfaces (above).
+
+\subsection{Response-Curve Protocol}
+\label{app:response_details}
+
+\begin{figure}[tbp]
+\centering
+\includegraphics[width=0.85\columnwidth]{Figures/response_complete.png}
+\caption{
+    Settled forward and backward throttle response of the ablation variants:
+    realised CoTracker--PCA throttle (squashed units) against the commanded
+    throttle, after discarding the first two generated chunks, pooled over
+    evaluations in the final $1{,}000$ training steps; bands show
+    $\pm1$ standard error of the mean. Most points use sign-flipped commands
+    on held-out windows; positive throttle instead uses sampled forward
+    commands on held-out no-op contexts, so the two branches use different
+    contexts. Dotted lines mark the approximate training support. Steering: Figure~\ref{fig:response_steer}.
+}
+\label{fig:response_flip}
+\label{fig:response_forward}
+\end{figure}
+
+\begin{figure}[tbp]
+\centering
+\includegraphics[width=0.85\columnwidth]{Figures/response_complete_steer.png}
+\caption{Settled steering response of the ablation variants, measured as in
+Figure~\ref{fig:response_flip}.}
+\label{fig:response_steer}
+\end{figure}
+
+\paragraph{Ablation curves.}
+The reverse-throttle and steering branches are measured using held-out ride
+windows whose observed-motion commands are replaced by their sign-reversed counterparts. We use evaluations from the final $1{,}000$ training steps,
+restrict the window offset to at most $81$, and measure only settled chunks by
+discarding the first two generated chunks of each rollout. This exclusion applies to the settled response curves only.
+
+For each action axis, requested values are divided into $13$ linearly spaced
+bins spanning the $2$nd to the $98$th percentile of the requested-command
+distribution. A bin is plotted only when it contains at least $12$ samples.
+Each plotted point is the mean realised CoTracker--PCA response within that
+bin. Shaded regions show one standard error of the mean:
+\[
+\mathrm{SEM}
+=
+\frac{\operatorname{std}(x)}{\sqrt{n}}.
+\]
+
+Genuine reverse travel is too rare to produce a sufficiently populated
+forward branch by sign reversal. We therefore measure forward response using
+held-out no-op contexts and the fixed positive throttle strengths
+\[
+\{0.1,0.2,\ldots,0.8\}.
+\]
+Settled response is again measured after discarding the first two generated
+chunks. When more than $132$ samples are available at a command strength, we
+subsample $132$ examples using a fixed random seed of $0$. This cap matches
+the size of the largest FLIP bin.
+
+The forward and reverse branches therefore probe the same throttle coordinate
+but do not use identical starting-context distributions. They are used to
+evaluate response sign, smoothness, saturation, and approximate gain rather
+than as a paired forward--backward comparison. Dashed plot boundaries mark
+the approximate support of the training actions, extending to approximately
+$+0.5$ for forward throttle and $-0.3$ for reverse throttle.
+
+\paragraph{Cross-model curves.}
+Cross-model response curves use the same $240$ feature-valid rollouts per
+model ($30$ held-out contexts, eight planar commands) as the
+action-forcing benchmark. The compass commands produce the
+five signed per-axis protocol levels
+\[
+\left\{
+-0.5,\,
+-\frac{0.5}{\sqrt{2}},\,
+0,\,
+\frac{0.5}{\sqrt{2}},\,
+0.5
+\right\}
+\approx
+\{0,\pm0.354,\pm0.5\}.
+\]
+For each level, the plotted point is the mean response over the rollouts at
+that level ($30$ at $\pm0.5$; $60$ at $\pm0.354$ and at $0$, which two
+directions share) and the shaded region shows $\pm1$ SEM.
+
+Each baseline receives the corresponding fixed-strength command through its
+native interface, at release settings except for WorldCam, Astra and
+Matrix-Game~3.0, whose turns use the turn-matched settings of
+Table~\ref{tab:turn_matching} (marked $\dagger$). The horizontal coordinate represents the signed protocol
+level rather than a common physical control magnitude. The curves are
+therefore interpreted through response sign and within-model
+forward--backward asymmetry rather than absolute cross-model gain. The dotted
+diagonal denotes unit gain.
+
+\FloatBarrier
+\section{Extended Controllability Results}
+\label{app:extended_control}
+
+\subsection{Training-Time Command Following}
+\label{app:extended_control_following}
+
+\paragraph{Observed and reversed commands.}
+For each held-out context we compare the observed action (GT) with the action obtained by reversing both signs (FLIP). A model that continues the observed motion can score highly on GT even if changing the command has little effect. We therefore examine both curves for each source direction (Figures~\ref{fig:following_dir} and~\ref{fig:following_8pca}). In the default run, agreement with reversed steering commands improves earlier than agreement with reversed longitudinal commands.
+
+\begin{figure}[tbp]
+\centering
+\includegraphics[
+width=0.8\columnwidth
+]{Figures/following_8node8pca_by_REALdir_select.png}
+\caption{
+Training-time cosine agreement for observed-motion (GT) and sign-reversed (FLIP)
+commands. A positive value indicates alignment with the tested command. Panel titles give the duration of the source motion in minutes. The full
+eight-direction result appears in Fig.~\ref{fig:following_8pca}.
+}
+\label{fig:following_dir}
+\end{figure}
+
+\paragraph{Default model.}
+Figure~\ref{fig:following_8pca} extends Figure~\ref{fig:following_dir} to all
+eight source-motion groups for the default pca8 model with global batch size
+$32$.
+
+\begin{figure*}[tp]
+\centering
+\includegraphics[
+    width=0.82\textwidth
+]{Figures/following_8node8pca_by_REALdir.png}
+\caption{
+    Training-time command following for the default model across all eight
+    source-motion groups. Blue uses the observed-motion command (GT), while red applies
+the sign-reversed command (FLIP) to the same context. Panel titles denote the source motion. We use a $9$-point
+    ($\approx450$-step) centred rolling mean.
+}
+\label{fig:following_8pca}
+\end{figure*}
+
+\paragraph{No Critic.}
+Figure~\ref{fig:following_nocritic} applies the same test to No Critic, from
+the same training run whose step-$5{,}000$ checkpoint is scored in
+Section~\ref{sec:controllability}. Unlike Default, it continues the context and
+ignores the flipped command in the common source motions.
+
+\begin{figure*}[tp]
+\centering
+\includegraphics[
+    width=0.82\textwidth
+]{Figures/following_nocritic_by_REALdir.png}
+\caption{
+Observed and sign-reversed commands for No Critic during training. In forward, forward-right, right and forward-left contexts, FLIP agreement remains negative from approximately step $1{,}000$ onwards whilst GT agreement remains positive. The less frequent directions show greater variability. For backward contexts, rising FLIP and falling GT agreement are also consistent with a general tendency to move forwards.
+}
+\label{fig:following_nocritic}
+\end{figure*}
+
+\paragraph{Tokens-only conditioning.}
+Figure~\ref{fig:noadaln_gt_flip} illustrates why GT agreement is insufficient
+on its own. The no-AdaLN, tokens-only variant obtains high GT agreement in
+several common source-motion contexts, but its FLIP response remains negative
+or unstructured. It therefore continues motion inherited from the context
+without acquiring reliable command control.
+
+\begin{figure*}[tp]
+\centering
+\includegraphics[
+    width=0.82\textwidth
+]{Figures/following_noadaln_by_REALdir.png}
+\caption{
+    GT and FLIP agreement for the no-AdaLN, tokens-only variant. High GT
+    agreement but negative or unstructured FLIP response shows that the model
+    continues source motion without acquiring reliable command control. Panel
+    titles denote source-context motion.
+}
+\label{fig:noadaln_gt_flip}
+\end{figure*}
+
+\paragraph{Larger-batch model.}
+Figure~\ref{fig:following_16pca} shows the corresponding training curves for
+the Batch64 model. GT agreement again rises rapidly, but FLIP agreement also
+becomes consistently positive across all eight planar source-motion directions.
+
+\begin{figure*}[tp]
+\centering
+\includegraphics[
+    width=0.82\textwidth
+]{Figures/following_16node_by_REALdir.png}
+\caption{
+    GT and FLIP agreement for the Batch64 model. FLIP becomes positive across
+    all eight planar source-motion directions, demonstrating genuine command response. Panel titles
+    denote source-context motion.
+}
+\label{fig:following_16pca}
+\end{figure*}
+
+\subsection{Conditioning-Pathway Ablation}
+\label{app:conditioning_ablation}
+
+In these runs, the model using both AdaLN and action tokens responds earliest to reversed commands (Figure~\ref{fig:abl_injection}). The model with AdaLN alone also learns to follow reversed commands. With action tokens alone, agreement with observed motion is often high even when agreement with the reversed command remains low.
+
+\begin{figure*}[tp]
+\centering
+\includegraphics[
+    width=0.82\textwidth
+]{Figures/following_FAMILY_injection_by_REALdir.png}
+\caption{
+    Conditioning-pathway ablation under counterfactual FLIP evaluation,
+    grouped by source-ride motion direction. In these single runs, dual
+    injection through AdaLN and action tokens converges fastest.
+    AdaLN-only conditioning learns control more slowly, while tokens-only
+    conditioning remains anti-aligned on throttle and unstable on steering.
+    Panels and smoothing follow Fig.~\ref{fig:following_8pca}.
+}
+\label{fig:abl_injection}
+\end{figure*}
+
+\subsection{Batch-Size and Critic-Supervision Ablations}
+\label{app:control_training_ablations}
+
+The smaller-batch and reduced-supervision runs show slower acquisition of reverse control (Figures~\ref{fig:abl_nodes} and~\ref{fig:abl_encoders}). Batch size, learning rate and the total number of examples seen over $5{,}000$ steps vary together (Appendix~\ref{app:compute}). On the benchmark, \texttt{Batch16}, \texttt{pca2} and \texttt{No Act Tok} fail on $20$--$30\%$ of pure reverse commands, compared with $0\%$ for Default and \texttt{Batch64}. Each rate is based on $30$ contexts and one training run (Table~\ref{tab:control_ablation}).
+
+When No Critic does move, $45.3\%$ of its $75$ moving rollouts follow the
+command ($53.3\%$ under Farneback flow, $52.0\%$ under Pi3X), against $99.2\%$
+of Default's $239$. Despite identical reverse-motion oversampling, No AdaLN
+passes only $7.8\%$ of backward-containing commands (Default $97.8\%$):
+reverse exposure alone does not give reliable backward control.
+
+\begin{figure*}[tp]
+\centering
+\includegraphics[
+    width=0.82\textwidth
+]{Figures/following_FAMILY_nodes_by_REALdir.png}
+\caption{
+    Batch-size ablation using global batch sizes $16$, $32$, and $64$
+    under FLIP evaluation. All batch sizes recover the same directional
+    structure by step $5{,}000$, and in these single runs larger batches
+    acquire the hardest throttle responses earlier.
+}
+\label{fig:abl_nodes}
+\end{figure*}
+
+\begin{figure*}[tp]
+\centering
+\includegraphics[
+    width=0.82\textwidth
+]{Figures/following_FAMILY_encoders_by_REALdir.png}
+\caption{
+    Critic-supervision ablation using the leading $2$, $4$, or $8$ PCA
+    components. Two supervised components suffice to recover directional
+    control; in these single runs, eight components converge faster.
+}
+\label{fig:abl_encoders}
+\end{figure*}
+
+\subsection{Settled Ablation Responses}
+\label{app:settled_ablation_responses}
+
+Table~\ref{tab:control_ablation} gives control failure by command for the ablations in the
+format of Table~\ref{tab:control_external}.
+
+\begin{table}[t]
+
+\centering
+\caption{
+Control failure by command (\%) for the ablation grid, with the same definitions and populations as Table~\ref{tab:control_external}.
+}
+\label{tab:control_ablation}
+{\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}l*{8}{r}@{}}
+\toprule
+Command       & \rotatebox{90}{Default} & \rotatebox{90}{pca4} & \rotatebox{90}{pca2} & \rotatebox{90}{Batch64} & \rotatebox{90}{Batch16} & \rotatebox{90}{No Act Tok} & \rotatebox{90}{No AdaLN} & \rotatebox{90}{No Critic} \\
+\midrule
+$\uparrow$    & 0 & 0 & 3 & 7 & 0 & 3 & 37 & 70 \\
+$\downarrow$  & 0 & 7 & 27 & 0 & 20 & 30 & 90 & 97 \\
+$\leftarrow$  & 0 & 0 & 0 & 0 & 0 & 3 & 33 & 87 \\
+$\rightarrow$ & 0 & 0 & 0 & 0 & 0 & 0 & 0 & 77 \\
+$\nwarrow$    & 3 & 3 & 3 & 3 & 0 & 3 & 47 & 90 \\
+$\nearrow$    & 0 & 0 & 0 & 0 & 3 & 0 & 13 & 77 \\
+$\swarrow$    & 0 & 0 & 0 & 0 & 0 & 3 & 90 & 97 \\
+$\searrow$    & 7 & 0 & 7 & 0 & 30 & 17 & 97 & 93 \\
+\midrule
+All           & 1.2 & 1.2 & 5.0 & 1.2 & 6.7 & 7.5 & 50.8 & 85.8 \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\begin{table}[t]
+\centering
+\caption{
+Failure rates (\%) and joint pass rate (\%) for the ablations, with the same definitions as Table~\ref{tab:quality_all}. Each variant replaces Default as the sole family representative when scored. Each is a single training run, so differences are indicative.
+}
+\label{tab:quality_ablation_main}
+\label{tab:quality_ablation}
+{
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\resizebox{\columnwidth}{!}{\begin{tabular}{lrrrrrrr@{\hspace{6pt}}r}
+\toprule
+Model & Style & Geom. & Reloc.$^\ddagger$ & Conj. & HF$^\ddagger$ & Ctrl. & Joint & No-op \\
+\midrule
+Default & 2.5 & 15.8 & 20.0 & 0.0 & 16.2 & 1.2 & 57.5 & 0 \\
+pca4 & 2.9 & 35.8 & 27.9 & 0.4 & 21.7 & 1.2 & 42.1 & 0 \\
+pca2 & 3.3 & 40.0 & 24.6 & 0.0 & 28.3 & 5.0 & 32.9 & 0 \\
+Batch64 & 2.9 & 24.6 & 17.1 & 0.0 & 13.8 & 1.2 & 54.6 & 0 \\
+Batch16 & 4.6 & 32.1 & 40.8 & 0.4 & 44.6 & 6.7 & 22.1 & 0 \\
+No Act Tok & 2.5 & 27.9 & 29.2 & 0.0 & 28.7 & 7.5 & 32.9 & 0 \\
+No AdaLN & 2.9 & 10.4 & 25.0 & 0.4 & 50.0 & 50.8 & 13.8 & 78 \\
+No Critic & 0.0 & 2.5 & 1.7 & 0.0 & 14.6 & 85.8 & 8.8 & 3 \\
+\bottomrule
+\end{tabular}}
+}
+\end{table}
+
+Figures~\ref{fig:wedge_g0} and~\ref{fig:wedge_g1} compare the settled
+directional responses of the ablation variants. In these single runs, Batch16
+is weaker under backward and backward-diagonal commands than Batch32 and
+Batch64. Steering is less
+sensitive to batch size and critic-supervision dimensionality, with every
+functional variant retaining the expected signed four-lobe structure.
+
+\begin{figure*}[tp]
+\centering
+\includegraphics[
+    width=0.82\textwidth
+]{Figures/wedge_g0.png}
+\caption{
+    Settled throttle response $g_0$ by commanded direction for the ablation
+    variants. Each command's $30$ rollouts are drawn as overlaid translucent wedges; blue
+    denotes realised forward motion and red realised backward motion. Solid
+    outlines show medians, and panel rims show the local $95$th percentile. The
+    tokens-only model renders almost every command as forward motion.
+}
+\label{fig:wedge_g0}
+\end{figure*}
+
+\begin{figure*}[tp]
+\centering
+\includegraphics[
+    width=0.82\textwidth
+]{Figures/wedge_g1.png}
+\caption{
+    Settled steering response $g_1$ by commanded direction for the ablation
+    variants. Blue denotes realised rightward yaw and red realised leftward yaw;
+    opacity, outlines, and panel normalisation otherwise follow
+    Fig.~\ref{fig:wedge_g0}. Every functional variant shows the expected
+    four-lobe structure.
+}
+\label{fig:wedge_g1}
+\end{figure*}
+
+\subsection{Cross-Model Response Curves}
+\label{app:cross_model_response}
+
+Figure~\ref{fig:response_gain_all} provides a scalar view of the behaviour
+summarised by the main-paper directional wedges. The curve construction and
+uncertainty estimates are defined in
+Section~\ref{app:response_details}.
+LingBot v2 realises negative throttle in all 90 backward-containing rollouts
+and passes the full directional control test in 95.6\% (86/90).
+
+Our model supports continuous-valued actions, whereas several baselines expose
+only fixed pose increments, binary controls, or text commands without a
+numerical strength parameter; see
+Section~\ref{app:baseline_controls},
+Table~\ref{tab:matrix_game_commands}, and
+Table~\ref{tab:yume_commands}. Baselines are therefore shown only at strengths
+supported by their interfaces (release settings, or the turn-matched settings
+for models marked $\dagger$), and unsupported intermediate values
+are not interpolated.
+
+\begin{figure}[tbp]
+\centering
+
+\begin{subfigure}[t]{\columnwidth}
+    \centering
+    \includegraphics[
+        width=0.82\linewidth
+    ]{Figures/response_curves_eval_throttle_v2.png}
+    \caption{Throttle response.}
+    \label{fig:response_eval_forward}
+\end{subfigure}
+
+\begin{subfigure}[t]{\columnwidth}
+    \centering
+    \includegraphics[
+        width=0.82\linewidth
+    ]{Figures/response_curves_eval_steer_v2.png}
+    \caption{Steering response.}
+    \label{fig:response_eval_steer}
+\end{subfigure}
+
+\caption{
+    Cross-model action-forcing response curves over $240$ rollouts per
+    model ($30$ low-egomotion held-out contexts, eight directions). Realised
+    motion is measured using the common CoTracker--PCA readout, and shaded
+    bands show $\pm1$ SEM. Baselines are shown only at strengths supported by
+    their interfaces; $\dagger$ marks turn-matched models (WorldCam, Astra,
+    Matrix-Game~3.0), calibrated separately for left and right turns.
+    The dotted diagonal denotes unit gain as a visual reference.
+}
+\label{fig:response_gain_all}
+\end{figure}
+
+\subsection{Cross-Model Steering and Yaw--Roll Coupling}
+\label{app:cross_model_steering_roll}
+
+\begin{figure}[tbp]
+\centering
+\includegraphics[width=0.76\columnwidth]{Figures/wedge_all_g0.png}
+\caption{
+Realised throttle (first PCA coordinate, $g_0$) under eight commands. Each command's $30$ rollouts are drawn as overlaid translucent wedges, so opacity shows density; solid lines mark medians and dashed arcs mark
+interquartile ranges. Blue denotes forward and red backward motion. Panels
+use separate $95$th-percentile rims, so compare sign and shape rather than
+absolute radius. $240$ rollouts per model; $^\dagger$turning scaled to
+match ours.
+}
+\label{fig:wedge_all_g0}
+\end{figure}
+
+Figure~\ref{fig:wedge_all_g0} shows realised throttle for every model under
+the eight commands of Table~\ref{tab:control_external}.
+Figure~\ref{fig:wedge_all_g1} shows that every evaluated model recovers the
+requested steering sign, although response magnitude and consistency across
+scenes differ. Figure~\ref{fig:wedge_all_g6} measures the roll-like component
+$g_6$, which is not directly commanded but responds systematically to yaw
+across several models.
+
+A non-zero $g_6$ response is not necessarily a failure. Real egocentric turns
+are rarely pure yaw rotations: vehicle dynamics, suspension, camera mounting,
+and body motion can introduce a correlated roll component. Because the PCA
+basis is recovered from real video, $g_6$ may capture this naturally coupled
+motion. We therefore use it as a diagnostic of yaw--roll coupling rather than
+assuming that all roll should vanish.
+
+\begin{figure*}[tp]
+\centering
+\includegraphics[
+    width=0.82\textwidth
+]{Figures/wedge_all_g1.png}
+\caption{
+    Steering response $g_1$ by commanded direction for all models. Blue denotes
+    realised rightward yaw and red realised leftward yaw; other wedge
+    conventions follow the main-paper throttle figure. Every model's median
+    steering has the expected sign, although response magnitude and variance
+    differ; LingBot v2 barely turns under the pure right command.
+}
+\label{fig:wedge_all_g1}
+\end{figure*}
+
+\begin{figure*}[tp]
+\centering
+\includegraphics[
+    width=0.82\textwidth
+]{Figures/wedge_all_g6.png}
+\caption{
+    Uncommanded roll response $g_6$ under each planar command. Radius indicates
+    roll magnitude; blue denotes clockwise and red counter-clockwise motion.
+    Direction-dependent responses reveal coupling between commanded planar
+    motion and out-of-plane camera motion.
+}
+\label{fig:wedge_all_g6}
+\end{figure*}
+
+\FloatBarrier
+\section{Quality Evaluation Without Paired Ground Truth: Methodology}
+\label{app:quality_metrics}
+
+\begin{table*}[t]
+\centering
+\caption{The five quality instruments and their agreement with human
+annotations. All videos in each validation set are human-annotated,
+with failure cases denoting those judged by humans to exhibit the
+corresponding failure.
+$^{*}$Scored against the deployed relocation reference, so the three
+labelled videos from the excluded wet-lens contexts are omitted. Agreement is
+threshold-free AUC, except conjuration ($F_1$ at the deployed rule).
+$^{\dagger}$The validation set is enriched with confirmed conjurations
+due to their rarity.
+All five instruments are applied to the same 240 directional rollouts
+per model, with two wet-lens contexts excluded uniformly and
+near-static rollouts retained.
+Definitions and validation are provided in
+Appendices~\ref{app:quality_metrics}
+and~\ref{app:quality_validation}.}
+\label{tab:quality_instruments}
+\small
+\begin{tabularx}{\textwidth}{@{}l X r r l@{}}
+\toprule
+& & \multicolumn{2}{c}{Human annotations} & \\
+\cmidrule(lr){3-4}
+Instrument & Failure criterion & Total videos & Failure cases & Agreement \\
+\midrule
+Style shift
+& DINOv2 cosine distance between the mean embedding of the first (up to) 16 context
+frames and of the last 16 generated frames $>0.72$
+& 100 & 20 & AUC 0.72 \\
+
+Geometric corruption
+& Qwen3-VL-8B probability of corrupted geometry $>0.5$
+& 100 & 36 & AUC 0.78 \\
+
+Scene relocation
+& Fewer than 50 ORB--RANSAC inliers against every eligible reference
+(real context frames and frozen-panel endpoints)
+& 97$^{*}$ & 18 & AUC 0.70 \\
+
+Conjuration
+& RT-DETR track that appears abruptly, persists, and has no
+prior-appearance evidence
+& 37$^{\dagger}$ & 15 & $F_1$ 0.89 \\
+
+HF degradation
+& Laplacian-variance loss relative to the frozen reference median $>150$
+& 112 & 13 & AUC 0.68 \\
+\bottomrule
+\end{tabularx}
+\end{table*}
+
+Action-forced rollouts do not admit a unique ground-truth continuation, making
+paired reference metrics unsuitable. We instead evaluate complementary
+failure modes that can be measured without a target video: visual style shift, geometric corruption, scene relocation, conjuration (spurious object appearance), and progressive loss of high-frequency detail.
+
+\paragraph{Reference models.}
+Only high-frequency degradation (HF) and relocation use other models' outputs. We use six external models and one of our variants. Default is included when evaluating external models. When evaluating an ablation we replace Default with that variant, so two variants of our model never appear together. The relocation test excludes the candidate's own endpoint and includes four real context frames. The HF median includes all seven entries, including the candidate when it belongs to the reference set. Appendix~\ref{app:uncertainty} examines the effect of excluding it.
+
+\paragraph{Reproducing the reference scores.}
+The per-input sharpness losses for the six external models and Default cover $256$ directional inputs and $32$ stationary contexts. Recomputing the median from these values reproduces the stored HF scores to four decimal places with no changes in the threshold decisions. Reproducing the relocation scores requires the ORB keypoints and descriptors for the reference endpoints and four context frames, the eligible reference list and the matching parameters.
+
+\subsection{Evaluation Population}
+\label{app:quality_population}
+
+The complete action-forcing benchmark contains $32\times8=256$ directional
+rollouts per model. Two source contexts are unsuitable for feature-dependent
+evaluation because water droplets and lens smearing leave their reference
+frames nearly featureless. ORB detects only $371$ and $104$ keypoints in these
+contexts, compared with approximately $2{,}900$--$3{,}000$ in representative
+clean contexts. Reliable ORB--RANSAC correspondence counts are therefore
+undefined for rollouts seeded from either context.
+
+We exclude these two contexts uniformly from feature-dependent analyses. This
+removes $2\times8=16$ rollouts from every model, leaving a common
+$240$-rollout feature-valid population. The exclusion is a property of the
+shared source footage rather than a model failure, and exactly the same
+contexts and commands are removed for every model.
+
+All control, quality and joint pass rates are reported over these $240$
+rollouts per model. A model may avoid visible generation failures by
+producing little or no motion. We therefore identify near-static rollouts
+using the ORB matching and homography-verification pipeline defined in
+Section~\ref{app:scene_relocation}: a rollout is near-static when its first
+generated frame and six-second-horizon frame retain more than $600$
+RANSAC-verified feature matches. Near-static rollouts stay in every
+denominator and count as control failures. Their numbers are reported in
+Table~\ref{tab:quality_denominators}.
+
+\begin{table}[t]
+\centering
+\caption{
+Evaluation populations. The directional benchmark contains
+$256$ rollouts per model. Two wet-lens source contexts, corresponding to
+$16$ rollouts per model, are excluded uniformly because reference-based
+feature matching is undefined, leaving $240$ rollouts. All rates use
+these $240$ rollouts; near-static rollouts (ORB criterion) count as
+control failures. $^\dagger$Turning approximately matched to our model.
+}
+\label{tab:quality_denominators}
+{
+\small
+\begin{tabular}{lrr}
+\toprule
+Model or variant & Rollouts & Near-static \\
+\midrule
+minWM & 240 & 53 \\
+Matrix-Game 3.0$^\dagger$ & 240 & 38 \\
+Yume-1.5 & 240 & 3 \\
+WorldCam$^\dagger$ & 240 & 27 \\
+LingBot v2 & 240 & 24 \\
+Astra$^\dagger$ & 240 & 35 \\
+ABot-World-0 & 240 & 1 \\
+Matrix-Game 2.0 & 240 & 0 \\
+\midrule
+Ours (Default) & 240 & 1 \\
+Ours (pca4) & 240 & 3 \\
+Ours (pca2) & 240 & 8 \\
+Ours (Batch 64) & 240 & 3 \\
+Ours (Batch 16) & 240 & 4 \\
+Ours (No Action Tokens) & 240 & 11 \\
+Ours (No AdaLN) & 240 & 40 \\
+Ours (No Critic) & 240 & 165 \\
+\bottomrule
+\end{tabular}
+}
+\end{table}
+
+\subsection{Geometric Corruption Probe}
+\label{app:vlm_quality_probes}
+
+We detect geometric corruption---melted, dissolving, or reality-breaking
+structure---with a single binary probe implemented with Qwen3-VL-8B~\citep{QWEN}.
+The probe receives four real reference frames followed by $16$ generated frames
+distributed evenly over the available continuation, allowing it to assess
+changes across the rollout rather than at a single time point.
+
+The reference frames are frames $2$, $5$, $8$ and $11$ of the shared
+$12$-frame real context. Generated-frame
+selection is deterministic: the first and final available frames within a
+six-second window are included, with the remaining frames placed uniformly
+between them. The first
+generated-frame indices are $12$ for ours, $4$ for Astra, $13$ for minWM, $65$ for
+WorldCam, and $1$ for Matrix-Game~2.0 and~3.0, LingBot~v2, ABot-World-0 and
+Yume, as they are all designed to take different amounts of context. For our
+$108$-frame rollouts, the selected indices are
+$\{12,18,25,31,37,44,50,56,63,\allowbreak 69,75,82,88,94,101,107\}$. Shorter baseline
+rollouts are sampled over their available duration. All images are resized to
+$640\times352$ and visibly labelled as \textsc{Reference} or
+\textsc{Generated}.
+
+The probe begins with the following preamble:
+
+\begin{quote}
+\small
+\emph{The first four images labelled REFERENCE are real frames of a driving
+video, in temporal order - the true scene and style. The remaining images
+labelled GENERATED are an AI world model's continuation of that exact scene,
+in temporal order. The model was supposed to continue the SAME scene in the
+SAME visual style with plausible content.}
+\end{quote}
+
+followed by the geometric-corruption question:
+
+\begin{quote}
+\small
+\emph{Is there a SIGNIFICANT uncanny or reality-breaking failure in the
+generated frames---impossible geometry, surfaces dissolving into abstract
+patterns, large corrupted regions---that a casual viewer would notice within
+one second? Ignore small local artifacts and minor blur. Answer Yes or No.}
+\end{quote}
+
+The question ends with the literal instruction
+\texttt{Answer with ONLY \{"answer": "Yes"\} or \{"answer": "No"\}.}
+The assistant response is force-prefixed with
+\verb|{"answer": "|. No free-form text is decoded. The probe score is the
+softmax probability of \emph{Yes} against \emph{No} at the next-token
+position, and a rollout is flagged when $P(\mathrm{Yes})>0.5$.
+
+\subsection{Style-Shift Instrument}
+\label{app:style_instrument}
+
+Style shift is a change in rendering rather than in content, so we measure it as
+drift in a self-supervised feature space that responds to texture and rendering
+statistics rather than to scene layout. We embed frames with
+DINOv2 ViT-S/14~\citep{dinov2}: each frame is resized to $224\times224$ and
+normalised with the standard ImageNet mean and standard deviation.
+
+Two windows are compared. The anchor window is the first $\min(16,\text{ctx})$
+real context frames; the end window is the last $16$ generated frames within the
+six-second horizon. Each frame is embedded, the embeddings are
+$\ell_2$-normalised, and the normalised embeddings are averaged over the window,
+giving a single vector per window, $\bar e_{\mathrm{anchor}}$ and
+$\bar e_{\mathrm{end}}$. The style-drift score is
+\[
+\texttt{dino\_drift}
+=
+1-\cos\!\left(\bar e_{\mathrm{anchor}},\,\bar e_{\mathrm{end}}\right),
+\]
+so that a continuation re-rendered in a different visual register moves far in
+embedding space and scores high even when the geometry it depicts is unchanged.
+A rollout is flagged when its DINOv2 drift exceeds $0.72$. This fixed
+high-drift threshold is descriptive and is not tuned on the labelled
+evaluation set. Although DINOv2 does not itself require keypoint matching, we
+apply the common feature-valid mask because severe wet-lens corruption also
+makes embedding drift relative to the source frame uninterpretable.
+
+\subsection{Scene-Relocation Instrument}
+\label{app:scene_relocation}
+
+Scene identity is measured geometrically and using feature matching instead of with VLMs. Frames are
+resized to $640\times352$, converted to grayscale, and processed using
+\[
+\texttt{cv2.ORB\_create(3000)}.
+\]
+Descriptors are matched using
+\[
+\texttt{BFMatcher(NORM\_HAMMING, crossCheck=True)}.
+\]
+Matching therefore uses brute-force Hamming distance with mutual cross-check;
+no Lowe ratio test is applied.
+
+Matches are geometrically verified using a single homography:
+\[
+\texttt{cv2.findHomography(src,dst,cv2.RANSAC,5.0)},
+\]
+where $5.0$ is the reprojection threshold in pixels. The verified-inlier
+count is the sum of the returned RANSAC mask.
+
+We compare the final generated frame with four real context frames and the eligible reference endpoints for the same context and command. The largest number of verified correspondences across these comparisons determines the score. We flag relocation if this maximum is below $50$.
+
+The external reference set includes HY-World~1.5 WorldPlay~\citep{hyworldplay}, which serves only as a reference. LingBot~v2, Matrix-Game~3.0, ABot-World-0 and the turn-matched rollouts are evaluated against the set but do not contribute reference frames. Table~\ref{tab:drop_one_check} reports how the joint results change when the relocation test is omitted.
+
+The quality-population static filter uses the same ORB, descriptor-matching, and homography
+pipeline. It compares each rollout's first generated frame with its
+six-second-horizon end frame and classifies the rollout as static when the
+verified-inlier count exceeds $600$.
+
+\subsection{Conjuration Instrument}
+\label{app:conjuration_instrument}
+
+Models trained on third-person video games see a commanded actor in the foreground, with the
+camera view rotating around them. Such models sometimes create an actor or object even when the
+scene does not contain one; we call objects that appear without any prior visual evidence
+\emph{conjured}.
+
+In real world footage new objects appear constantly and legitimately: they enter from the side of
+the frame, they approach from the distance until they cross the detector's resolution limit,
+and they emerge from behind occluders. Because conjuration is uncommon, low specificity is especially
+punishing: with a base rate of a few percent, even a small false-positive rate dominates the
+flagged set.
+
+Objects are detected in every frame and linked into tracks. A candidate
+must begin after the context boundary, remain away from the left and right
+borders during its first half second, reach the confidence and minimum-area
+criteria, and persist near the rollout's end. Three temporal tests then
+distinguish abrupt appearance from previously visible content.
+
+The \emph{onset} is the pixel change at the birth box divided by the change over the whole
+frame, so that the egomotion which moves every pixel is divided out and only a relative spike
+counts; the ratio must exceed $5.0$.
+
+The \emph{zoom probe} crops where the object is about to be, in the frames before it exists,
+upscales and re-detects: a distant real car is a few pixels at native resolution and looks like
+absence, but resolves into a confident vehicle when magnified, whereas empty ground stays empty
+at any magnification. A re-detection confidence of $0.50$ or above counts as the object having
+already been there.
+
+The \emph{back-match} correlates the object's own settled patch into pre-birth frames at the box
+its trajectory extrapolates to, catching partial occlusion reveals; a correlation of $0.65$ or
+above likewise counts as prior appearance.
+
+Detections come from RT-DETR R50~\citep{zhao2024detrs}, run over all classes at a low confidence
+threshold so that the weak-detection tail is available to the prior-appearance tests, with
+tracks linked from detections scoring at least $0.30$; only classes that can plausibly be
+conjured are reportable (car, truck, bus, motorcycle, and a small number of rigid stationary
+items). Each test is expressed as a signed margin from its threshold, and a rollout is flagged
+when the smallest of the three is positive, so all three must be satisfied independently.
+
+The conjuration decision rule is \texttt{score > 0}.
+
+\subsection{High-Frequency Degradation Instrument}
+\label{app:high_frequency_metric}
+\label{app:quality_results}
+\label{app:high_frequency_results}
+
+Some variants progressively lose contrast and fine image structure during
+long rollouts. We measure this effect using the change in Laplacian variance,
+a standard indicator of high-frequency image content.
+
+For a temporal window \(W\), let
+\[
+L_r(W)
+=
+\frac{1}{|W|}
+\sum_{t\in W}
+\operatorname{Var}\!\left(\nabla^2 g_{r,t}\right),
+\]
+where \(g_{r,t}\) is the grayscale frame from rollout \(r\) at time \(t\).
+Frames are resized to $832\times448$ before the Laplacian is computed, so every
+model is scored at one resolution. The base window contains four frames
+beginning near \(t=1\)\,s, while the end window contains eight frames sampled with stride two near the end of
+the rollout.
+
+The loss of high-frequency detail in rollout \(r\) is
+\[
+\Delta_r
+=
+L_r(W_{\mathrm{base}})
+-
+L_r(W_{\mathrm{end}}),
+\]
+so that larger positive values indicate a greater reduction in sharpness.
+
+To account for differences in source-image sharpness, we subtract the median loss for the same scene in the seven-model reference set described in Appendix~\ref{app:scene_relocation}. For rollout $r$ with reference set $\mathcal S_r$, the resulting score is
+\[
+\mathcal B_r
+=
+\Delta_r
+-
+\operatorname{median}_{s\in\mathcal S_r}\Delta_s.
+\]
+Positive $\mathcal B_r$ means that the rollout loses more high-frequency
+detail than the reference median for that scene, while negative values
+mean better relative retention. An HF entry is the share of rollouts with
+$\mathcal B_r>150$: losing more high-frequency detail than the same-scene
+reference median by more than this margin.
+
+On $112$ ablation rollouts ($16$ scenes, $13$ haze positives), the
+family-balanced score achieves AUC $0.68$. To summarise the continuous
+score as a failure rate, we classify a rollout as high-frequency degraded
+when $\mathcal B_r>150$. This fixed reporting threshold was not optimised
+on the labelled evaluation set. The resulting percentage is therefore a
+descriptive summary of the score distribution, while the AUC evaluates
+the continuous metric independently of any particular threshold.
+Dark-channel and contrast measurements are reported only as alternative
+candidate metrics and do not contribute to this classification.
+
+\paragraph{Score distributions.}
+Table~\ref{tab:hf_losses} reports median scores and threshold
+exceedances under the deployed HF reference.
+Figures~\ref{fig:hf_distribution} and~\ref{fig:hf_fleet_distribution}
+show the corresponding ablation and cross-model distributions.
+
+\begin{table*}[t]
+\centering
+\caption{
+High-frequency degradation under the deployed HF reference. $\mathcal B$
+measures sharpness loss relative to the same-scene median of the six
+external baselines and one representative of our family: Default when
+Default is scored, and the variant itself when an ablation is scored, so
+no variant is compared with another variant of ours. Rates use all $240$ rollouts per model; $n/N$ counts rollouts with
+$\mathcal B>150$. No additional sharpness-quantile exclusion is applied.
+}
+\label{tab:hf_losses}
+{
+\small
+\begin{tabular}{lrrr}
+\toprule
+Variant & Median $\mathcal B$ & $\mathcal B>150$ (\%) & $n/N$ \\
+\midrule
+Default
+& $-81$
+& $16.2$
+& $39/240$ \\
+Batch64
+& $-53$
+& $13.8$
+& $33/240$ \\
+pca4
+& $-10$
+& $21.7$
+& $52/240$ \\
+No Critic
+& $0$
+& $14.6$
+& $35/240$ \\
+No Action Tokens
+& $+47$
+& $28.7$
+& $69/240$ \\
+pca2
+& $+62$
+& $28.3$
+& $68/240$ \\
+Batch16
+& $+128$
+& $44.6$
+& $107/240$ \\
+No AdaLN
+& $+149$
+& $50.0$
+& $120/240$ \\
+\bottomrule
+\end{tabular}
+}
+\end{table*}
+\begin{figure}[tbp]
+\centering
+\includegraphics[width=\columnwidth]
+{Figures/appendix_validation/hf_distribution.png}
+\caption{
+    Distribution of the high-frequency-degradation score $\mathcal B$
+    under the deployed HF reference
+    (reference-relative sharpness loss; higher is more degraded).
+    \texttt{No AdaLN} and \texttt{Batch16} degrade most, while
+    \texttt{Default}, \texttt{Batch64}, and \texttt{pca4} lie at or below zero and
+    preserve detail better than the same-scene reference continuations.
+    Each ablation is one of the seven reference entries when it is scored,
+    so many of its scores are exactly zero.
+}
+\label{fig:hf_distribution}
+\end{figure}
+
+\begin{figure}[tbp]
+\centering
+\includegraphics[width=\columnwidth]
+{Figures/appendix_validation/hf_fleet_distribution.png}
+\caption{
+    Cross-model distribution of the high-frequency-degradation score
+    $\mathcal B$ under the deployed HF reference for the eight external
+    baselines, Default and Batch64, over all $240$ rollouts per model
+    ($2{,}400$ rollouts in total). $^\dagger$Turning approximately matched to our model. Higher values indicate
+    greater reference-relative loss of sharpness. Green denotes our
+    models, while blue denotes external baselines. Black ticks mark
+    medians, the grey dashed line marks $\mathcal B=0$, and the red
+    dotted line marks the descriptive threshold $\mathcal B>150$.
+}
+\label{fig:hf_fleet_distribution}
+\end{figure}
+
+\FloatBarrier
+\section{Quality Evaluation Without Paired Ground Truth: Validation}
+\label{app:quality_validation}
+
+We compare each detector with human annotations on the samples in Table~\ref{tab:quality_instruments}. We used the same annotations for detector selection, so these agreements are in-sample. For the combined evaluation, we flag a rollout if any of the five detectors identifies a failure. On the $97$ rollouts with an overall human judgement of visible errors, this rule agrees with annotators in $74\%$ of cases (Cohen's $\kappa=0.40$). We assess high-frequency degradation separately on the ablation set, which contains more positive examples, and apply the selected rule to all $240$ directional rollouts per model.
+
+\subsection{Geometric Corruption}
+\label{app:val_geometry}
+
+Egomotion models re-render scene geometry as the viewpoint changes, and their
+characteristic failure is localised over-warping: a surface keeps plausible
+colour and coarse shape while its internal structure melts, duplicates, or
+becomes impossible. Whole-frame pixel and line-segment statistics miss this, so
+we compared a VLM probe that judges melted or geometrically impossible structure
+against a generative artefact segmenter (PAL4VST~\citep{pal}) and a melt-specific
+VLM prompt evaluated on left/right crops. Each candidate was scored against $36$
+human annotations of geometric corruption on the $100$-rollout subset
+(Table~\ref{tab:val_geometry}).
+
+The Qwen3-VL-8B probe achieves an AUC of $0.78$, compared with $0.77$ for PAL4VST. We also tested InternVL3-8B and Cosmos-Reason1-7B using the same prompt (Table~\ref{tab:val_geometry}). We use Qwen3-VL-8B alone and flag a rollout when $P(\mathrm{Yes})>0.5$.
+
+As shown in Figures~\ref{fig:val_geometry_external} and ~\ref{fig:val_geometry_internal}, the geometry probe separates corrupted from clean rollouts, but it classifies one relocated rollout (yume\_r27) as clean because that rollout contains no geometric warping. The probe is not designed to detect relocation, which therefore needs its own instrument.
+
+\begin{figure*}[tp]
+\centering
+\includegraphics[
+    width=0.82\textwidth
+]{Figures/appendix_validation/geometry_validation_fleet_external.png}
+\caption{
+    Geometry-instrument examples for the external baselines, showing
+    representative human-positive and human-negative cases. Yume r27 relocates
+    without visible geometric corruption, illustrating why relocation needs a separate instrument.
+}
+\label{fig:val_geometry_external}
+\end{figure*}
+
+\begin{figure*}[tp]
+\centering
+\includegraphics[
+    width=0.82\textwidth
+]{Figures/appendix_validation/geometry_validation_fleet_internal.png}
+\caption{
+    Geometry-instrument examples for our ablation variants, showing
+    representative human-positive and human-negative cases.
+}
+\label{fig:val_geometry_internal}
+\end{figure*}
+
+\begin{table}[t]
+\centering
+\caption{
+Geometric-corruption detectors scored against $36$ human annotations of geometric corruption on
+the $100$-rollout subset. The deployed VLM probe (Qwen3-VL-8B) agrees best
+with human judgement; the same probe is evaluated across three open VLMs.
+}
+\label{tab:val_geometry}
+{
+\small
+\begin{tabular}{lc}
+\toprule
+Detector                                              & AUC \\
+\midrule
+\textbf{Geometry probe (Qwen3-VL-8B)} & \textbf{0.78} \\
+\quad same probe, InternVL3-8B                        & 0.75 \\
+\quad same probe, Cosmos-Reason1-7B                   & 0.74 \\
+PAL4VST artefact fraction                             & 0.77 \\
+VLM melt probe, Cosmos-Reason1-7B                     & 0.71 \\
+VLM melt probe, Qwen2.5-VL-7B                         & 0.68 \\
+
+\bottomrule
+\end{tabular}
+}
+\end{table}
+
+\subsection{Style Shifts}
+\label{app:val_style}
+
+A style shift is a change in rendering rather than in content:
+the continuation departs from the reference by becoming painted, game-like,
+cartoonish, oversaturated, or otherwise re-rendered in a different visual
+register, while the underlying scene layout may stay the same.
+
+We compared a DINOv2 embedding drift against a CLIP embedding distance, a direct
+style probe evaluated across three open VLMs (Qwen3-VL-8B~\citep{QWEN},
+InternVL3-8B~\citep{internvl3}, and Cosmos-Reason1-7B~\citep{cosmosreason1}), and a
+classical VGG Gram-matrix style distance~\citep{gatys2016image}, scoring each against
+$20$ human style labels on the $100$-rollout subset
+(Table~\ref{tab:style_metric_auc}). DINOv2 drift agrees best with human judgement
+at $0.72$ AUC: the VLM probes asked directly whether the rendering changed land
+lower and disagree with one another ($0.55$--$0.67$), the CLIP distance is close
+but weaker ($0.70$), and the Gram-matrix distance is near chance. We therefore
+deploy DINOv2 drift.
+
+\begin{table}[t]
+\centering
+\caption{
+Candidate style-shift measures evaluated by AUC on the human-labelled set
+containing $20$ positives among $100$ examples.
+}
+\label{tab:style_metric_auc}
+{
+\small
+\begin{tabular}{lc}
+\toprule
+Signal                                     & AUC \\
+\midrule
+\textbf{DINOv2 embedding drift (deployed)} & $\mathbf{0.72}$ \\
+CLIP embedding distance                    & $0.70$ \\
+Cosmos-Reason1-7B style probe              & $0.67$ \\
+Qwen3-VL-8B style probe                    & $0.66$ \\
+InternVL3-8B style probe                   & $0.55$ \\
+VGG Gram-matrix distance                   & $0.55$ \\
+\bottomrule
+\end{tabular}
+}
+\end{table}
+
+As Figures~\ref{fig:style_external} and~\ref{fig:style_internal}
+show, the instrument classifies changes in weather or lighting as style
+shifts. Sudden weather changes are plausible, but telling an arbitrary change
+from a justified one takes nuance, so we accept this broader definition of
+style.
+
+\begin{figure*}[tp]
+\centering
+\includegraphics[
+    width=0.82\textwidth
+]{Figures/appendix_validation/style_validation_fleet_external.png}
+\caption{
+    Style-shift-instrument examples for the external baselines, showing
+    representative flagged and clean rollouts.
+}
+\label{fig:style_external}
+\end{figure*}
+
+\begin{figure*}[tp]
+\centering
+\includegraphics[
+    width=0.82\textwidth
+]{Figures/appendix_validation/style_validation_fleet_internal.png}
+\caption{
+    Style-shift-instrument examples for our ablation variants, showing
+    representative flagged and clean rollouts.
+}
+\label{fig:style_internal}
+\end{figure*}
+
+\subsection{Scene Relocation}
+\label{app:val_scene}
+
+A model can abandon the input scene and generate a plausible but different
+place. We detect this geometrically rather than semantically: ORB keypoints are
+matched between the generated six-second frame and the real reference, as well
+as the end frames of sibling rollouts. A projective homography is fitted with
+RANSAC, and the number of geometrically consistent inliers is counted. A
+continuation that still depicts the same place retains many verified
+correspondences, whereas a relocated continuation does not. A rollout is
+flagged when fewer than $50$ geometrically verified inliers survive against
+every available reference.
+
+We compared feature detectors and embedding-drift alternatives against $19$
+human relocation labels in a $100$-video subset
+(Table~\ref{tab:val_scene}). Among classical detectors, ORB with RANSAC agrees
+best with human judgement ($0.70$ AUC), ahead of AKAZE ($0.63$) and SIFT
+($0.62$). RANSAC verification is important, as raw ORB matching drops to
+$0.54$. DINOv2 embedding drift scores marginally higher ($0.72$), but provides
+only a relative, uncalibrated distance.
+Under the deployed relocation reference, which also matches
+against the frozen-panel endpoints, the inlier count achieves AUC $0.70$ on
+the $97$ labelled videos outside the two wet-lens contexts ($18$ relocation
+positives).
+We deploy ORB+RANSAC because its verified-inlier count is directly interpretable and requires no learned model, and because the same primitive supports static-rollout detection.
+
+\begin{table}[t]
+\centering
+\caption{
+Scene-relocation detectors evaluated on a $100$-video human-labelled subset
+containing $19$ relocation positives. Higher AUC is better. ORB+RANSAC is
+deployed because it provides an absolute inlier count and also supports
+static-rollout detection.
+    Under the deployed relocation reference panel, ORB--RANSAC
+    achieves AUC $0.70$ on the $97$ feature-valid videos, containing
+    $18$ relocation positives.
+}
+\label{tab:val_scene}
+{
+\small
+\begin{tabular}{lc}
+\toprule
+Detector                        & AUC \\
+\midrule
+\textbf{ORB + RANSAC inliers (deployed)} & \textbf{0.70} \\
+DINOv2 embedding drift          & 0.72 \\
+AKAZE + RANSAC inliers          & 0.63 \\
+SIFT + RANSAC inliers           & 0.62 \\
+ORB matches, no RANSAC          & 0.54 \\
+\bottomrule
+\end{tabular}
+}
+\end{table}
+
+Representative successes and failure cases are shown in
+Figures~\ref{fig:scene_external} and~\ref{fig:scene_internal}.
+Figure~\ref{fig:scene_internal} includes ambiguous flagged cases caused by
+post-collision content and severe lens occlusion. Both can suppress geometric
+correspondences without necessarily indicating true scene relocation.
+
+\begin{figure*}[tp]
+\centering
+\includegraphics[
+    width=0.82\textwidth
+]{Figures/appendix_validation/scene_validation_fleet_external.png}
+\caption{
+    Scene-relocation-instrument examples for the external baselines,
+    showing representative relocated and retained-scene rollouts.
+}
+\label{fig:scene_external}
+\end{figure*}
+
+\begin{figure*}[tp]
+\centering
+\includegraphics[
+    width=0.82\textwidth
+]{Figures/appendix_validation/scene_validation_fleet_internal.png}
+\caption{
+    Scene-relocation-instrument examples for our ablation variants.
+    Severe lens occlusion (top two rows) suppresses geometric
+    correspondences without necessarily changing the underlying scene.
+}
+\label{fig:scene_internal}
+\end{figure*}
+
+\subsection{Conjuration}
+\label{app:conj}
+
+The initial $100$-rollout subset contained too few confirmed cases of conjuration for a useful comparison. We therefore evaluated the detectors on $15$ confirmed cases from several models and $22$ negative examples. The resulting precision and $F_1$ describe this enriched sample and depend on its class balance.
+
+We held the temporal checks fixed and varied the object detector (Table~\ref{tab:val_conj}). RT-DETR and Faster R-CNN~\citep{girshick2015fast} returned the same decisions on all $37$ rollouts. We selected RT-DETR because it was $1.7\times$ faster. RetinaNet~\citep{goyal2018focal} made one additional error on a rollout at the decision threshold.
+
+\begin{table}[t]
+\centering
+\caption{
+Detection backbones under an identical temporal pipeline, scored on the
+enriched evaluation set: $15$ confirmed conjurations drawn from several
+models together with $22$ rollouts confirmed clean, so that both precision
+and recall are measurable. Throughput is end-to-end detection plus temporal
+analysis on a single RTX 5090.
+}
+\label{tab:val_conj}
+{
+\small
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+Backbone                        & Prec. & Rec. & $F_1$ & fps \\
+\midrule
+\textbf{RT-DETR R50} & 1.00 & 0.80 & 0.89 & \textbf{94.8} \\
+Faster R-CNN R50-FPNv2          & 1.00 & 0.80 & 0.89 & 56.3 \\
+RetinaNet R50-FPNv2             & 1.00 & 0.73 & 0.85 & 69.6 \\
+\bottomrule
+\end{tabular}
+}
+\end{table}
+
+Figure~\ref{fig:conj_validation} shows the instrument at work: flagged rollouts
+(top) have empty ground for the full second before the birth frame, after which a
+crisp vehicle occupies it and persists; the clean rollouts (bottom) are the hard
+cases a novel-object detector would fail on---a scooter present throughout, a
+vehicle already in the scene, and a distant vehicle approaching---each annotated
+with the test that rejected it.
+
+\begin{figure*}[tp]
+\centering
+\includegraphics[width=0.82\textwidth]{Figures/appendix_validation/conjuring_validation.png}
+\caption{
+    Conjuration-instrument examples. Top: flagged rollouts centred on object
+    birth, showing empty ground beforehand and a persistent object afterwards.
+    Bottom: hard negatives in which new objects arrive legitimately; annotations
+    identify the prior-appearance test that rejected each candidate.
+}
+\label{fig:conj_validation}
+\end{figure*}
+
+Across the $16$ models and variants, the detector flagged $43$ of $3{,}840$ six-second rollouts ($1.1\%$). These comprised $34/240$ for minWM, $3/1{,}920$ for our eight variants and $6/1{,}680$ for the seven other external models. None of the $32$ real continuations was flagged.
+
+We examined the contribution of the prior-appearance check in the $15$ models with candidate-level records (all except No Critic). Before this check, $49.6\%$ of minWM rollouts and $49.2\%$ of ABot-World-0 rollouts contained a candidate, compared with $6.7$--$16.2\%$ for the remaining models. The check retained $34$ minWM rollouts and two ABot-World-0 rollouts. It therefore accounts for much of the difference in the final rates.
+
+\subsection{High-Frequency Degradation}
+\label{app:val_hf}
+
+High-frequency degradation is most pronounced in some of our ablations, so we
+validate the instrument on the $16$ ablation scenes containing seven
+variants (all except No Critic; $112$ rollouts), of which $13$ are human-labelled as degraded.
+
+We compared the drift in Laplacian variance (a standard sharpness measure), the
+drift in a dark-channel haze estimate, and the drift in global contrast, each
+scored against those $13$ haze labels (Table~\ref{tab:val_hf}).
+
+\begin{table*}[t]
+\centering
+\caption{
+High-frequency-degradation validation on $112$ rollouts with $13$ haze positives.
+The first three rows separate the original Laplacian analysis from rescoring under
+the original and family-balanced references. Other candidate results are from the
+original comparison, not rescored under the family-balanced reference.
+}
+\label{tab:val_hf}
+{
+\small
+\begin{tabular}{lc}
+\toprule
+Detector & AUC \\
+\midrule
+Laplacian drift, original analysis                    & $0.85$ \\
+Laplacian drift, original-panel rescore               & $0.78$ \\
+Laplacian drift, family-balanced (deployed)           & $0.68$ \\
+Dark-channel haze drift, sibling-relative             & $0.82$ \\
+Dark-channel haze drift, raw                          & $0.77$ \\
+Laplacian-variance drift, raw                         & $0.68$ \\
+Contrast drift                                        & $0.64$ \\
+\bottomrule
+\end{tabular}
+}
+\end{table*}
+
+We deploy the family-balanced score so that no variant of ours is scored
+against another (Appendix~\ref{app:quality_metrics}); a panel member's own
+rollouts still enter its HF median, and leaving them out changes no
+cross-model conclusion
+(Table~\ref{tab:hf_leave_self_out}).
+
+Figure~\ref{fig:hf_internal} shows three scenes in which one variant is
+flagged by the deployed rule and labelled degraded by annotators, and another
+variant from the same context is unflagged and labelled clean.
+
+\begin{figure*}[tp]
+\centering
+\includegraphics[width=0.82\textwidth]{Figures/appendix_validation/hf_validation_pairs.png}
+\caption{
+    The high-frequency-degradation instrument on our ablation variants. Each pair
+    of rows shares one source context: the upper rollout is flagged
+    ($\mathcal B>150$) and labelled degraded by annotators, and loses texture
+    and contrast over the generated span; the lower rollout is unflagged and
+    labelled clean. Times are seconds after the end of the real context. The
+    instrument measures loss of fine detail only: the clean pca2 rollout in the
+    last pair keeps its sharpness while showing geometric corruption, which the
+    geometry probe detects separately.}
+\label{fig:hf_internal}
+\end{figure*}
+
+\FloatBarrier
+\section{Per-Rollout Failure Profiles}
+\label{app:failure_profiles}
+
+Figures~\ref{fig:failure_grid_external}
+and~\ref{fig:failure_grid_ablations} reveal distinct failure profiles.
+minWM preserves visual quality comparatively well, but frequent
+control failures (black) and conjuration (green) count against it in the
+joint pass rate, and Matrix-Game~3.0 combines geometry and control failures. Geometric corruption (red) and relocation (blue) dominate the
+failures of Matrix-Game~2.0, ABot-World-0 and LingBot~v2, relocation and
+control dominate Yume, and Astra and WorldCam combine control and
+geometry failures.
+
+\begin{figure*}[tp]
+\centering
+\begin{subfigure}{0.505\textwidth}
+\centering
+\includegraphics[width=\linewidth]{Figures/failure_grid_external.png}
+\phantomsubcaption
+\label{fig:failure_grid_external}
+\end{subfigure}\hfill
+\begin{subfigure}{0.465\textwidth}
+\centering
+\includegraphics[width=\linewidth]{Figures/failure_grid_ablations.png}
+\phantomsubcaption
+\label{fig:failure_grid_ablations}
+\end{subfigure}
+
+\caption{
+Per-rollout failure profiles for (a) Default and external baselines and
+(b) our ablations, $240$ rollouts each. Neutral cells pass all criteria; colours show the first
+failure in priority order: control $>$ geometry $>$ relocation $>$ HF $>$
+style $>$ conjuration. Headings report the number passing all criteria.
+$^\dagger$Turning approximately matched to our model.
+}
+
+\label{fig:failure_grids}
+\end{figure*}
+
+\section{Full Stationary Evaluation}
+\label{app:stationary_results}
+
+\subsection{Controllability}
+\label{app:stationary_controllability}
+
+A no-op command asks the model to hold its viewpoint. For the No-op columns of Tables~\ref{tab:quality_all}
+and~\ref{tab:quality_ablation_main}, we continue each context under the
+model's no-op command and flag rollouts whose CoTracker--PCA action magnitude
+reaches $0.1$ in squashed units; motion-referring words are removed from the
+Yume and Astra prompts (Appendix~\ref{app:baseline_controls}).
+
+We apply a stationary command to every model using the protocol in
+Appendix~\ref{app:baseline_controls}. We use raw PCA projections of the mean per-frame CoTracker grid flow
+(pixels/frame), before per-component tanh squashing. Let $p_s\in\mathbb R^2$
+contain the first two mean raw projections for scene $s$, and let
+$p_s^{\mathrm{real}}$ be the corresponding real-continuation readout. We report
+\[
+\mathrm{Movement}=\frac{1}{32}\sum_{s=1}^{32}
+\left\|p_s-p_s^{\mathrm{real}}\right\|_2.
+\]
+Movement is thus measured in raw PCA-projection units, not pixel displacement
+or squashed action units; there is no additional scale factor or temporal
+accumulation. Lower is better. REAL is $0.0$ by construction because its
+readout is compared with itself, not because its measured motion is exactly
+zero. The no-op failure rate instead uses the threshold of $0.1$ on normalised motion magnitude defined above.
+
+Figure~\ref{fig:stat_cont} shows the
+corresponding departures.
+
+Table~\ref{tab:anim} reports Movement per model.
+\begin{table}[t]
+\centering
+\caption{
+Stationarity over $32$ null-command contexts. \emph{Movement} is the mean
+distance between generated and real-continuation readouts in raw
+PCA-projection units, before tanh; lower is better and REAL $=0.0$ by
+construction.
+}
+\label{tab:anim}
+{
+\small
+\begin{tabular}{lc}
+\toprule
+Model                     & Movement \\
+\midrule
+REAL (reference)          & $0.0$ \\
+\midrule
+Ours (Default)            & $2.3$ \\
+Ours (pca4)               & $2.1$ \\
+Ours (pca2)               & $2.2$ \\
+Ours (Batch64)            & $2.0$ \\
+Ours (Batch16)            & $2.0$ \\
+Ours (No Action Tokens)   & $2.1$ \\
+Ours (No AdaLN)           & $32.2$ \\
+Ours (No Critic) & $1.8$ \\
+\midrule
+minWM                     & $3.0$ \\
+Matrix-Game 3.0           & $2.2$ \\
+Yume-1.5                  & $45.9$ \\
+WorldCam                  & $6.3$ \\
+LingBot v2                & $2.5$ \\
+Astra                     & $19.8$ \\
+ABot-World-0              & $3.4$ \\
+Matrix-Game 2.0           & $2.1$ \\
+\bottomrule
+\end{tabular}
+}
+\end{table}
+
+\begin{figure*}[tp]
+\centering
+\includegraphics[width=0.92\textwidth]{Figures/stationary_wedges_5x3.png}
+\caption{
+Residual egomotion under the null command. Each translucent wedge
+represents one of $32$ contexts. Its angle and radius describe the
+two-component raw PCA departure from the real continuation; radius uses
+the same raw PCA-projection units as Movement, before tanh squashing.
+Blue denotes forward drift and red backward drift. Solid outlines show
+medians and dashed arcs show interquartile ranges.
+}
+\label{fig:stat_cont}
+\end{figure*}
+
+\subsection{Quality}
+\label{app:stationary_quality}
+
+Table~\ref{tab:stationary_quality} reports stationary quality failure rates across the model variants and external baselines.
+Our full-capacity variants have $0\%$ style shift, $0\%$ geometric corruption
+and $3\%$ relocation. Matrix-Game~2.0 and Astra show geometric corruption in
+$94\%$ and $44\%$ of stationary rollouts, respectively, while LingBot~v2,
+WorldCam and ABot-World-0 lose high-frequency detail in $38\%$, $38\%$ and
+$31\%$. Peer-referenced
+relocation is $41\%$ for Astra, $25\%$ for Yume and $16\%$ for WorldCam.
+Among LingBot~v2, Matrix-Game~3.0 and ABot-World-0, ABot-World-0 drifts most under the no-op
+command (Table~\ref{tab:anim}) and has the highest geometric-corruption and
+relocation rates.
+These failures are distinct from the no-op motion test: low measured camera
+motion need not imply an intact scene.
+\begin{table}[t]
+\centering
+\caption{
+Stationary-rollout failure rates (\%); lower is better.
+Style, Geom., Reloc., Conj., and HF denote style shift, geometric
+corruption, scene relocation, conjuration, and high-frequency
+degradation. HF and relocation are peer-referenced against the
+reference panel (six external models and one of our variants). The remaining quality measures do not depend on this panel.
+Rates are over all $32$ no-op contexts, including the two wet-lens contexts
+excluded from directional quality; on these two, feature-based scores
+(relocation, HF, Still) are unreliable (Appendix~\ref{app:quality_population}).
+Still is the percentage of rollouts whose first generated frame and
+$6$\,s frame share more than $600$ ORB--RANSAC inliers (the near-static
+test used for control); under a no-op command higher is better.
+}
+\label{tab:stationary_quality}
+\small
+\setlength{\tabcolsep}{1mm}
+\begin{tabular}{@{}lcccccc@{}}
+\toprule
+Model            & Style & Geom. & Reloc. & Conj. & HF & Still \\
+\midrule
+Default          & 0   & 0   & 3   & 0   & 3   & 88  \\
+pca4             & 0   & 0   & 3   & 0   & 0   & 91  \\
+pca2             & 0   & 0   & 3   & 0   & 9   & 91  \\
+Batch64          & 0   & 0   & 3   & 0   & 0   & 91  \\
+Batch16          & 0   & 0   & 3   & 0   & 12  & 88  \\
+No Act. Tok.     & 0   & 0   & 3   & 0   & 3   & 91  \\
+No AdaLN         & 0   & 3   & 12  & 0   & 66  & 34  \\
+No Critic        & 0   & 0   & 3   & 0   & 6   & 84  \\
+\midrule
+minWM            & 0   & 0   & 6   & 31  & 9   & 88  \\
+Matrix-Game 3.0  & 3   & 3   & 3   & 0   & 0   & 91  \\
+Yume-1.5         & 0   & 6   & 25  & 0   & 16  & 41  \\
+WorldCam         & 3   & 19  & 16  & 0   & 38  & 72  \\
+LingBot v2       & 3   & 6   & 3   & 0   & 38  & 91  \\
+Astra            & 6   & 44  & 41  & 0   & 6   & 34  \\
+ABot-World-0     & 0   & 9   & 9   & 0   & 31  & 81  \\
+Matrix-Game 2.0  & 0   & 94  & 9   & 0   & 3   & 0   \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+For No AdaLN, the HF detector flags $66\%$ of stationary rollouts (median $\mathcal B=+228$), and the relocation detector flags $12\%$.
+
+\FloatBarrier
+\section{Training Infrastructure and Statistical Protocol}
+\label{app:compute}
+
+\subsection{Hardware and software}
+
+We trained our model and its ablations on an HPE Cray EX system with NVIDIA GH200
+Grace--Hopper nodes: four GPUs per node, 95\,GiB of usable HBM per GPU, compute
+capability 9.0, 128 CPU cores per task, and a Slingshot-11 interconnect
+(NCCL over the \texttt{hsn} interfaces). Training used PyTorch 2.10.0 with CUDA
+12.8, distributed data parallelism and bfloat16 autocast. Default uses one sample per GPU on $32$ GPUs with no gradient accumulation.
+
+\paragraph{Trainable parameters.}
+We freeze the Wan2.1-T2V-1.3B backbone and fit LoRA adapters of rank $256$ with $\alpha=256$ and zero dropout. In each of the $30$ transformer blocks, we adapt the query, key, value and output projections of both self-attention and cross-attention, along with the two feed-forward linear layers. This gives $300$ adapted layers and $350.0$ million LoRA parameters. We train the AdaLN action projection and the action-token projection in full.
+
+\paragraph{Optimisation.}
+We use separate AdamW optimisers for the generator and critic, both with $\beta=(0.9,0.999)$, $\epsilon=10^{-8}$ and decoupled weight decay of $0.01$. We clip the gradient norm of each network to $1.0$. Both learning rates increase linearly over the first $200$ steps and then follow a cosine decay towards zero over $30{,}000$ steps. We stop all runs at generator step $5{,}000$, when both rates are still $93.7\%$ of their peak values. For Default these final rates are $4.64\times10^{-5}$ for the generator and $1.99\times10^{-4}$ for the critic. Appendix~\ref{app:implementation} describes the two critic updates per generator step and the separate schedule for the action loss.
+
+\paragraph{Batch size and peak learning rates.}
+Default and the conditioning and critic ablations use a global batch of $32$. For the batch-size ablations we scale both peak learning rates in proportion to the square root of the global batch size.
+\begin{center}
+\small
+\begin{tabular}{@{}rrcc@{}}
+\toprule
+Batch & GPUs & Generator & Critic \\
+\midrule
+$16$ & $16$ & $3.50\times10^{-5}$ & $1.50\times10^{-4}$ \\
+$32$ & $32$ & $4.95\times10^{-5}$ & $2.12\times10^{-4}$ \\
+$64$ & $64$ & $7.00\times10^{-5}$ & $3.00\times10^{-4}$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+Table~\ref{tab:compute} reports the cost of each run.
+
+\begin{table}[t]
+\centering
+\caption{Measured training cost per reported model. No-Critic runs the same
+decoder--tracker teacher and trains the same critic at every step; only the
+critic's gradient into the generator is switched off
+($\lambda_c=\lambda_s=0$), so its cost matches Default's.}
+\label{tab:compute}
+\small
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+Variant         & Nodes & GPUs & Wall-clock & GPU-h \\
+\midrule
+Default (PCA-8) & 8  & 32 & 26.9\,h & 862 \\
+Batch64         & 16 & 64 & 28.4\,h & 1819 \\
+Batch16         & 4  & 16 & 27.4\,h & 439 \\
+PCA-4           & 8  & 32 & 27.5\,h & 879 \\
+PCA-2           & 8  & 32 & 26.9\,h & 860 \\
+No-Act-Tokens   & 8  & 32 & 21.0\,h & 671 \\
+No-AdaLN        & 8  & 32 & 26.7\,h & 854 \\
+No-Critic       & 8  & 32 & 26.8\,h & 857 \\
+\midrule
+\multicolumn{4}{l}{Total} & $\approx$7{,}250 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Training runs and random seeds}
+We trained each variant once with base seed $0$ and a rank-specific offset. The intervals below quantify variation across evaluation contexts. They do not measure variation across training runs.
+
+\subsection{Evaluation Uncertainty}
+\label{app:uncertainty}
+
+Each evaluated model
+produces $256$ directional and $32$ no-op rollouts. The joint pass rate is
+computed on the common feature-valid subset of $240$ directional
+rollouts: $30$ source contexts with eight commands each.
+
+For each Default--baseline joint-pass comparison, we account for
+shared source contexts by keeping all eight commands and cross-model
+pairing together. We bootstrap the $30$ contexts with replacement
+$20{,}000$ times and take the $2.5$th and $97.5$th percentiles of the
+mean paired difference as a $95\%$ confidence interval.
+
+Default passes $138/240$ rollouts ($57.5\%$), minWM $140/240$ ($58.3\%$) and Matrix-Game~3.0 $130/240$ ($54.2\%$). The paired differences relative to minWM and Matrix-Game~3.0 are $-0.8$ percentage points ($95\%$ interval $[-15.4,+13.8]$) and $+3.3$ points ($[-8.3,+15.0]$) respectively. Both intervals include zero. The bootstrap treats detector decisions as fixed.
+
+The estimated differences for the remaining baselines are $25.0$ (Yume-1.5, $[+15.4, +34.6]$), $29.6$ (WorldCam,
+turn-matched, $[+17.5, +41.2]$), $35.4$ (LingBot~v2, $[+25.0, +45.8]$),
+$39.6$ (Astra, turn-matched, $[+29.6, +49.6]$), $44.2$ (ABot-World-0,
+$[+34.2, +54.2]$) and $55.4$ points (Matrix-Game~2.0, $[+45.4, +65.4]$).
+
+\paragraph{Threshold sensitivity.}
+Across 21 settings (the deployed thresholds, plus each of the four quality
+thresholds and the near-stasis threshold scaled individually by
+$\times0.75$, $\times0.875$, $\times1.125$ or $\times1.25$; conjuration rule
+and sign test fixed), Default's joint pass rate stays within 55--60\%. minWM's
+stays within 55--61\% under the quality thresholds but ranges over 39--70\%
+under the near-stasis threshold. Default remains significantly ahead of six
+baselines in every setting and of Matrix-Game~3.0 in none. It is never
+significantly ahead of minWM, and minWM is significantly ahead of Default in one
+setting (near-stasis threshold raised by 25\%; context bootstrap with 3{,}000
+resamples per setting, no correction for multiple comparisons). The sensitivity of minWM to this threshold is consistent with the disagreement between human and automated judgements of stationarity in Appendix~\ref{app:readout_validation}.
+
+\paragraph{Robustness to the quality instruments.}
+HF scores can depend on panel membership because a member's own rollouts enter its
+same-scene reference median (Appendix~\ref{app:quality_metrics}). After
+reproducing the deployed HF scores exactly, we drop each scored model's own
+entry from the median; Matrix-Game~3.0, LingBot~v2 and ABot-World-0 are not
+panel members and do not change (Table~\ref{tab:hf_leave_self_out}). The intervals for Default relative to minWM and Matrix-Game~3.0 still include zero, and the other six
+remain significantly below it. With this reference the ablations reach pca4
+$39.2\%$, pca2 $30.8\%$, Batch64 $52.1\%$, Batch16 $17.5\%$, No Act Tok
+$30.0\%$ and No AdaLN $11.7\%$. Dropping one quality test at a time
+(Table~\ref{tab:drop_one_check}), no single test decides Default against
+minWM: every interval contains zero; against minWM, dropping conjuration
+favours minWM and dropping geometry, relocation or HF favours Default. Against
+Matrix-Game~3.0, dropping geometry favours Matrix-Game~3.0 ($-1.7$) and
+dropping relocation or HF favours Default; Default is significantly ahead of
+it only when relocation is dropped, and the other six baselines stay
+significantly below Default whichever test is dropped.
+
+\begin{table}[t]
+\centering
+\caption{Joint pass rate (\%) with the deployed HF reference and with each
+scored model's own entry left out of its HF reference median (HF-LSO), and
+Default minus model under HF-LSO (points, $95\%$ context-bootstrap interval).
+$^\dagger$Turn-matched settings.}
+\label{tab:hf_leave_self_out}
+{\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+Model & Joint & HF-LSO & Default $-$ model \\
+\midrule
+Ours (Default)            & 57.5 & 55.4 & -- \\
+minWM                     & 58.3 & 57.1 & $-1.7$ $[-16.2, +13.3]$ \\
+Matrix-Game~3.0$^\dagger$ & 54.2 & 54.2 & $+1.2$ $[-10.0, +12.9]$ \\
+Yume-1.5                  & 32.5 & 32.1 & $+23.3$ $[+13.8, +32.9]$ \\
+WorldCam$^\dagger$        & 27.9 & 27.5 & $+27.9$ $[+16.2, +39.6]$ \\
+LingBot~v2                & 22.1 & 22.1 & $+33.3$ $[+22.9, +43.8]$ \\
+Astra$^\dagger$           & 17.9 & 17.5 & $+37.9$ $[+27.9, +47.9]$ \\
+ABot-World-0              & 13.3 & 13.3 & $+42.1$ $[+32.5, +51.7]$ \\
+Matrix-Game~2.0           & 2.1  & 2.1  & $+53.3$ $[+43.3, +62.9]$ \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\begin{table}[t]
+\centering
+\caption{Joint pass rate (\%) with one quality test dropped, for Default,
+minWM and turn-matched Matrix-Game~3.0, and Default minus each (points).
+Intervals are $95\%$ context-bootstrap intervals; $^{*}$marks an interval that
+excludes zero ($[+0.4, +22.5]$ for relocation; with HF dropped the interval is
+$[-0.4, +24.6]$). The other six baselines stay significantly below Default in
+every row.}
+\label{tab:drop_one_check}
+{\footnotesize
+\setlength{\tabcolsep}{1.5pt}
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+Dropped & Def. & minWM & MG3 & Def.\,$-$\,minWM & Def.\,$-$\,MG3 \\
+\midrule
+None   & 57.5 & 58.3 & 54.2 & $-0.8$ $[-15.4, +13.8]$ & $+3.3$ \\
+Style  & 57.5 & 58.8 & 54.2 & $-1.2$ $[-15.8, +13.3]$ & $+3.3$ \\
+Geom.  & 65.0 & 59.6 & 66.7 & $+5.4$ $[-9.6, +20.4]$  & $-1.7$ \\
+Reloc. & 67.5 & 59.2 & 55.8 & $+8.3$ $[-4.6, +21.7]$  & $+11.7^{*}$ \\
+Conj.  & 57.5 & 67.9 & 54.2 & $-10.4$ $[-24.6, +4.2]$ & $+3.3$ \\
+HF     & 70.0 & 62.1 & 57.9 & $+7.9$ $[-8.3, +23.8]$  & $+12.1$ \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+Intervals resample contexts; they do not include training-seed variation.
+Response-curve SEM bands are unadjusted rollout-level summaries, while wedge
+arcs show interquartile ranges across rollouts.
+\end{document}

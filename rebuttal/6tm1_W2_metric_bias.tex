@@ -1,0 +1,15 @@
+We share this concern and tested it directly (see ruK1, cUmd W1). On real footage PCA agrees with blinded human labels, the rover's sensors and optical flow, so it measures physical motion rather than an arbitrary space. We then re-scored every rollout with two readouts that use neither CoTracker nor PCA, under the same per-axis sign rule (each commanded axis must move in the commanded direction; frozen rollouts, detected by a PCA-free ORB check, fail). Direction pass rate (\%):
+
+\begin{tabular}{lccccccc}
+\hline
+ & Ours & WorldPlay & MG 2.0 & minWM & Yume & WorldCam & Astra \\
+\hline
+Optical flow & 95.8 & 93.3 & 83.3 & 64.6 & 75.4 & 61.3 & 54.6 \\
+Camera pose (Pi3X) & 95.4 & 97.9 & 100.0 & 65.0 & 80.3 & 75.6 & 55.0 \\
+PCA & 96.2 & 88.8 & 90.8 & 64.6 & 70.8 & 61.7 & 56.7 \\
+\hline
+Submitted test (PCA) & 96.7 & 97.9 & 98.8 & 63.8 & 78.3 & 67.9 & 69.2 \\
+\hline
+\end{tabular}
+
+For our model the three readouts agree within one point, so PCA does not inflate its score; for the baselines PCA is, if anything, stricter than pose. Direction alone does not separate us from WorldPlay and Matrix-Game 2.0, which is why legitimacy also requires the scene to be kept. The leniency was in our submitted rule, which passed any PCA motion within 60$^\circ$ of the command; we will replace it with the per-axis test. Nor do PCA actions help by themselves: our No-Critic variant uses the same actions yet fails the per-axis test in 90\% of rollouts. We will report flow and pose alongside PCA.

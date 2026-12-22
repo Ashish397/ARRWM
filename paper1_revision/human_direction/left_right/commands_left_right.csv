@@ -1,0 +1,7 @@
+state,side,windows_in_state,pct_windows_commanded,median_abs_cmd,pct_0_0p2,pct_0p2_0p5,pct_0p5_0p85,pct_above_0p85,pct_pca_yaw_side,pct_pca_yaw_side_0p35_0p5
+forward,left,252804,27.13,0.068,79.9,18.8,1.0,0.3,25.91,3.77
+forward,right,252804,22.53,0.125,70.8,27.7,1.1,0.4,35.7,5.17
+reverse,left,3027,30.0,0.27,38.5,52.8,6.4,2.3,25.54,3.73
+reverse,right,3027,25.04,0.27,32.7,56.9,8.7,1.7,26.3,4.96
+stationary,left,123596,9.19,0.45,26.3,30.3,31.4,12.0,7.06,0.78
+stationary,right,123596,9.57,0.5,17.9,32.9,33.8,15.5,7.87,0.79

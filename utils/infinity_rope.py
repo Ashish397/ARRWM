@@ -64,6 +64,7 @@ import contextlib
 import logging
 from typing import Optional
 
+import os as _os_sink
 import torch
 
 from wan.modules.attention import attention as flash_attention_fn
@@ -259,6 +260,16 @@ def patched_forward(
             temp_v[:, write_start_index:local_end_index] = v[
                 :, roped_offset:roped_offset + write_len
             ]
+        if sink_tokens > 0 and _os_sink.environ.get("ARRWM_SINK_CHECK"):
+            # Dec-14 seed pinning smoke check: a roll must never change the pinned sink slots.
+            assert torch.equal(temp_k[:, :sink_tokens], kv_cache["k"][:, :sink_tokens]), "sink K changed by roll"
+            assert torch.equal(temp_v[:, :sink_tokens], kv_cache["v"][:, :sink_tokens]), "sink V changed by roll"
+            _n = getattr(self, "_sink_check_n", 0) + 1
+            self._sink_check_n = _n
+            if _n in (1, 10, 100, 1000) and getattr(self, "_sink_check_layer0", False):
+                print(f"[SINK-CHECK] roll #{_n}: sink {sink_tokens // frame_seqlen} frames unchanged "
+                      f"(evicted {num_evicted_tokens // frame_seqlen} frames, buffer {kv_cache_size // frame_seqlen})",
+                      flush=True)
         cache_update_info = {
             "action": "roll_and_insert",
             "sink_tokens": sink_tokens,
@@ -460,6 +471,13 @@ def patched_forward(
         else:
             k_cat = k_sink
             v_cat = v_sink
+        if _os_sink.environ.get("ARRWM_SINK_CHECK") and getattr(self, "_sink_check_layer0", False):
+            _na = getattr(self, "_sink_attn_n", 0) + 1
+            self._sink_attn_n = _na
+            if _na in (1, 50, 500):
+                print(f"[SINK-ATTN] call #{_na}: keys = sink {sink_tokens // frame_seqlen} frames (slots 0..) + recent "
+                      f"frames [{local_start_for_window // frame_seqlen}, {local_end_index // frame_seqlen}) of buffer "
+                      f"{num_cache_frames} -> {k_cat.shape[1] // frame_seqlen} key frames", flush=True)
         attn_out = flash_attention_fn(roped_query, k_cat, v_cat)
     else:
         window_start = max(0, local_end_index - self.max_attention_size)

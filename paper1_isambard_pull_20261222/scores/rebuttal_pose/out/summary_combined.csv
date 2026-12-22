@@ -1,0 +1,16 @@
+model,name,n,decided_pct,abstain_pct,fail_pct,obey_decided_pct,obey_lower_pct,back_correct_decided_pct
+astra,Astra,256,62.5,6.2,31.2,61.3,38.3,16.4
+lingbot2,LingBot-World v2,256,93.8,0.4,5.9,99.2,93.0,100.0
+matrixgame,Matrix-Game,256,42.2,0.4,57.4,100.0,42.2,100.0
+matrixgame3,Matrix-Game 3.0,256,92.2,0.0,7.8,100.0,92.2,100.0
+minwm,minWM,256,99.6,0.4,0.0,100.0,99.6,100.0
+ours_16node,Batch64 (16node),256,99.6,0.4,0.0,99.2,98.8,98.9
+ours_4node,Batch16 (4node),256,95.7,3.5,0.8,93.9,89.8,83.0
+ours_noadaln,No AdaLN,256,94.1,4.7,1.2,57.7,54.3,5.6
+ours_noatok,No Act. Tok.,256,94.9,2.3,2.7,95.5,90.6,87.5
+ours_pca2,pca2,256,98.8,0.4,0.8,97.6,96.5,93.7
+ours_pca4,pca4,256,97.7,1.2,1.2,99.6,97.3,98.9
+ours_pca8,Default (pca8),256,98.8,0.4,0.8,98.8,97.7,96.8
+worldcam,WorldCam,256,74.2,13.7,12.1,84.7,62.9,50.9
+worldplay,WorldPlay,256,94.9,1.6,3.5,100.0,94.9,100.0
+yume,Yume,256,90.2,2.7,7.0,82.7,74.6,53.5

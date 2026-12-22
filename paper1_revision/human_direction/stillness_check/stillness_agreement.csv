@@ -1,0 +1,11 @@
+group,human_label,rollouts,human_yes,orb_static,both,orb_only,human_only,agreement_pct,auc_inliers
+all,h_still,235,36,56,33,23,3,88.9,0.967
+all,h_cmd_still,235,40,56,33,23,7,87.2,0.939
+minwm,h_still,50,2,10,0,10,2,76.0,0.479
+minwm,h_cmd_still,50,2,10,0,10,2,76.0,0.479
+ours_nocritic,h_still,64,34,45,33,12,1,79.7,0.922
+ours_nocritic,h_cmd_still,64,38,45,33,12,5,73.4,0.843
+ours_pca8,h_still,71,0,0,0,0,0,100.0,
+ours_pca8,h_cmd_still,71,0,0,0,0,0,100.0,
+yume,h_still,50,0,1,0,1,0,98.0,
+yume,h_cmd_still,50,0,1,0,1,0,98.0,

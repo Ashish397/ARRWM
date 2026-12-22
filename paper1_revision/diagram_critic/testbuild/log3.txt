@@ -1,0 +1,413 @@
+Rc files read (in order):
+  NONE
+Latexmk: This is Latexmk, John Collins, 9 March 2026. Version 4.88.
+Force everything to be remade.
+Latexmk: applying rule 'bibtex ActionForcing'...
+Rule 'bibtex ActionForcing':  Reasons for rerun
+Category 'other':
+  Rerun of 'bibtex ActionForcing' forced or previously required:
+    Reason or flag: 'go_mode'
+
+------------
+Run number 1 of rule 'bibtex ActionForcing'
+------------
+------------
+Running 'bibtex  "ActionForcing.aux"'
+------------
+This is BibTeX, Version 0.99e (TeX Live 2026)
+The top-level auxiliary file: ActionForcing.aux
+The style file: icml2026.bst
+Database file #1: ActionForcing.bib
+Latexmk: applying rule 'pdflatex'...
+Rule 'pdflatex':  Reasons for rerun
+Category 'other':
+  Rerun of 'pdflatex' forced or previously required:
+    Reason or flag: 'go_mode'
+
+------------
+Run number 1 of rule 'pdflatex'
+------------
+------------
+Running 'pdflatex  -interaction=nonstopmode -recorder  "ActionForcing.tex"'
+------------
+This is pdfTeX, Version 3.141592653-2.6-1.40.29 (TeX Live 2026) (preloaded format=pdflatex)
+ restricted \write18 enabled.
+entering extended mode
+(./ActionForcing.tex
+LaTeX2e <2026-06-01>
+L3 programming layer <2026-09-09>
+(/home/ashish/.TinyTeX/texmf-dist/tex/latex/base/article.cls
+Document Class: article 2025/01/22 v1.4n Standard LaTeX document class
+(/home/ashish/.TinyTeX/texmf-dist/tex/latex/base/size10.clo)) (/home/ashish/.TinyTeX/texmf-dist/tex/latex/microtype/microtype.sty (/home/ashish/.TinyTeX/texmf-dist/tex/latex/graphics/keyval.sty) (/home/ashish/.TinyTeX/texmf-dist/tex/latex/etoolbox/etoolbox.sty) (/home/ashish/.TinyTeX/texmf-dist/tex/latex/microtype/microtype-pdftex.def) (/home/ashish/.TinyTeX/texmf-dist/tex/latex/microtype/microtype.cfg)) (/home/ashish/.TinyTeX/texmf-dist/tex/latex/graphics/graphicx.sty (/home/ashish/.TinyTeX/texmf-dist/tex/latex/graphics/graphics.sty (/home/ashish/.TinyTeX/texmf-dist/tex/latex/graphics/trig.sty) (/home/ashish/.TinyTeX/texmf-dist/tex/latex/graphics-cfg/graphics.cfg) (/home/ashish/.TinyTeX/texmf-dist/tex/latex/graphics-def/pdftex.def))) (/home/ashish/.TinyTeX/texmf-dist/tex/latex/caption/subcaption.sty (/home/ashish/.TinyTeX/texmf-dist/tex/latex/caption/caption.sty (/home/ashish/.TinyTeX/texmf-dist/tex/latex/caption/caption3.sty))) (/home/ashish/.TinyTeX/texmf-dist/tex/latex/booktabs/booktabs.sty) (/home/ashish/.TinyTeX/texmf-dist/tex/latex/hyperref/hyperref.sty (/home/ashish/.TinyTeX/texmf-dist/tex/generic/iftex/iftex.sty) (/home/ashish/.TinyTeX/texmf-dist/tex/latex/kvsetkeys/kvsetkeys.sty) (/home/ashish/.TinyTeX/texmf-dist/tex/generic/kvdefinekeys/kvdefinekeys.sty) (/home/ashish/.TinyTeX/texmf-dist/tex/generic/pdfescape/pdfescape.sty (/home/ashish/.TinyTeX/texmf-dist/tex/generic/ltxcmds/ltxcmds.sty) (/home/ashish/.TinyTeX/texmf-dist/tex/generic/pdftexcmds/pdftexcmds.sty (/home/ashish/.TinyTeX/texmf-dist/tex/generic/infwarerr/infwarerr.sty))) (/home/ashish/.TinyTeX/texmf-dist/tex/latex/hycolor/hycolor.sty) (/home/ashish/.TinyTeX/texmf-dist/tex/latex/hyperref/nameref.sty (/home/ashish/.TinyTeX/texmf-dist/tex/latex/refcount/refcount.sty) (/home/ashish/.TinyTeX/texmf-dist/tex/generic/gettitlestring/gettitlestring.sty (/home/ashish/.TinyTeX/texmf-dist/tex/latex/kvoptions/kvoptions.sty))) (/home/ashish/.TinyTeX/texmf-dist/tex/generic/stringenc/stringenc.sty) (/home/ashish/.TinyTeX/texmf-dist/tex/latex/hyperref/pd1enc.def) (/home/ashish/.TinyTeX/texmf-dist/tex/generic/intcalc/intcalc.sty) (/home/ashish/.TinyTeX/texmf-dist/tex/latex/hyperref/puenc.def) (/home/ashish/.TinyTeX/texmf-dist/tex/latex/url/url.sty) (/home/ashish/.TinyTeX/texmf-dist/tex/generic/bitset/bitset.sty (/home/ashish/.TinyTeX/texmf-dist/tex/generic/bigintcalc/bigintcalc.sty))) (/home/ashish/.TinyTeX/texmf-dist/tex/latex/hyperref/hpdftex.def (/home/ashish/.TinyTeX/texmf-dist/tex/latex/rerunfilecheck/rerunfilecheck.sty (/home/ashish/.TinyTeX/texmf-dist/tex/generic/uniquecounter/uniquecounter.sty))) (./icml2026.sty (/home/ashish/.TinyTeX/texmf-dist/tex/latex/psnfss/times.sty) (./fancyhdr.sty) (/home/ashish/.TinyTeX/texmf-dist/tex/latex/xcolor/xcolor.sty (/home/ashish/.TinyTeX/texmf-dist/tex/latex/graphics-cfg/color.cfg) (/home/ashish/.TinyTeX/texmf-dist/tex/latex/graphics/mathcolor.ltx)) (./algorithm.sty
+Document Style `algorithm' - floating environment
+(/home/ashish/.TinyTeX/texmf-dist/tex/latex/float/float.sty) (/home/ashish/.TinyTeX/texmf-dist/tex/latex/base/ifthen.sty)) (./algorithmic.sty
+Document Style `algorithmic' - environment
+(/home/ashish/.TinyTeX/texmf-dist/tex/latex/tools/calc.sty)) (/home/ashish/.TinyTeX/texmf-dist/tex/latex/natbib/natbib.sty) (/home/ashish/.TinyTeX/texmf-dist/tex/latex/eso-pic/eso-pic.sty) (/home/ashish/.TinyTeX/texmf-dist/tex/latex/forloop/forloop.sty)) (/home/ashish/.TinyTeX/texmf-dist/tex/latex/amsmath/amsmath.sty
+For additional information on amsmath, use the `?' option.
+(/home/ashish/.TinyTeX/texmf-dist/tex/latex/amsmath/amstext.sty (/home/ashish/.TinyTeX/texmf-dist/tex/latex/amsmath/amsgen.sty)) (/home/ashish/.TinyTeX/texmf-dist/tex/latex/amsmath/amsbsy.sty) (/home/ashish/.TinyTeX/texmf-dist/tex/latex/amsmath/amsopn.sty)) (/home/ashish/.TinyTeX/texmf-dist/tex/latex/amsfonts/amssymb.sty (/home/ashish/.TinyTeX/texmf-dist/tex/latex/amsfonts/amsfonts.sty)) (/home/ashish/.TinyTeX/texmf-dist/tex/latex/tools/tabularx.sty (/home/ashish/.TinyTeX/texmf-dist/tex/latex/tools/array.sty)) (/home/ashish/.TinyTeX/texmf-dist/tex/latex/placeins/placeins.sty) (/home/ashish/.TinyTeX/texmf-dist/tex/latex/psnfss/ot1ptm.fd) (/home/ashish/.TinyTeX/texmf-dist/tex/latex/l3kernel/l3backend-pdftex.def) (./ActionForcing.aux) (/home/ashish/.TinyTeX/texmf-dist/tex/latex/microtype/mt-ptm.cfg) (/home/ashish/.TinyTeX/texmf-dist/tex/latex/epstopdf-pkg/epstopdf-base.sty (/home/ashish/.TinyTeX/texmf-dist/tex/latex/latexconfig/epstopdf-sys.cfg)) (./ActionForcing.out) (./ActionForcing.out)
+
+Package hyperref Warning: Token not allowed in a PDF string (Unicode):
+(hyperref)                removing `\\' on input line 56.
+
+(/home/ashish/.TinyTeX/texmf-dist/tex/latex/microtype/mt-cmr.cfg) (/home/ashish/.TinyTeX/texmf-dist/tex/latex/amsfonts/umsa.fd) (/home/ashish/.TinyTeX/texmf-dist/tex/latex/microtype/mt-msa.cfg) (/home/ashish/.TinyTeX/texmf-dist/tex/latex/amsfonts/umsb.fd) (/home/ashish/.TinyTeX/texmf-dist/tex/latex/microtype/mt-msb.cfg)
+
+Package hyperref Warning: Ignoring empty anchor on input line 58.
+
+(/home/ashish/.TinyTeX/texmf-dist/tex/latex/psnfss/omlptm.fd)
+Underfull \vbox (badness 10000) has occurred while \output is active [1{/home/ashish/.TinyTeX/texmf-var/fonts/map/pdftex/updmap/pdftex.map}{/home/ashish/.TinyTeX/texmf-dist/fonts/enc/dvips/base/8r.enc}]
+Underfull \vbox (badness 10000) has occurred while \output is active [2 <./Figures/basis_telemetry_tracks.png>]
+Underfull \hbox (badness 1603) in paragraph at lines 198--204
+\OT1/ptm/m/n/10 (+20) cent work adapts pre-trained video DiTs into action-
+[3]
+Underfull \hbox (badness 2080) in paragraph at lines 317--324
+\OT1/ptm/m/n/10 (+20) Each score is scaled and squashed into a bounded
+
+Underfull \hbox (badness 2189) in paragraph at lines 317--324
+\OT1/ptm/m/n/10 (+20) ac-tion co-or-di-nate, $\OML/cmm/m/it/10 a[] \OT1/cmr/m/n/10 = [](\OML/cmm/m/it/10 p[]=^^[[]\OT1/cmr/m/n/10 )$\OT1/ptm/m/n/10 (+20) , with $\OML/cmm/m/it/10 ^^[ \OT1/cmr/m/n/10 =
+
+Underfull \hbox (badness 7869) in paragraph at lines 317--324
+\OT1/cmr/m/n/10 (93\OML/cmm/m/it/10 :\OT1/cmr/m/n/10 7\OML/cmm/m/it/10 ; \OT1/cmr/m/n/10 57\OML/cmm/m/it/10 :\OT1/cmr/m/n/10 7\OML/cmm/m/it/10 ; \OT1/cmr/m/n/10 22\OML/cmm/m/it/10 :\OT1/cmr/m/n/10 5\OML/cmm/m/it/10 ; \OT1/cmr/m/n/10 21\OML/cmm/m/it/10 :\OT1/cmr/m/n/10 2\OML/cmm/m/it/10 ; \OT1/cmr/m/n/10 18\OML/cmm/m/it/10 :\OT1/cmr/m/n/10 1\OML/cmm/m/it/10 ; \OT1/cmr/m/n/10 14\OML/cmm/m/it/10 :\OT1/cmr/m/n/10 5\OML/cmm/m/it/10 ; \OT1/cmr/m/n/10 12\OML/cmm/m/it/10 :\OT1/cmr/m/n/10 6\OML/cmm/m/it/10 ; \OT1/cmr/m/n/10 10\OML/cmm/m/it/10 :\OT1/cmr/m/n/10 8)$ \OT1/ptm/m/n/10 (+20) pix-els per
+[4] (/home/ashish/.TinyTeX/texmf-dist/tex/latex/psnfss/ot1pcr.fd)
+Underfull \vbox (badness 10000) has occurred while \output is active [5 <./Figures/critic_step.pdf>]
+Underfull \hbox (badness 1681) in paragraph at lines 556--561
+\OT1/ptm/m/n/10 (+20) its di-men-sion-al-ity (\OT1/pcr/m/n/10 pca4\OT1/ptm/m/n/10 (+20) , \OT1/pcr/m/n/10 pca2\OT1/ptm/m/n/10 (+20) : four or two critic-
+
+Underfull \hbox (badness 1038) in paragraph at lines 616--616
+\OT1/ptm/m/n/9 (+20) dif-fer only in the critic's gra-di-ent, un-der four in-de-pen-dent
+
+Underfull \vbox (badness 1502) has occurred while \output is active [6]
+Underfull \hbox (badness 1540) in paragraph at lines 790--798
+\OT1/ptm/m/n/10 (+20) context-level boot-strap) and from Matrix-Game 3.0's
+
+Underfull \vbox (badness 10000) has occurred while \output is active [7]
+Underfull \vbox (badness 10000) has occurred while \output is active [8] [9] (./ActionForcing.bbl
+Underfull \hbox (badness 7326) in paragraph at lines 69--73
+\OT1/ptm/m/n/10 (+20) N., and Prav-isani, S.  FrodoBots-2K Dataset.
+
+Underfull \hbox (badness 10000) in paragraph at lines 69--73
+[][]$\OT1/pcr/m/n/10 https : / / huggingface . co / datasets /
+
+Underfull \hbox (badness 5490) in paragraph at lines 69--73
+\OT1/pcr/m/n/10 frodobots / FrodoBots -[] 2K$[][]\OT1/ptm/m/n/10 (+20) , 2024.  Li-censed
+[10]
+Underfull \hbox (badness 1014) in paragraph at lines 135--138
+\OT1/ptm/m/n/10 (+20) Levine, S., and Shah, D.  Learn-ing to drive any-
+[11] [12]) [13]
+Underfull \hbox (badness 1137) in paragraph at lines 955--963
+\OT1/ptm/m/n/10 (+20) where $\OML/cmm/m/it/10 J\OT1/cmr/m/n/10 (\OML/cmm/m/it/10 c[]\OT1/cmr/m/n/10 )$ \OT1/ptm/m/n/10 (+20) maps the rover ego-mo-tion into scene-
+[14] [15 <./Figures/rover_map_throttle.png> <./Figures/rover_map_yaw.png>]
+Underfull \hbox (badness 1824) in paragraph at lines 1148--1150
+[]\OT1/ptm/m/n/10 (+20) Under Pi3X, De-fault passes $\OT1/cmr/m/n/10 97\OML/cmm/m/it/10 :\OT1/cmr/m/n/10 9%$ \OT1/ptm/m/n/10 (+20) (CoTracker--PCA
+
+Underfull \vbox (badness 7944) has occurred while \output is active [16] [17] [18 <./Figures/pca8_showcase_2.png (PNG copy)>]
+Overfull \hbox (19.09457pt too wide) detected at line 1534
+\OMS/cmsy/m/n/10 "\OT1/cmr/m/n/10 = (\OML/cmm/m/it/10 ^^W; \OT1/cmr/m/n/10 0)\OML/cmm/m/it/10 ;  \OMS/cmsy/m/n/10 #\OT1/cmr/m/n/10 = (\OMS/cmsy/m/n/10 ^^@\OML/cmm/m/it/10 ^^W; \OT1/cmr/m/n/10 0)\OML/cmm/m/it/10 ;  \OMS/cmsy/m/n/10 !\OT1/cmr/m/n/10 = (0\OML/cmm/m/it/10 ; ^^W\OT1/cmr/m/n/10 )\OML/cmm/m/it/10 ;  \OMS/cmsy/m/n/10  \OT1/cmr/m/n/10 = (0\OML/cmm/m/it/10 ; \OMS/cmsy/m/n/10 ^^@\OML/cmm/m/it/10 ^^W\OT1/cmr/m/n/10 )\OML/cmm/m/it/10 ;
+
+Underfull \hbox (badness 1052) in paragraph at lines 1543--1548
+\OT1/ptm/m/n/10 (+20) Thus, each ac-tive di-ag-o-nal co-or-di-nate has mag-ni-tude
+[19 <./Figures/pca_components_flowfields.png>]
+Underfull \hbox (badness 1681) in paragraph at lines 1560--1565
+\OT1/ptm/m/n/10 (+20) per gen-er-ated chunk, \OT1/pcr/m/n/10 timestep[]shift$\OT1/cmr/m/n/10 = 5\OML/cmm/m/it/10 :\OT1/cmr/m/n/10 0$\OT1/ptm/m/n/10 (+20) , and
+
+Underfull \hbox (badness 1019) in paragraph at lines 1560--1565
+\OT1/pcr/m/n/10 real[]guidance[]scale$\OT1/cmr/m/n/10 = 0\OML/cmm/m/it/10 :\OT1/cmr/m/n/10 0$\OT1/ptm/m/n/10 (+20) , cor-re-spond-ing to no
+
+Underfull \hbox (badness 1348) in paragraph at lines 1566--1568
+[]\OT1/ptm/m/n/10 (+20) Sampling is de-ter-min-is-tic. For gen-er-ated block $\OML/cmm/m/it/10 b \OMS/cmsy/m/n/10 2
+[20]
+Overfull \hbox (7.48477pt too wide) in paragraph at lines 1704--1723
+ [][] 
+
+Underfull \vbox (badness 10000) has occurred while \output is active [21]
+Underfull \hbox (badness 10000) in paragraph at lines 1789--1794
+ \OT1/ptm/b/n/10 (+20) Matrix-Game 2.0 \OT1/ptm/m/n/10 (+20) Matrix-Game ac-cepts a six-
+[22]
+Overfull \hbox (13.3808pt too wide) in paragraph at lines 1874--1892
+ [][] 
+
+Underfull \hbox (badness 4556) in paragraph at lines 1978--1983
+ \OT1/ptm/b/n/10 (+20) Ab-la-tion curves. \OT1/ptm/m/n/10 (+20) The reverse-throttle and steer-ing
+
+Underfull \vbox (badness 4048) has occurred while \output is active [23]
+Overfull \hbox (17.7003pt too wide) detected at line 2028
+[] \OMS/cmsy/m/n/10 ^^Y f^^@\OT1/cmr/m/n/10 0\OML/cmm/m/it/10 :\OT1/cmr/m/n/10 5\OML/cmm/m/it/10 ; \OMS/cmsy/m/n/10 ^^@\OT1/cmr/m/n/10 0\OML/cmm/m/it/10 :\OT1/cmr/m/n/10 354\OML/cmm/m/it/10 ; \OT1/cmr/m/n/10 0\OML/cmm/m/it/10 ; \OT1/cmr/m/n/10 0\OML/cmm/m/it/10 :\OT1/cmr/m/n/10 354\OML/cmm/m/it/10 ; \OT1/cmr/m/n/10 0\OML/cmm/m/it/10 :\OT1/cmr/m/n/10 5\OMS/cmsy/m/n/10 g\OML/cmm/m/it/10 :
+[24 <./Figures/response_complete.png> <./Figures/response_complete_steer.png>]
+Underfull \vbox (badness 10000) has occurred while \output is active [25 <./Figures/following_8node8pca_by_REALdir_select.png>]
+Underfull \vbox (badness 5403) has occurred while \output is active [26 <./Figures/following_8node8pca_by_REALdir.png>]
+Underfull \hbox (badness 1817) in paragraph at lines 2517--2524
+ \OT1/ptm/b/n/10 (+20) Re-leased ref-er-ence. \OT1/ptm/m/n/10 (+20) We re-lease ta-bles of per-input
+
+Overfull \hbox (0.77574pt too wide) in paragraph at lines 2528--2535
+\OT1/cmr/m/n/10 2[]900$\OT1/ptm/m/n/10 (-20) --$\OT1/cmr/m/n/10 3[]000$ \OT1/ptm/m/n/10 (-20) in rep-re-sen-ta-tive clean con-texts. Re-li-able ORB--
+
+Underfull \vbox (badness 5726) has occurred while \output is active
+Underfull \hbox (badness 1275) in paragraph at lines 2600--2613
+[]\OT1/ptm/m/n/10 (+20) The ref-er-ence frames are frames $\OT1/cmr/m/n/10 2$\OT1/ptm/m/n/10 (+20) , $\OT1/cmr/m/n/10 5$\OT1/ptm/m/n/10 (+20) , $\OT1/cmr/m/n/10 8$ \OT1/ptm/m/n/10 (+20) and $\OT1/cmr/m/n/10 11$ \OT1/ptm/m/n/10 (+20) of
+
+Underfull \hbox (badness 5924) in paragraph at lines 2600--2613
+\OT1/ptm/m/n/10 (+20) the shared $\OT1/cmr/m/n/10 12$\OT1/ptm/m/n/10 (+20) -frame real con-text. Generated-frame
+
+Overfull \hbox (12.48923pt too wide) in paragraph at lines 2600--2613
+\OMS/cmsy/m/n/10 f\OT1/cmr/m/n/10 12\OML/cmm/m/it/10 ; \OT1/cmr/m/n/10 18\OML/cmm/m/it/10 ; \OT1/cmr/m/n/10 25\OML/cmm/m/it/10 ; \OT1/cmr/m/n/10 31\OML/cmm/m/it/10 ; \OT1/cmr/m/n/10 37\OML/cmm/m/it/10 ; \OT1/cmr/m/n/10 44\OML/cmm/m/it/10 ; \OT1/cmr/m/n/10 50\OML/cmm/m/it/10 ; \OT1/cmr/m/n/10 56\OML/cmm/m/it/10 ; \OT1/cmr/m/n/10 63\OML/cmm/m/it/10 ; \OT1/cmr/m/n/10 69\OML/cmm/m/it/10 ; \OT1/cmr/m/n/10 75\OML/cmm/m/it/10 ; \OT1/cmr/m/n/10 82\OML/cmm/m/it/10 ; \OT1/cmr/m/n/10 88\OML/cmm/m/it/10 ; \OT1/cmr/m/n/10 94\OML/cmm/m/it/10 ; \OT1/cmr/m/n/10 101\OML/cmm/m/it/10 ; \OT1/cmr/m/n/10 107\OMS/cmsy/m/n/10 g$\OT1/ptm/m/n/10 (-20) .
+
+Underfull \vbox (badness 10000) has occurred while \output is active [27 <./Figures/following_nocritic_by_REALdir.png>] (/home/ashish/.TinyTeX/texmf-dist/tex/latex/psnfss/omspcr.fd)
+Underfull \hbox (badness 10000) in paragraph at lines 2635--2641
+[]\OT1/ptm/m/n/10 (+20) The ques-tion ends with the lit-eral in-struc-tion
+
+Underfull \hbox (badness 10000) in paragraph at lines 2635--2641
+\OT1/pcr/m/n/10 Answer with ONLY \OMS/cmsy/m/n/10 f\OT1/pcr/m/n/10 "answer": "Yes"\OMS/cmsy/m/n/10 g \OT1/pcr/m/n/10 or
+
+Underfull \hbox (badness 1163) in paragraph at lines 2635--2641
+\OT1/ptm/m/n/10 (+20) prefixed with [][]\OT1/pcr/m/n/10 {"answer": "[]\OT1/ptm/m/n/10 (+20) . No free-form text is
+
+Underfull \vbox (badness 10000) has occurred while \output is active [28 <./Figures/following_noadaln_by_REALdir.png> <./Figures/following_16node_by_REALdir.png>]
+Underfull \vbox (badness 10000) has occurred while \output is active
+Underfull \vbox (badness 10000) has occurred while \output is active [29 <./Figures/following_FAMILY_injection_by_REALdir.png> <./Figures/following_FAMILY_nodes_by_REALdir.png>]
+Overfull \hbox (5.50029pt too wide) detected at line 2683
+[]\OML/cmm/m/it/10 :
+
+Overfull \hbox (19.90028pt too wide) detected at line 2690
+[]\OML/cmm/m/it/10 ;
+
+Underfull \vbox (badness 10000) has occurred while \output is active [30 <./Figures/following_FAMILY_encoders_by_REALdir.png>]
+Underfull \vbox (badness 10000) has occurred while \output is active
+Underfull \vbox (badness 10000) has occurred while \output is active [31 <./Figures/wedge_g0.png>]
+Underfull \hbox (badness 1675) in paragraph at lines 2896--2896
+[]\OT1/ptm/m/it/9 (+20) Figure 23. |\OT1/ptm/m/n/9 (+20) Cross-model dis-tri-bu-tion of the high-frequency-
+
+Underfull \vbox (badness 10000) has occurred while \output is active [32 <./Figures/wedge_g1.png>]
+Underfull \vbox (badness 2443) has occurred while \output is active
+Overfull \hbox (2.17763pt too wide) in paragraph at lines 2964--2982
+ [][] 
+
+Underfull \vbox (badness 2529) has occurred while \output is active [33 <./Figures/response_curves_eval_throttle_v2.png> <./Figures/response_curves_eval_steer_v2.png> <./Figures/wedge_all_g0.png>]
+Underfull \hbox (badness 1033) in paragraph at lines 2994--3004
+\OT1/ptm/m/n/10 (+20) three open VLMs (Qwen3-VL-8B ([][]Bai et al.[][], [][]2025[][]),
+
+Underfull \vbox (badness 10000) has occurred while \output is active
+Underfull \vbox (badness 10000) has occurred while \output is active [34] [35]
+Underfull \vbox (badness 10000) has occurred while \output is active [36]
+Underfull \vbox (badness 10000) has occurred while \output is active
+Underfull \hbox (badness 1701) in paragraph at lines 3542--3551
+\OT1/cmr/m/n/10 29\OML/cmm/m/it/10 :\OT1/cmr/m/n/10 6$ \OT1/ptm/m/n/10 (+20) (World-Cam, turn-matched, $\OT1/cmr/m/n/10 [+17\OML/cmm/m/it/10 :\OT1/cmr/m/n/10 5\OML/cmm/m/it/10 ; \OT1/cmr/m/n/10 +41\OML/cmm/m/it/10 :\OT1/cmr/m/n/10 2]$\OT1/ptm/m/n/10 (+20) ), $\OT1/cmr/m/n/10 35\OML/cmm/m/it/10 :\OT1/cmr/m/n/10 4$
+
+Underfull \vbox (badness 6725) has occurred while \output is active [37] [38] [39 <./Figures/wedge_all_g1.png>] [40 <./Figures/wedge_all_g6.png>] [41 <./Figures/appendix_validation/hf_distribution.png> <./Figures/appendix_validation/hf_fleet_distribution.png>] [42 <./Figures/appendix_validation/geometry_validation_fleet_external.png (PNG copy)>] [43 <./Figures/appendix_validation/geometry_validation_fleet_internal.png (PNG copy)>] [44 <./Figures/appendix_validation/style_validation_fleet_external.png (PNG copy)>] [45 <./Figures/appendix_validation/style_validation_fleet_internal.png (PNG copy)>] [46 <./Figures/appendix_validation/scene_validation_fleet_external.png (PNG copy)>] [47 <./Figures/appendix_validation/scene_validation_fleet_internal.png (PNG copy)> <./Figures/appendix_validation/conjuring_validation.png (PNG copy)>] [48 <./Figures/appendix_validation/hf_validation_pairs.png (PNG copy)>] [49 <./Figures/failure_grid_external.png> <./Figures/failure_grid_ablations.png> <./Figures/stationary_wedges_5x3.png (PNG copy)>] (./ActionForcing.aux)
+
+LaTeX Warning: Label(s) may have changed. Rerun to get cross-references right.
+
+ )
+(see the transcript file for additional information)</home/ashish/.TinyTeX/texmf-dist/fonts/type1/public/amsfonts/cm/cmbx10.pfb></home/ashish/.TinyTeX/texmf-dist/fonts/type1/public/amsfonts/cm/cmbx9.pfb></home/ashish/.TinyTeX/texmf-dist/fonts/type1/public/amsfonts/cm/cmex10.pfb></home/ashish/.TinyTeX/texmf-dist/fonts/type1/public/amsfonts/cm/cmmi10.pfb></home/ashish/.TinyTeX/texmf-dist/fonts/type1/public/amsfonts/cm/cmmi5.pfb></home/ashish/.TinyTeX/texmf-dist/fonts/type1/public/amsfonts/cm/cmmi6.pfb></home/ashish/.TinyTeX/texmf-dist/fonts/type1/public/amsfonts/cm/cmmi7.pfb></home/ashish/.TinyTeX/texmf-dist/fonts/type1/public/amsfonts/cm/cmmi8.pfb></home/ashish/.TinyTeX/texmf-dist/fonts/type1/public/amsfonts/cm/cmmi9.pfb></home/ashish/.TinyTeX/texmf-dist/fonts/type1/public/amsfonts/cm/cmr10.pfb></home/ashish/.TinyTeX/texmf-dist/fonts/type1/public/amsfonts/cm/cmr5.pfb></home/ashish/.TinyTeX/texmf-dist/fonts/type1/public/amsfonts/cm/cmr6.pfb></home/ashish/.TinyTeX/texmf-dist/fonts/type1/public/amsfonts/cm/cmr7.pfb></home/ashish/.TinyTeX/texmf-dist/fonts/type1/public/amsfonts/cm/cmr8.pfb></home/ashish/.TinyTeX/texmf-dist/fonts/type1/public/amsfonts/cm/cmr9.pfb></home/ashish/.TinyTeX/texmf-dist/fonts/type1/public/amsfonts/cm/cmsy10.pfb></home/ashish/.TinyTeX/texmf-dist/fonts/type1/public/amsfonts/cm/cmsy6.pfb></home/ashish/.TinyTeX/texmf-dist/fonts/type1/public/amsfonts/cm/cmsy7.pfb></home/ashish/.TinyTeX/texmf-dist/fonts/type1/public/amsfonts/cm/cmsy8.pfb></home/ashish/.TinyTeX/texmf-dist/fonts/type1/public/amsfonts/cm/cmsy9.pfb></home/ashish/.TinyTeX/texmf-dist/fonts/type1/public/amsfonts/symbols/msbm10.pfb></home/ashish/.TinyTeX/texmf-dist/fonts/type1/urw/courier/ucrr8a.pfb></home/ashish/.TinyTeX/texmf-dist/fonts/type1/urw/times/utmb8a.pfb></home/ashish/.TinyTeX/texmf-dist/fonts/type1/urw/times/utmr8a.pfb></home/ashish/.TinyTeX/texmf-dist/fonts/type1/urw/times/utmri8a.pfb>
+Output written on ActionForcing.pdf (49 pages, 41152099 bytes).
+Transcript written on ActionForcing.log.
+Latexmk: Getting log file 'ActionForcing.log'
+Latexmk: Examining 'ActionForcing.fls'
+Latexmk: Examining 'ActionForcing.log'
+Latexmk: Found input bbl file 'ActionForcing.bbl'
+Latexmk: References changed.
+Latexmk: Log file says output to 'ActionForcing.pdf'
+Latexmk: Using bibtex to make bibliography file(s).
+  ===Source file 'ActionForcing.bbl' for 'pdflatex'
+Latexmk: Found bibliography file(s):
+  ./ActionForcing.bib
+Latexmk: applying rule 'bibtex ActionForcing'...
+Rule 'bibtex ActionForcing':  Reasons for rerun
+Changed files or newly in use/created:
+  ActionForcing.aux
+
+------------
+Run number 2 of rule 'bibtex ActionForcing'
+------------
+------------
+Running 'bibtex  "ActionForcing.aux"'
+------------
+This is BibTeX, Version 0.99e (TeX Live 2026)
+The top-level auxiliary file: ActionForcing.aux
+The style file: icml2026.bst
+Database file #1: ActionForcing.bib
+Latexmk: applying rule 'pdflatex'...
+Rule 'pdflatex':  Reasons for rerun
+Changed files or newly in use/created:
+  ActionForcing.aux
+
+------------
+Run number 2 of rule 'pdflatex'
+------------
+------------
+Running 'pdflatex  -interaction=nonstopmode -recorder  "ActionForcing.tex"'
+------------
+This is pdfTeX, Version 3.141592653-2.6-1.40.29 (TeX Live 2026) (preloaded format=pdflatex)
+ restricted \write18 enabled.
+entering extended mode
+(./ActionForcing.tex
+LaTeX2e <2026-06-01>
+L3 programming layer <2026-09-09>
+(/home/ashish/.TinyTeX/texmf-dist/tex/latex/base/article.cls
+Document Class: article 2025/01/22 v1.4n Standard LaTeX document class
+(/home/ashish/.TinyTeX/texmf-dist/tex/latex/base/size10.clo)) (/home/ashish/.TinyTeX/texmf-dist/tex/latex/microtype/microtype.sty (/home/ashish/.TinyTeX/texmf-dist/tex/latex/graphics/keyval.sty) (/home/ashish/.TinyTeX/texmf-dist/tex/latex/etoolbox/etoolbox.sty) (/home/ashish/.TinyTeX/texmf-dist/tex/latex/microtype/microtype-pdftex.def) (/home/ashish/.TinyTeX/texmf-dist/tex/latex/microtype/microtype.cfg)) (/home/ashish/.TinyTeX/texmf-dist/tex/latex/graphics/graphicx.sty (/home/ashish/.TinyTeX/texmf-dist/tex/latex/graphics/graphics.sty (/home/ashish/.TinyTeX/texmf-dist/tex/latex/graphics/trig.sty) (/home/ashish/.TinyTeX/texmf-dist/tex/latex/graphics-cfg/graphics.cfg) (/home/ashish/.TinyTeX/texmf-dist/tex/latex/graphics-def/pdftex.def))) (/home/ashish/.TinyTeX/texmf-dist/tex/latex/caption/subcaption.sty (/home/ashish/.TinyTeX/texmf-dist/tex/latex/caption/caption.sty (/home/ashish/.TinyTeX/texmf-dist/tex/latex/caption/caption3.sty))) (/home/ashish/.TinyTeX/texmf-dist/tex/latex/booktabs/booktabs.sty) (/home/ashish/.TinyTeX/texmf-dist/tex/latex/hyperref/hyperref.sty (/home/ashish/.TinyTeX/texmf-dist/tex/generic/iftex/iftex.sty) (/home/ashish/.TinyTeX/texmf-dist/tex/latex/kvsetkeys/kvsetkeys.sty) (/home/ashish/.TinyTeX/texmf-dist/tex/generic/kvdefinekeys/kvdefinekeys.sty) (/home/ashish/.TinyTeX/texmf-dist/tex/generic/pdfescape/pdfescape.sty (/home/ashish/.TinyTeX/texmf-dist/tex/generic/ltxcmds/ltxcmds.sty) (/home/ashish/.TinyTeX/texmf-dist/tex/generic/pdftexcmds/pdftexcmds.sty (/home/ashish/.TinyTeX/texmf-dist/tex/generic/infwarerr/infwarerr.sty))) (/home/ashish/.TinyTeX/texmf-dist/tex/latex/hycolor/hycolor.sty) (/home/ashish/.TinyTeX/texmf-dist/tex/latex/hyperref/nameref.sty (/home/ashish/.TinyTeX/texmf-dist/tex/latex/refcount/refcount.sty) (/home/ashish/.TinyTeX/texmf-dist/tex/generic/gettitlestring/gettitlestring.sty (/home/ashish/.TinyTeX/texmf-dist/tex/latex/kvoptions/kvoptions.sty))) (/home/ashish/.TinyTeX/texmf-dist/tex/generic/stringenc/stringenc.sty) (/home/ashish/.TinyTeX/texmf-dist/tex/latex/hyperref/pd1enc.def) (/home/ashish/.TinyTeX/texmf-dist/tex/generic/intcalc/intcalc.sty) (/home/ashish/.TinyTeX/texmf-dist/tex/latex/hyperref/puenc.def) (/home/ashish/.TinyTeX/texmf-dist/tex/latex/url/url.sty) (/home/ashish/.TinyTeX/texmf-dist/tex/generic/bitset/bitset.sty (/home/ashish/.TinyTeX/texmf-dist/tex/generic/bigintcalc/bigintcalc.sty))) (/home/ashish/.TinyTeX/texmf-dist/tex/latex/hyperref/hpdftex.def (/home/ashish/.TinyTeX/texmf-dist/tex/latex/rerunfilecheck/rerunfilecheck.sty (/home/ashish/.TinyTeX/texmf-dist/tex/generic/uniquecounter/uniquecounter.sty))) (./icml2026.sty (/home/ashish/.TinyTeX/texmf-dist/tex/latex/psnfss/times.sty) (./fancyhdr.sty) (/home/ashish/.TinyTeX/texmf-dist/tex/latex/xcolor/xcolor.sty (/home/ashish/.TinyTeX/texmf-dist/tex/latex/graphics-cfg/color.cfg) (/home/ashish/.TinyTeX/texmf-dist/tex/latex/graphics/mathcolor.ltx)) (./algorithm.sty
+Document Style `algorithm' - floating environment
+(/home/ashish/.TinyTeX/texmf-dist/tex/latex/float/float.sty) (/home/ashish/.TinyTeX/texmf-dist/tex/latex/base/ifthen.sty)) (./algorithmic.sty
+Document Style `algorithmic' - environment
+(/home/ashish/.TinyTeX/texmf-dist/tex/latex/tools/calc.sty)) (/home/ashish/.TinyTeX/texmf-dist/tex/latex/natbib/natbib.sty) (/home/ashish/.TinyTeX/texmf-dist/tex/latex/eso-pic/eso-pic.sty) (/home/ashish/.TinyTeX/texmf-dist/tex/latex/forloop/forloop.sty)) (/home/ashish/.TinyTeX/texmf-dist/tex/latex/amsmath/amsmath.sty
+For additional information on amsmath, use the `?' option.
+(/home/ashish/.TinyTeX/texmf-dist/tex/latex/amsmath/amstext.sty (/home/ashish/.TinyTeX/texmf-dist/tex/latex/amsmath/amsgen.sty)) (/home/ashish/.TinyTeX/texmf-dist/tex/latex/amsmath/amsbsy.sty) (/home/ashish/.TinyTeX/texmf-dist/tex/latex/amsmath/amsopn.sty)) (/home/ashish/.TinyTeX/texmf-dist/tex/latex/amsfonts/amssymb.sty (/home/ashish/.TinyTeX/texmf-dist/tex/latex/amsfonts/amsfonts.sty)) (/home/ashish/.TinyTeX/texmf-dist/tex/latex/tools/tabularx.sty (/home/ashish/.TinyTeX/texmf-dist/tex/latex/tools/array.sty)) (/home/ashish/.TinyTeX/texmf-dist/tex/latex/placeins/placeins.sty) (/home/ashish/.TinyTeX/texmf-dist/tex/latex/psnfss/ot1ptm.fd) (/home/ashish/.TinyTeX/texmf-dist/tex/latex/l3kernel/l3backend-pdftex.def) (./ActionForcing.aux) (/home/ashish/.TinyTeX/texmf-dist/tex/latex/microtype/mt-ptm.cfg) (/home/ashish/.TinyTeX/texmf-dist/tex/latex/epstopdf-pkg/epstopdf-base.sty (/home/ashish/.TinyTeX/texmf-dist/tex/latex/latexconfig/epstopdf-sys.cfg)) (./ActionForcing.out) (./ActionForcing.out)
+
+Package hyperref Warning: Token not allowed in a PDF string (Unicode):
+(hyperref)                removing `\\' on input line 56.
+
+(/home/ashish/.TinyTeX/texmf-dist/tex/latex/microtype/mt-cmr.cfg) (/home/ashish/.TinyTeX/texmf-dist/tex/latex/amsfonts/umsa.fd) (/home/ashish/.TinyTeX/texmf-dist/tex/latex/microtype/mt-msa.cfg) (/home/ashish/.TinyTeX/texmf-dist/tex/latex/amsfonts/umsb.fd) (/home/ashish/.TinyTeX/texmf-dist/tex/latex/microtype/mt-msb.cfg)
+
+Package hyperref Warning: Ignoring empty anchor on input line 58.
+
+(/home/ashish/.TinyTeX/texmf-dist/tex/latex/psnfss/omlptm.fd)
+Underfull \vbox (badness 10000) has occurred while \output is active [1{/home/ashish/.TinyTeX/texmf-var/fonts/map/pdftex/updmap/pdftex.map}{/home/ashish/.TinyTeX/texmf-dist/fonts/enc/dvips/base/8r.enc}]
+Underfull \vbox (badness 10000) has occurred while \output is active [2 <./Figures/basis_telemetry_tracks.png>]
+Underfull \hbox (badness 1603) in paragraph at lines 198--204
+\OT1/ptm/m/n/10 (+20) cent work adapts pre-trained video DiTs into action-
+[3]
+Underfull \hbox (badness 2080) in paragraph at lines 317--324
+\OT1/ptm/m/n/10 (+20) Each score is scaled and squashed into a bounded
+
+Underfull \hbox (badness 2189) in paragraph at lines 317--324
+\OT1/ptm/m/n/10 (+20) ac-tion co-or-di-nate, $\OML/cmm/m/it/10 a[] \OT1/cmr/m/n/10 = [](\OML/cmm/m/it/10 p[]=^^[[]\OT1/cmr/m/n/10 )$\OT1/ptm/m/n/10 (+20) , with $\OML/cmm/m/it/10 ^^[ \OT1/cmr/m/n/10 =
+
+Underfull \hbox (badness 7869) in paragraph at lines 317--324
+\OT1/cmr/m/n/10 (93\OML/cmm/m/it/10 :\OT1/cmr/m/n/10 7\OML/cmm/m/it/10 ; \OT1/cmr/m/n/10 57\OML/cmm/m/it/10 :\OT1/cmr/m/n/10 7\OML/cmm/m/it/10 ; \OT1/cmr/m/n/10 22\OML/cmm/m/it/10 :\OT1/cmr/m/n/10 5\OML/cmm/m/it/10 ; \OT1/cmr/m/n/10 21\OML/cmm/m/it/10 :\OT1/cmr/m/n/10 2\OML/cmm/m/it/10 ; \OT1/cmr/m/n/10 18\OML/cmm/m/it/10 :\OT1/cmr/m/n/10 1\OML/cmm/m/it/10 ; \OT1/cmr/m/n/10 14\OML/cmm/m/it/10 :\OT1/cmr/m/n/10 5\OML/cmm/m/it/10 ; \OT1/cmr/m/n/10 12\OML/cmm/m/it/10 :\OT1/cmr/m/n/10 6\OML/cmm/m/it/10 ; \OT1/cmr/m/n/10 10\OML/cmm/m/it/10 :\OT1/cmr/m/n/10 8)$ \OT1/ptm/m/n/10 (+20) pix-els per
+[4] (/home/ashish/.TinyTeX/texmf-dist/tex/latex/psnfss/ot1pcr.fd)
+Underfull \vbox (badness 10000) has occurred while \output is active [5 <./Figures/critic_step.pdf>]
+Underfull \hbox (badness 1681) in paragraph at lines 556--561
+\OT1/ptm/m/n/10 (+20) its di-men-sion-al-ity (\OT1/pcr/m/n/10 pca4\OT1/ptm/m/n/10 (+20) , \OT1/pcr/m/n/10 pca2\OT1/ptm/m/n/10 (+20) : four or two critic-
+
+Underfull \hbox (badness 1038) in paragraph at lines 616--616
+\OT1/ptm/m/n/9 (+20) dif-fer only in the critic's gra-di-ent, un-der four in-de-pen-dent
+
+Underfull \vbox (badness 1502) has occurred while \output is active [6]
+Underfull \hbox (badness 1540) in paragraph at lines 790--798
+\OT1/ptm/m/n/10 (+20) context-level boot-strap) and from Matrix-Game 3.0's
+
+Underfull \vbox (badness 10000) has occurred while \output is active [7]
+Underfull \vbox (badness 10000) has occurred while \output is active [8] [9] (./ActionForcing.bbl
+Underfull \hbox (badness 7326) in paragraph at lines 69--73
+\OT1/ptm/m/n/10 (+20) N., and Prav-isani, S.  FrodoBots-2K Dataset.
+
+Underfull \hbox (badness 10000) in paragraph at lines 69--73
+[][]$\OT1/pcr/m/n/10 https : / / huggingface . co / datasets /
+
+Underfull \hbox (badness 5490) in paragraph at lines 69--73
+\OT1/pcr/m/n/10 frodobots / FrodoBots -[] 2K$[][]\OT1/ptm/m/n/10 (+20) , 2024.  Li-censed
+[10]
+Underfull \hbox (badness 1014) in paragraph at lines 135--138
+\OT1/ptm/m/n/10 (+20) Levine, S., and Shah, D.  Learn-ing to drive any-
+[11] [12]) [13]
+Underfull \hbox (badness 1137) in paragraph at lines 955--963
+\OT1/ptm/m/n/10 (+20) where $\OML/cmm/m/it/10 J\OT1/cmr/m/n/10 (\OML/cmm/m/it/10 c[]\OT1/cmr/m/n/10 )$ \OT1/ptm/m/n/10 (+20) maps the rover ego-mo-tion into scene-
+[14] [15 <./Figures/rover_map_throttle.png> <./Figures/rover_map_yaw.png>]
+Underfull \hbox (badness 1824) in paragraph at lines 1148--1150
+[]\OT1/ptm/m/n/10 (+20) Under Pi3X, De-fault passes $\OT1/cmr/m/n/10 97\OML/cmm/m/it/10 :\OT1/cmr/m/n/10 9%$ \OT1/ptm/m/n/10 (+20) (CoTracker--PCA
+
+Underfull \vbox (badness 7944) has occurred while \output is active [16] [17] [18 <./Figures/pca8_showcase_2.png (PNG copy)>]
+Overfull \hbox (19.09457pt too wide) detected at line 1534
+\OMS/cmsy/m/n/10 "\OT1/cmr/m/n/10 = (\OML/cmm/m/it/10 ^^W; \OT1/cmr/m/n/10 0)\OML/cmm/m/it/10 ;  \OMS/cmsy/m/n/10 #\OT1/cmr/m/n/10 = (\OMS/cmsy/m/n/10 ^^@\OML/cmm/m/it/10 ^^W; \OT1/cmr/m/n/10 0)\OML/cmm/m/it/10 ;  \OMS/cmsy/m/n/10 !\OT1/cmr/m/n/10 = (0\OML/cmm/m/it/10 ; ^^W\OT1/cmr/m/n/10 )\OML/cmm/m/it/10 ;  \OMS/cmsy/m/n/10  \OT1/cmr/m/n/10 = (0\OML/cmm/m/it/10 ; \OMS/cmsy/m/n/10 ^^@\OML/cmm/m/it/10 ^^W\OT1/cmr/m/n/10 )\OML/cmm/m/it/10 ;
+
+Underfull \hbox (badness 1052) in paragraph at lines 1543--1548
+\OT1/ptm/m/n/10 (+20) Thus, each ac-tive di-ag-o-nal co-or-di-nate has mag-ni-tude
+[19 <./Figures/pca_components_flowfields.png>]
+Underfull \hbox (badness 1681) in paragraph at lines 1560--1565
+\OT1/ptm/m/n/10 (+20) per gen-er-ated chunk, \OT1/pcr/m/n/10 timestep[]shift$\OT1/cmr/m/n/10 = 5\OML/cmm/m/it/10 :\OT1/cmr/m/n/10 0$\OT1/ptm/m/n/10 (+20) , and
+
+Underfull \hbox (badness 1019) in paragraph at lines 1560--1565
+\OT1/pcr/m/n/10 real[]guidance[]scale$\OT1/cmr/m/n/10 = 0\OML/cmm/m/it/10 :\OT1/cmr/m/n/10 0$\OT1/ptm/m/n/10 (+20) , cor-re-spond-ing to no
+
+Underfull \hbox (badness 1348) in paragraph at lines 1566--1568
+[]\OT1/ptm/m/n/10 (+20) Sampling is de-ter-min-is-tic. For gen-er-ated block $\OML/cmm/m/it/10 b \OMS/cmsy/m/n/10 2
+[20]
+Overfull \hbox (7.48477pt too wide) in paragraph at lines 1704--1723
+ [][] 
+
+Underfull \vbox (badness 10000) has occurred while \output is active [21]
+Underfull \hbox (badness 10000) in paragraph at lines 1789--1794
+ \OT1/ptm/b/n/10 (+20) Matrix-Game 2.0 \OT1/ptm/m/n/10 (+20) Matrix-Game ac-cepts a six-
+[22]
+Overfull \hbox (13.3808pt too wide) in paragraph at lines 1874--1892
+ [][] 
+
+Underfull \hbox (badness 4556) in paragraph at lines 1978--1983
+ \OT1/ptm/b/n/10 (+20) Ab-la-tion curves. \OT1/ptm/m/n/10 (+20) The reverse-throttle and steer-ing
+
+Underfull \vbox (badness 4048) has occurred while \output is active [23]
+Overfull \hbox (17.7003pt too wide) detected at line 2028
+[] \OMS/cmsy/m/n/10 ^^Y f^^@\OT1/cmr/m/n/10 0\OML/cmm/m/it/10 :\OT1/cmr/m/n/10 5\OML/cmm/m/it/10 ; \OMS/cmsy/m/n/10 ^^@\OT1/cmr/m/n/10 0\OML/cmm/m/it/10 :\OT1/cmr/m/n/10 354\OML/cmm/m/it/10 ; \OT1/cmr/m/n/10 0\OML/cmm/m/it/10 ; \OT1/cmr/m/n/10 0\OML/cmm/m/it/10 :\OT1/cmr/m/n/10 354\OML/cmm/m/it/10 ; \OT1/cmr/m/n/10 0\OML/cmm/m/it/10 :\OT1/cmr/m/n/10 5\OMS/cmsy/m/n/10 g\OML/cmm/m/it/10 :
+[24 <./Figures/response_complete.png> <./Figures/response_complete_steer.png>]
+Underfull \vbox (badness 10000) has occurred while \output is active [25 <./Figures/following_8node8pca_by_REALdir_select.png>]
+Underfull \vbox (badness 5403) has occurred while \output is active [26 <./Figures/following_8node8pca_by_REALdir.png>]
+Underfull \hbox (badness 1817) in paragraph at lines 2517--2524
+ \OT1/ptm/b/n/10 (+20) Re-leased ref-er-ence. \OT1/ptm/m/n/10 (+20) We re-lease ta-bles of per-input
+
+Overfull \hbox (0.77574pt too wide) in paragraph at lines 2528--2535
+\OT1/cmr/m/n/10 2[]900$\OT1/ptm/m/n/10 (-20) --$\OT1/cmr/m/n/10 3[]000$ \OT1/ptm/m/n/10 (-20) in rep-re-sen-ta-tive clean con-texts. Re-li-able ORB--
+
+Underfull \vbox (badness 5726) has occurred while \output is active
+Underfull \hbox (badness 1275) in paragraph at lines 2600--2613
+[]\OT1/ptm/m/n/10 (+20) The ref-er-ence frames are frames $\OT1/cmr/m/n/10 2$\OT1/ptm/m/n/10 (+20) , $\OT1/cmr/m/n/10 5$\OT1/ptm/m/n/10 (+20) , $\OT1/cmr/m/n/10 8$ \OT1/ptm/m/n/10 (+20) and $\OT1/cmr/m/n/10 11$ \OT1/ptm/m/n/10 (+20) of
+
+Underfull \hbox (badness 5924) in paragraph at lines 2600--2613
+\OT1/ptm/m/n/10 (+20) the shared $\OT1/cmr/m/n/10 12$\OT1/ptm/m/n/10 (+20) -frame real con-text. Generated-frame
+
+Overfull \hbox (12.48923pt too wide) in paragraph at lines 2600--2613
+\OMS/cmsy/m/n/10 f\OT1/cmr/m/n/10 12\OML/cmm/m/it/10 ; \OT1/cmr/m/n/10 18\OML/cmm/m/it/10 ; \OT1/cmr/m/n/10 25\OML/cmm/m/it/10 ; \OT1/cmr/m/n/10 31\OML/cmm/m/it/10 ; \OT1/cmr/m/n/10 37\OML/cmm/m/it/10 ; \OT1/cmr/m/n/10 44\OML/cmm/m/it/10 ; \OT1/cmr/m/n/10 50\OML/cmm/m/it/10 ; \OT1/cmr/m/n/10 56\OML/cmm/m/it/10 ; \OT1/cmr/m/n/10 63\OML/cmm/m/it/10 ; \OT1/cmr/m/n/10 69\OML/cmm/m/it/10 ; \OT1/cmr/m/n/10 75\OML/cmm/m/it/10 ; \OT1/cmr/m/n/10 82\OML/cmm/m/it/10 ; \OT1/cmr/m/n/10 88\OML/cmm/m/it/10 ; \OT1/cmr/m/n/10 94\OML/cmm/m/it/10 ; \OT1/cmr/m/n/10 101\OML/cmm/m/it/10 ; \OT1/cmr/m/n/10 107\OMS/cmsy/m/n/10 g$\OT1/ptm/m/n/10 (-20) .
+
+Underfull \vbox (badness 10000) has occurred while \output is active [27 <./Figures/following_nocritic_by_REALdir.png>] (/home/ashish/.TinyTeX/texmf-dist/tex/latex/psnfss/omspcr.fd)
+Underfull \hbox (badness 10000) in paragraph at lines 2635--2641
+[]\OT1/ptm/m/n/10 (+20) The ques-tion ends with the lit-eral in-struc-tion
+
+Underfull \hbox (badness 10000) in paragraph at lines 2635--2641
+\OT1/pcr/m/n/10 Answer with ONLY \OMS/cmsy/m/n/10 f\OT1/pcr/m/n/10 "answer": "Yes"\OMS/cmsy/m/n/10 g \OT1/pcr/m/n/10 or
+
+Underfull \hbox (badness 1163) in paragraph at lines 2635--2641
+\OT1/ptm/m/n/10 (+20) prefixed with [][]\OT1/pcr/m/n/10 {"answer": "[]\OT1/ptm/m/n/10 (+20) . No free-form text is
+
+Underfull \vbox (badness 10000) has occurred while \output is active [28 <./Figures/following_noadaln_by_REALdir.png> <./Figures/following_16node_by_REALdir.png>]
+Underfull \vbox (badness 10000) has occurred while \output is active
+Underfull \vbox (badness 10000) has occurred while \output is active [29 <./Figures/following_FAMILY_injection_by_REALdir.png> <./Figures/following_FAMILY_nodes_by_REALdir.png>]
+Overfull \hbox (5.50029pt too wide) detected at line 2683
+[]\OML/cmm/m/it/10 :
+
+Overfull \hbox (19.90028pt too wide) detected at line 2690
+[]\OML/cmm/m/it/10 ;
+
+Underfull \vbox (badness 10000) has occurred while \output is active [30 <./Figures/following_FAMILY_encoders_by_REALdir.png>]
+Underfull \vbox (badness 10000) has occurred while \output is active
+Underfull \vbox (badness 10000) has occurred while \output is active [31 <./Figures/wedge_g0.png>]
+Underfull \hbox (badness 1675) in paragraph at lines 2896--2896
+[]\OT1/ptm/m/it/9 (+20) Figure 23. |\OT1/ptm/m/n/9 (+20) Cross-model dis-tri-bu-tion of the high-frequency-
+
+Underfull \vbox (badness 10000) has occurred while \output is active [32 <./Figures/wedge_g1.png>]
+Underfull \vbox (badness 2443) has occurred while \output is active
+Overfull \hbox (2.17763pt too wide) in paragraph at lines 2964--2982
+ [][] 
+
+Underfull \vbox (badness 2529) has occurred while \output is active [33 <./Figures/response_curves_eval_throttle_v2.png> <./Figures/response_curves_eval_steer_v2.png> <./Figures/wedge_all_g0.png>]
+Underfull \hbox (badness 1033) in paragraph at lines 2994--3004
+\OT1/ptm/m/n/10 (+20) three open VLMs (Qwen3-VL-8B ([][]Bai et al.[][], [][]2025[][]),
+
+Underfull \vbox (badness 10000) has occurred while \output is active
+Underfull \vbox (badness 10000) has occurred while \output is active [34] [35]
+Underfull \vbox (badness 10000) has occurred while \output is active [36]
+Underfull \vbox (badness 10000) has occurred while \output is active
+Underfull \hbox (badness 1701) in paragraph at lines 3542--3551
+\OT1/cmr/m/n/10 29\OML/cmm/m/it/10 :\OT1/cmr/m/n/10 6$ \OT1/ptm/m/n/10 (+20) (World-Cam, turn-matched, $\OT1/cmr/m/n/10 [+17\OML/cmm/m/it/10 :\OT1/cmr/m/n/10 5\OML/cmm/m/it/10 ; \OT1/cmr/m/n/10 +41\OML/cmm/m/it/10 :\OT1/cmr/m/n/10 2]$\OT1/ptm/m/n/10 (+20) ), $\OT1/cmr/m/n/10 35\OML/cmm/m/it/10 :\OT1/cmr/m/n/10 4$
+
+Underfull \vbox (badness 6725) has occurred while \output is active [37] [38] [39 <./Figures/wedge_all_g1.png>] [40 <./Figures/wedge_all_g6.png>] [41 <./Figures/appendix_validation/hf_distribution.png> <./Figures/appendix_validation/hf_fleet_distribution.png>] [42 <./Figures/appendix_validation/geometry_validation_fleet_external.png (PNG copy)>] [43 <./Figures/appendix_validation/geometry_validation_fleet_internal.png (PNG copy)>] [44 <./Figures/appendix_validation/style_validation_fleet_external.png (PNG copy)>] [45 <./Figures/appendix_validation/style_validation_fleet_internal.png (PNG copy)>] [46 <./Figures/appendix_validation/scene_validation_fleet_external.png (PNG copy)>] [47 <./Figures/appendix_validation/scene_validation_fleet_internal.png (PNG copy)> <./Figures/appendix_validation/conjuring_validation.png (PNG copy)>] [48 <./Figures/appendix_validation/hf_validation_pairs.png (PNG copy)>] [49 <./Figures/failure_grid_external.png> <./Figures/failure_grid_ablations.png> <./Figures/stationary_wedges_5x3.png (PNG copy)>] (./ActionForcing.aux) )
+(see the transcript file for additional information)</home/ashish/.TinyTeX/texmf-dist/fonts/type1/public/amsfonts/cm/cmbx10.pfb></home/ashish/.TinyTeX/texmf-dist/fonts/type1/public/amsfonts/cm/cmbx9.pfb></home/ashish/.TinyTeX/texmf-dist/fonts/type1/public/amsfonts/cm/cmex10.pfb></home/ashish/.TinyTeX/texmf-dist/fonts/type1/public/amsfonts/cm/cmmi10.pfb></home/ashish/.TinyTeX/texmf-dist/fonts/type1/public/amsfonts/cm/cmmi5.pfb></home/ashish/.TinyTeX/texmf-dist/fonts/type1/public/amsfonts/cm/cmmi6.pfb></home/ashish/.TinyTeX/texmf-dist/fonts/type1/public/amsfonts/cm/cmmi7.pfb></home/ashish/.TinyTeX/texmf-dist/fonts/type1/public/amsfonts/cm/cmmi8.pfb></home/ashish/.TinyTeX/texmf-dist/fonts/type1/public/amsfonts/cm/cmmi9.pfb></home/ashish/.TinyTeX/texmf-dist/fonts/type1/public/amsfonts/cm/cmr10.pfb></home/ashish/.TinyTeX/texmf-dist/fonts/type1/public/amsfonts/cm/cmr5.pfb></home/ashish/.TinyTeX/texmf-dist/fonts/type1/public/amsfonts/cm/cmr6.pfb></home/ashish/.TinyTeX/texmf-dist/fonts/type1/public/amsfonts/cm/cmr7.pfb></home/ashish/.TinyTeX/texmf-dist/fonts/type1/public/amsfonts/cm/cmr8.pfb></home/ashish/.TinyTeX/texmf-dist/fonts/type1/public/amsfonts/cm/cmr9.pfb></home/ashish/.TinyTeX/texmf-dist/fonts/type1/public/amsfonts/cm/cmsy10.pfb></home/ashish/.TinyTeX/texmf-dist/fonts/type1/public/amsfonts/cm/cmsy6.pfb></home/ashish/.TinyTeX/texmf-dist/fonts/type1/public/amsfonts/cm/cmsy7.pfb></home/ashish/.TinyTeX/texmf-dist/fonts/type1/public/amsfonts/cm/cmsy8.pfb></home/ashish/.TinyTeX/texmf-dist/fonts/type1/public/amsfonts/cm/cmsy9.pfb></home/ashish/.TinyTeX/texmf-dist/fonts/type1/public/amsfonts/symbols/msbm10.pfb></home/ashish/.TinyTeX/texmf-dist/fonts/type1/urw/courier/ucrr8a.pfb></home/ashish/.TinyTeX/texmf-dist/fonts/type1/urw/times/utmb8a.pfb></home/ashish/.TinyTeX/texmf-dist/fonts/type1/urw/times/utmr8a.pfb></home/ashish/.TinyTeX/texmf-dist/fonts/type1/urw/times/utmri8a.pfb>
+Output written on ActionForcing.pdf (49 pages, 41152099 bytes).
+Transcript written on ActionForcing.log.
+Latexmk: Getting log file 'ActionForcing.log'
+Latexmk: Examining 'ActionForcing.fls'
+Latexmk: Examining 'ActionForcing.log'
+Latexmk: Found input bbl file 'ActionForcing.bbl'
+Latexmk: Log file says output to 'ActionForcing.pdf'
+Latexmk: Using bibtex to make bibliography file(s).
+  ===Source file 'ActionForcing.bbl' for 'pdflatex'
+Latexmk: Found bibliography file(s):
+  ./ActionForcing.bib
+Latexmk: All targets (ActionForcing.pdf) are up-to-date
+

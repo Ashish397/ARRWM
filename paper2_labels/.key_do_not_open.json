@@ -1,0 +1,290 @@
+[
+ {
+  "clip": "c001",
+  "ride": "frodobots-m89",
+  "model": "control_s1000",
+  "t_s": 45
+ },
+ {
+  "clip": "c002",
+  "ride": "frodobots-a20",
+  "model": "paper_s1000",
+  "t_s": 10
+ },
+ {
+  "clip": "c003",
+  "ride": "frodobots-m89",
+  "model": "a41_s1000",
+  "t_s": 20
+ },
+ {
+  "clip": "c004",
+  "ride": "frodobots-a20",
+  "model": "control_s1000",
+  "t_s": 10
+ },
+ {
+  "clip": "c005",
+  "ride": "frodobots-a20",
+  "model": "control_s400",
+  "t_s": 45
+ },
+ {
+  "clip": "c006",
+  "ride": "frodobots-m89",
+  "model": "control_s1000",
+  "t_s": 10
+ },
+ {
+  "clip": "c007",
+  "ride": "frodobots-a20",
+  "model": "control_s400",
+  "t_s": 20
+ },
+ {
+  "clip": "c008",
+  "ride": "spatialvid-sample13",
+  "model": "control_s1000",
+  "t_s": 10
+ },
+ {
+  "clip": "c009",
+  "ride": "frodobots-m89",
+  "model": "control_s400",
+  "t_s": 10
+ },
+ {
+  "clip": "c010",
+  "ride": "frodobots-a20",
+  "model": "paper_s1000",
+  "t_s": 45
+ },
+ {
+  "clip": "c011",
+  "ride": "frodobots-a20",
+  "model": "control_s1000",
+  "t_s": 30
+ },
+ {
+  "clip": "c012",
+  "ride": "frodobots-m89",
+  "model": "a41_s1000",
+  "t_s": 45
+ },
+ {
+  "clip": "c013",
+  "ride": "frodobots-a20",
+  "model": "paper_s1000",
+  "t_s": 30
+ },
+ {
+  "clip": "c014",
+  "ride": "frodobots-a20",
+  "model": "control_s1000",
+  "t_s": 45
+ },
+ {
+  "clip": "c015",
+  "ride": "spatialvid-sample13",
+  "model": "control_s1000",
+  "t_s": 20
+ },
+ {
+  "clip": "c016",
+  "ride": "spatialvid-sample13",
+  "model": "control_s400",
+  "t_s": 30
+ },
+ {
+  "clip": "c017",
+  "ride": "frodobots-m89",
+  "model": "control_s400",
+  "t_s": 45
+ },
+ {
+  "clip": "c018",
+  "ride": "spatialvid-sample13",
+  "model": "paper_s1000",
+  "t_s": 30
+ },
+ {
+  "clip": "c019",
+  "ride": "frodobots-m89",
+  "model": "control_s400",
+  "t_s": 20
+ },
+ {
+  "clip": "c020",
+  "ride": "spatialvid-sample13",
+  "model": "control_s400",
+  "t_s": 45
+ },
+ {
+  "clip": "c021",
+  "ride": "spatialvid-sample13",
+  "model": "a41_s1000",
+  "t_s": 45
+ },
+ {
+  "clip": "c022",
+  "ride": "frodobots-m89",
+  "model": "a41_s1000",
+  "t_s": 30
+ },
+ {
+  "clip": "c023",
+  "ride": "spatialvid-sample13",
+  "model": "paper_s1000",
+  "t_s": 20
+ },
+ {
+  "clip": "c024",
+  "ride": "frodobots-m89",
+  "model": "paper_s1000",
+  "t_s": 10
+ },
+ {
+  "clip": "c025",
+  "ride": "frodobots-m89",
+  "model": "paper_s1000",
+  "t_s": 30
+ },
+ {
+  "clip": "c026",
+  "ride": "frodobots-a20",
+  "model": "a41_s1000",
+  "t_s": 20
+ },
+ {
+  "clip": "c027",
+  "ride": "spatialvid-sample13",
+  "model": "a41_s1000",
+  "t_s": 10
+ },
+ {
+  "clip": "c028",
+  "ride": "spatialvid-sample13",
+  "model": "a41_s1000",
+  "t_s": 30
+ },
+ {
+  "clip": "c029",
+  "ride": "frodobots-a20",
+  "model": "paper_s1000",
+  "t_s": 20
+ },
+ {
+  "clip": "c030",
+  "ride": "frodobots-m89",
+  "model": "a41_s1000",
+  "t_s": 10
+ },
+ {
+  "clip": "c031",
+  "ride": "frodobots-a20",
+  "model": "control_s400",
+  "t_s": 10
+ },
+ {
+  "clip": "c032",
+  "ride": "frodobots-a20",
+  "model": "control_s400",
+  "t_s": 30
+ },
+ {
+  "clip": "c033",
+  "ride": "spatialvid-sample13",
+  "model": "paper_s1000",
+  "t_s": 10
+ },
+ {
+  "clip": "c034",
+  "ride": "frodobots-a20",
+  "model": "a41_s1000",
+  "t_s": 30
+ },
+ {
+  "clip": "c035",
+  "ride": "spatialvid-sample13",
+  "model": "control_s1000",
+  "t_s": 45
+ },
+ {
+  "clip": "c036",
+  "ride": "frodobots-a20",
+  "model": "a41_s1000",
+  "t_s": 10
+ },
+ {
+  "clip": "c037",
+  "ride": "frodobots-a20",
+  "model": "a41_s1000",
+  "t_s": 45
+ },
+ {
+  "clip": "c038",
+  "ride": "frodobots-a20",
+  "model": "control_s1000",
+  "t_s": 20
+ },
+ {
+  "clip": "c039",
+  "ride": "frodobots-m89",
+  "model": "paper_s1000",
+  "t_s": 20
+ },
+ {
+  "clip": "c040",
+  "ride": "spatialvid-sample13",
+  "model": "paper_s1000",
+  "t_s": 45
+ },
+ {
+  "clip": "c041",
+  "ride": "spatialvid-sample13",
+  "model": "control_s400",
+  "t_s": 20
+ },
+ {
+  "clip": "c042",
+  "ride": "spatialvid-sample13",
+  "model": "control_s400",
+  "t_s": 10
+ },
+ {
+  "clip": "c043",
+  "ride": "frodobots-m89",
+  "model": "control_s1000",
+  "t_s": 20
+ },
+ {
+  "clip": "c044",
+  "ride": "spatialvid-sample13",
+  "model": "control_s1000",
+  "t_s": 30
+ },
+ {
+  "clip": "c045",
+  "ride": "frodobots-m89",
+  "model": "control_s400",
+  "t_s": 30
+ },
+ {
+  "clip": "c046",
+  "ride": "frodobots-m89",
+  "model": "paper_s1000",
+  "t_s": 45
+ },
+ {
+  "clip": "c047",
+  "ride": "spatialvid-sample13",
+  "model": "a41_s1000",
+  "t_s": 20
+ },
+ {
+  "clip": "c048",
+  "ride": "frodobots-m89",
+  "model": "control_s1000",
+  "t_s": 30
+ }
+]

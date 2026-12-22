@@ -14,7 +14,8 @@ What this module adds over the old play script
    prefix through four; for N > 4 the default ladder subdivides the gaps while
    retaining every trained anchor. ``cfg.extra['denoising_step_list']``
    overrides the pool.
-2. **KV buffer 45 frames / attention span 21 frames / sink 0** — serving
+2. **Dec-15 default: 3 seed chunks pinned (sink 9) + 21 recent = span 30 frames, buffer 54** (set
+   ``extra['sink_size']=0, kv_cache_chunks=7`` for the old unpinned window). Old text: KV buffer 45 frames / attention span 21 frames / sink 0 — serving
    allocates 21 seed + 21 rollout + 3 headroom frames of buffer but caps the
    attention span at the trained ``local_attn_size=21``.  1561 tokens per
    frame (1560 spatial + 1 action token).
@@ -306,6 +307,44 @@ def load_reverse_noiser(ckpt_path: str, *, device, dtype):
     sd = raw.get("reverse_noiser") if isinstance(raw, dict) else None
     if isinstance(sd, dict) and "state_dict" in sd:
         sd = sd["state_dict"]
+    _sd_s = ({k.replace("_fsdp_wrapped_module.", "").replace("module.", ""): v for k, v in sd.items()}
+             if isinstance(sd, dict) else None)
+    if isinstance(_sd_s, dict) and "in_proj.weight" in _sd_s and any(k.startswith("enc.") for k in _sd_s):
+        # 2026-12-15: as-designed CARN G (reverse_noiser_arch=ms, model/carn_reverse.ReverseNoiserMS). It also has a
+        # stats_mlp, so it must be matched BEFORE the StatsCARN branch. Training builds it with F's hidden_dim /
+        # num_blocks / max_carn_step, so read those from the checkpoint's forward_noiser.
+        from model.carn_reverse import ReverseNoiserMS
+        _f = raw.get("forward_noiser") if isinstance(raw, dict) else None
+        _f = {k.replace("_fsdp_wrapped_module.", "").replace("module.", ""): v for k, v in (_f or {}).items()}
+        if "out_proj.weight" not in _f:
+            raise RuntimeError("ms reverse_noiser needs the checkpoint's forward_noiser to infer its size")
+        _hd = int(_f["out_proj.weight"].shape[1])
+        _nb = 1 + max(int(k.split(".")[1]) for k in _f if k.startswith("blocks."))
+        _ms = next((int(v.shape[0]) - 1 for k, v in _f.items() if k.endswith("emb.weight") and v.dim() == 2), 16)
+        _lv = 1 + max(int(k.split(".")[1]) for k in _sd_s if k.startswith("enc."))
+        g = ReverseNoiserMS(latent_channels=int(_sd_s["in_proj.weight"].shape[1]), hidden_dim=_hd, num_blocks=_nb,
+                            max_carn_step=_ms, levels=_lv)
+        g.load_state_dict(_sd_s, strict=True)
+        g = g.to(device=device, dtype=dtype).eval().requires_grad_(False)
+        log.info("CARN reverse_noiser (ReverseNoiserMS) loaded from checkpoint (hidden=%d blocks=%d levels=%d max_step=%d).",
+                 _hd, _nb, _lv, _ms)
+        del raw
+        return g
+    if isinstance(_sd_s, dict) and "stats_mlp.0.weight" in _sd_s:
+        # 2026-12-07 CARN v2 statistics-only reverse operator (reverse_noiser_arch=stats)
+        from model.forward_noiser import StatsCARN
+        latent_ch = int(_sd_s["stats_mlp.0.weight"].shape[1]) // 2
+        # 2026-12-08: spatial StatsCARN (coarse local level/contrast fields) carries its grid as a buffer.
+        _sp = "spatial_mlp.0.weight" in _sd_s
+        g = StatsCARN(latent_channels=latent_ch, hidden_dim=int(_sd_s["stats_mlp.0.weight"].shape[0]),
+                      spatial_grid=(tuple(int(v) for v in _sd_s["spatial_grid_hw"].tolist()) if _sp else None),
+                      spatial_hidden=(int(_sd_s["spatial_mlp.0.weight"].shape[0]) if _sp else 128))
+        g.load_state_dict(_sd_s, strict=True)
+        g = g.to(device=device, dtype=dtype).eval().requires_grad_(False)
+        log.info("CARN reverse_noiser (StatsCARN v2) loaded from checkpoint (latent_ch=%d hidden=%d spatial=%s).",
+                 latent_ch, int(_sd_s["stats_mlp.0.weight"].shape[0]), g.spatial_grid)
+        del raw
+        return g
     if not isinstance(sd, dict) or "out_proj.weight" not in sd:
         del raw
         return None
@@ -886,7 +925,13 @@ class WorldModelEngine(EngineBase):
         # (Set on the self-attention modules only — those hold the live value
         # infinity_rope/causal_model read; the top-level CausalWanModel
         # attribute is a deprecated config alias.)
-        sink = int(self.cfg.extra.get("sink_size", 0))
+        # Dec-15: default sink = PIN_SINK_FRAMES (3 real seed chunks pinned; see engine_api). extra['sink_size'] overrides.
+        from interactive.engine_api import DEFAULT_SINK_FRAMES  # Dec-15 evening: default back to no pinning (0)
+        sink = int(self.cfg.extra.get("sink_size", DEFAULT_SINK_FRAMES))
+        if self.attn_span_frames - sink < 7 * self.npb:
+            log.warning("attention span %d - sink %d leaves %d recent frames (< trained 21)",
+                        self.attn_span_frames, sink, self.attn_span_frames - sink)
+        self._sink_frames = sink
         n_sink = 0
         for name, module in p._base_dit.named_modules():
             if name.endswith("self_attn") and hasattr(module, "sink_size"):
@@ -939,6 +984,10 @@ class WorldModelEngine(EngineBase):
                         seed_chunks, seed_chunks * self.npb, self.attn_span_frames)
         self.cfg.seed_prefill_chunks = seed_chunks
         need = seed_chunks * self.npb
+        # Dec-15 guard: the sink pins the FIRST buffer frames; they must all be real seed frames.
+        if getattr(self, "_sink_frames", 0) > need:
+            raise SystemExit(f"sink_size {self._sink_frames} > {need} prefilled seed frames: the sink would pin generated "
+                             f"frames. Set extra['sink_size'] <= seed frames (and kv_cache_chunks to match).")
         seed_all = self._seed_latents[:, :need].to(self.device, self.dtype)
 
         # Training conditions the seed prefill on the seed frames' OWN GT
@@ -1834,8 +1883,8 @@ def main() -> int:
                          "the ground ahead matches it better than sky. "
                          "Horizontal trims stay centred regardless.")
     ap.add_argument("--seed_prefill_chunks", type=int, default=None,
-                    help="GT chunks to prefill (1..7; default 7 = the full "
-                         "trained attention span). A short video uses as many "
+                    help="GT chunks to prefill (1..7; Dec-15 default 3, pinned as the "
+                         "attention sink). A short video uses as many "
                          "whole chunks as it supports.")
     ap.add_argument("--seed_frame_index", type=int, default=0,
                     help="latent-frame offset within --seed_zarr")
@@ -1875,7 +1924,7 @@ def main() -> int:
                     help="off | max-autotune-no-cudagraphs | max-autotune | "
                          "reduce-overhead (the last two capture cuda graphs "
                          "and are incompatible with the persistent KV cache)")
-    ap.add_argument("--kv_cache_chunks", type=int, default=7)
+    ap.add_argument("--kv_cache_chunks", type=int, default=7)  # Dec-15 evening: unpinned default again (pinned option: 10)
     ap.add_argument("--horizon_chunks", type=int, default=6)
     ap.add_argument("--block_chunks", type=int, default=EngineConfig.block_chunks,
                     choices=[1, 2, 4],

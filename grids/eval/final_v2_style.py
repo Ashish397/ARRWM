@@ -55,8 +55,18 @@ def main():
             raise ValueError("invalid shard")
         m = m.iloc[a.shard_index::a.shard_count]
     import timm
-    dino = timm.create_model("vit_small_patch14_dinov2.lvd142m", pretrained=True,
-                             num_classes=0, img_size=224).cuda().eval()
+    dino_checkpoint = Path(os.environ.get(
+        "DINO_CHECKPOINT",
+        "/projects/public/u6qf/u6qf_xfer/torch_home/hub/checkpoints/"
+        "dinov2_vits14_pretrain.pth",
+    ))
+    if not dino_checkpoint.is_file():
+        raise FileNotFoundError(f"missing DINOv2 checkpoint: {dino_checkpoint}")
+    dino = timm.create_model(
+        "vit_small_patch14_dinov2.lvd142m", pretrained=True,
+        pretrained_cfg_overlay={"file": str(dino_checkpoint), "hf_hub_id": None},
+        num_classes=0, img_size=224,
+    ).cuda().eval()
     @torch.no_grad()
     def embed(frames):
         x = torch.from_numpy(np.stack(frames)).permute(0, 3, 1, 2).float().div(255.0)

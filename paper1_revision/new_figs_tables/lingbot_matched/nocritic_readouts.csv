@@ -1,0 +1,2 @@
+model,n,near_static,missing_flow,pca,flow,flow_moving_only,pca_moving_only,pose,pose_n
+ours_nocritic,240,165,0,14.2,16.7,53.3,45.3,16.2,240

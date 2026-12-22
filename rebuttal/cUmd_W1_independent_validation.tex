@@ -1,0 +1,18 @@
+We re-scored all 3{,}328 rollouts with two CoTracker-free readouts: Farneb\"ack dense optical flow (throttle from image expansion/contraction, yaw from horizontal translation) and a trajectory-based camera-pose readout in the spirit of NavScore. For pose we use Pi3X as the primary estimator because it fails on fewer rollouts than VGGT (2.7\% vs.\ 8.9\%); where both succeed, their direction verdicts agree on 96.9\% of rollouts. The direction verdicts agree with PCA on 91.3\% (flow) and 92.3\% (pose, where it succeeds) of rollouts, and with each other on 92.7\%. Backward turns are the hardest case: there the readouts agree on whether the model reversed in only 73--79\% of rollouts. Share of backward-turn rollouts that reverse (\%; frozen rollouts, detected by a PCA-free ORB check, count as failures):
+
+\begin{tabular}{lccccccc}
+\hline
+ & Ours & minWM & WorldPlay & MG 2.0 & Yume & WorldCam & Astra \\
+\hline
+PCA throttle & 97 & 70 & 62 & 67 & 5 & 5 & 27 \\
+Optical flow & 98 & 70 & 88 & 43 & 30 & 43 & 8 \\
+Camera pose & 95 & 72 & 100 & 100 & 45 & 59 & 13 \\
+Pose fails & 0 & 0 & 3 & 10 & 0 & 2 & 10 \\
+\hline
+Submitted test passes & 100 & 72 & 100 & 100 & 37 & 32 & 62 \\
+\hline
+\end{tabular}
+
+All three readouts agree that our model reverses while turning and that Yume and Astra mostly do not. The last row shows that our submitted control test was too lenient on backward turns: it passed any PCA motion within 60$^\circ$ of the command, and a pure turn lies 45$^\circ$ from a backward diagonal, so WorldPlay and Matrix-Game 2.0 pass every backward turn while reversing in only 62--67\% of them under PCA. We will replace it with a per-axis sign test that requires each commanded axis to move in the commanded direction (96.2\% for our model over all commands, at most 90.8\% for the baselines) and report flow and pose alongside PCA.
+
+Yume's backward-right rollouts look the same as its pure right turns under every readout (SIFT contraction 21 vs.\ 22 of 32, flow 8 vs.\ 12, pose 10 vs.\ 10), so Yume ignores the backward part of the command and SIFT's contraction comes from the turn. Our blinded human labels on real footage confirm that SIFT is sensitive to turning: during turns, PCA throttle direction keeps AUC 0.995 while SIFT contraction drops to 0.933.

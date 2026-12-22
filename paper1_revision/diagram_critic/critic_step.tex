@@ -1,0 +1,107 @@
+% One training step with the latent egomotion critic (Section 3.3).
+% Build: pdflatex critic_step.tex  -> critic_step.pdf (exactly 3.25 in wide, single column).
+% Fonts match the paper: icml2026.sty loads `times` (text) with Computer Modern math.
+\documentclass{article}
+\usepackage[T1]{fontenc}
+\usepackage{times}
+\usepackage{amsmath}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,calc,backgrounds}
+\pagestyle{empty}
+
+% Paper palette (Figure 1 uses matplotlib tab:blue / tab:orange); both colour-blind safe.
+\definecolor{genblue}{HTML}{1F77B4}
+\definecolor{gradorange}{HTML}{FF7F0E}
+\definecolor{frozengrey}{HTML}{6B6B6B}
+
+\newcommand{\xc}{\hat{x}_{\mathrm{clean}}}
+\newcommand{\sg}{\mathrm{sg}}
+\newcommand{\Lflow}{\mathcal{L}_{\mathrm{flow}}}
+\newcommand{\Lcrit}{\mathcal{L}_{\mathrm{crit}}}
+\newcommand{\Lact}{\mathcal{L}_{\mathrm{act}}}
+\newcommand{\yt}{y^{\mathrm{teach}}}
+
+\begin{document}
+\setbox0\hbox{%
+\begin{tikzpicture}[
+  font=\fontsize{8}{9.2}\selectfont,
+  >={Latex[length=4pt,width=3.2pt]},
+  box/.style={draw, rounded corners=1.5pt, line width=0.6pt, align=center,
+              inner sep=2pt, minimum height=0.78cm},
+  gen/.style={box, draw=genblue, fill=genblue!12},
+  crit/.style={box, draw=genblue, fill=genblue!5},
+  teach/.style={box, draw=frozengrey, fill=black!10},
+  loss/.style={box, draw=black, fill=white, minimum height=0.6cm, inner sep=1.5pt},
+  note/.style={font=\fontsize{7}{8}\selectfont, align=center, inner sep=1pt},
+  fw/.style={->, line width=0.7pt},                 % forward, gradient flows
+  nog/.style={->, line width=0.7pt, dash pattern=on 2.6pt off 1.6pt}, % stop-gradient
+  bp/.style={-{Latex[length=4.5pt,width=5pt]}, line width=1.5pt, draw=gradorange},
+]
+% fixed canvas: exactly 3.25 in (8.255 cm) wide
+\useasboundingbox (0,-1.2) rectangle (8.255,3.1);
+
+% ---------------- training-only region ----------------
+\fill[black!3] (3.06,-0.82) rectangle (8.23,2.62);
+\draw[frozengrey, line width=0.5pt, dash pattern=on 0.6pt off 1.2pt, line cap=round]
+  (3.06,-0.82) rectangle (8.23,2.62);
+\node[note, anchor=south east, text=frozengrey] at (8.23,2.64) {\itshape training only};
+
+% ---------------- generator ----------------
+\node[note, anchor=north west] (data) at (0.0,3.08)
+  {real chunk $x_1$, context $c$,\\ PCA code $y$ (offline)};
+\node[gen, minimum width=1.55cm] (G) at (0.8,1.0)
+  {$v_\theta$\\[-1pt]{\fontsize{7}{8}\selectfont DiT + LoRA}};
+\node[note] (in) at (0.8,2.02) {$x_t,\ \tau,\ c$\\ $a=y_{1:2}$};
+\draw[fw] (in.south) -- (G.north);
+\draw[fw] (data.south -| in.north) -- (in.north);
+
+\node[inner sep=1.5pt] (X) at (2.28,1.0) {$\xc$};
+
+\node[loss, minimum width=1.0cm] (Lf) at (0.8,-0.15) {$\Lflow$};
+\draw[fw] (G.south) -- (Lf.north);
+
+% ---------------- teacher (frozen, pixel space) ----------------
+\node[teach, font=\fontsize{7}{8.6}\selectfont] (T) at (4.95,2.0)
+  {$\mathcal{T}_8$: VAE decode $\to$ CoTracker\\$\to$ PCA $\to$ tanh\quad\textit{frozen, pixel space}};
+\node[inner sep=1pt, anchor=west] (YT) at (7.2,2.0) {$\yt$};
+
+% ---------------- critic update ----------------
+\node[crit, minimum width=2.05cm] (D) at (4.17,1.0)
+  {$D_\phi(\cdot,\tau,y)$\\[-1pt]{\fontsize{7}{8}\selectfont\itshape 3D CNN on latents}};
+\node[loss, minimum width=1.0cm] (Lc) at (7.66,1.0) {$\Lcrit$};
+
+% ---------------- generator update ----------------
+\node[crit, minimum width=2.05cm] (Db) at (4.17,-0.08)
+  {$D_{\bar\phi}(\cdot,\tau,y)$\\[-1pt]{\fontsize{7}{8}\selectfont\itshape same critic, frozen}};
+\node[loss, minimum width=1.0cm] (La) at (7.66,-0.08) {$\Lact$};
+
+% ---------------- gradient path of L_act (drawn underneath) ----------------
+\draw[bp, -] ($(La.west)+(0,-0.2)$) -- ($(Db.east)+(0,-0.2)$);
+\draw[bp] ($(Db.west)+(0,-0.2)$) -- (2.1,-0.28) -- (2.1,0.8) -- ($(G.east)+(0,-0.2)$);
+% ---------------- forward arrows ----------------
+\draw[fw]  (G.east) -- (X.west);
+\draw[nog] (X.north) |- node[note, pos=0.3, left] {$\sg$} (T.west);
+\draw[nog] (X.east) -- node[note, above, pos=0.35] {$\sg$} (D.west);
+\draw[fw]  (X.south) |- (Db.west);
+\draw[nog] (T.east) -- (YT.west);
+\draw[nog] (YT.south -| Lc.north) -- (Lc.north);
+\draw[fw] (D.east) -- node[above, inner sep=1.5pt] {$\hat y_\phi$} (Lc.west);
+\draw[fw] (Db.east) -- node[above, inner sep=2.5pt] {$\hat y$} (La.west);
+\node[note, anchor=north] at (Lc.south) {updates $\phi$};
+\node[note, anchor=north east] at (8.2,-0.4) {target $y$ (real chunk)};
+
+% ---------------- legend ----------------
+\begin{scope}[yshift=-1.05cm]
+  \draw[fw] (0.05,0) -- +(0.45,0);
+  \node[note, anchor=west] at (0.52,0) {gradient flows};
+  \draw[nog] (2.2,0) -- +(0.45,0);
+  \node[note, anchor=west] at (2.67,0) {stop-gradient};
+  \draw[bp] (4.57,0) -- (4.12,0);
+  \node[note, anchor=west] at (4.6,0) {gradient of $\Lact$ to $\theta$ (only via $D_{\bar\phi}$)};
+\end{scope}
+\end{tikzpicture}}
+\pdfpagewidth=\wd0
+\pdfpageheight=\dimexpr\ht0+\dp0\relax
+\pdfhorigin=0pt \pdfvorigin=0pt
+\shipout\box0
+\end{document}

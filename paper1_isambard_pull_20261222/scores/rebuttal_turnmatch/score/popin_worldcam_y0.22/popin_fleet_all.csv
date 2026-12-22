@@ -1,0 +1,9 @@
+uid,model,scene,n,fps,ctx,flag,n_events,score,cls,birth,birth_s,branch,onset,zprobe,bncc,box
+worldcam_r01_FR,worldcam,r01_FR,241,30.0,65,0,0,,,,,,,,,
+worldcam_r01_R,worldcam,r01_R,241,30.0,65,0,0,,,,,,,,,
+worldcam_r07_FR,worldcam,r07_FR,241,30.0,65,0,0,,,,,,,,,
+worldcam_r07_R,worldcam,r07_R,241,30.0,65,0,0,,,,,,,,,
+worldcam_r16_FR,worldcam,r16_FR,241,30.0,65,0,0,,,,,,,,,
+worldcam_r16_R,worldcam,r16_R,241,30.0,65,0,0,,,,,,,,,
+worldcam_r23_FR,worldcam,r23_FR,241,30.0,65,0,0,,,,,,,,,
+worldcam_r23_R,worldcam,r23_R,241,30.0,65,0,0,,,,,,,,,

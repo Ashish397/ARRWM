@@ -689,7 +689,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--precision", default="bf16")
     p.add_argument("--steps", type=int, default=4, help="denoising steps")
     p.add_argument("--compile", dest="compile_mode", default="off")
-    p.add_argument("--kv_cache_chunks", type=int, default=7)
+    p.add_argument("--kv_cache_chunks", type=int, default=7)  # Dec-15 evening: unpinned default again
     p.add_argument("--horizon_chunks", type=int, default=EngineConfig.horizon_chunks)
     p.add_argument("--block_chunks", type=int, default=1, choices=[1, 2, 4])
     p.add_argument("--seed", type=int, default=0, help="engine/torch seed")

@@ -1,0 +1,5 @@
+uid,model,scene,n,fps,ctx,flag,n_events,score,cls,birth,birth_s,branch,onset,zprobe,bncc,box
+astra_r01_FR,astra,r01_FR,125,20.0,4,0,0,,,,,,,,,
+astra_r07_FR,astra,r07_FR,125,20.0,4,0,0,,,,,,,,,
+astra_r07_R,astra,r07_R,125,20.0,4,0,0,,,,,,,,,
+astra_r23_FR,astra,r23_FR,125,20.0,4,0,0,,,,,,,,,

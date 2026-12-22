@@ -24,7 +24,9 @@
 
 set -euo pipefail
 
-cd /scratch/u6qf/as1748.u6qf/ARRWM_straggler/ARRWM
+: "${PHASE3_CODE_ROOT:=/scratch/u6qf/as1748.u6qf/ARRWM_straggler/ARRWM}"
+: "${PHASE3_LOG_ROOT:=${PHASE3_CODE_ROOT}/logs}"
+cd "$PHASE3_CODE_ROOT"
 
 : "${PHASE3_AXIS:?set PHASE3_AXIS=base|base_v2|base_v3|base_v3b|base_v3c|no_carn|stat_mean_only|stat_nonmean_only|no_gan|no_commit|no_aux|no_action_critic|no_stat_anchor}"
 
@@ -44,11 +46,11 @@ if [ "${PHASE3_PRINT_ONLY:-0}" != "1" ]; then
   fi
 fi
 
-SRC=sbatch/carncommit_long.sbatch
-BUNDLE=/scratch/u6qf/as1748.u6qf/ARRWM_straggler/ARRWM_data/gan_aligned_discrimination/surrogate_field_2708/local_vjp_granular_audit_r0_h6158256/exact_residual_ladder_2808/decoder_shaped_all_residual_seed0.pt
+SRC=${PHASE3_SOURCE_LAUNCHER:-sbatch/carncommit_long.sbatch}
+BUNDLE=${PHASE3_BUNDLE:-/scratch/u6qf/as1748.u6qf/ARRWM_straggler/ARRWM_data/gan_aligned_discrimination/surrogate_field_2708/local_vjp_granular_audit_r0_h6158256/exact_residual_ladder_2808/decoder_shaped_all_residual_seed0.pt}
 EXPECTED_BUNDLE_SHA=de82ec3211ec408f34cca883be53c15d835e19d5a3860a0b7fe8840dad450357
 EXPECTED_EXACT_STAGES=1,2,3,5,6,7,9,10,11,13,14,15
-ARRWM_PYTHON=/scratch/u6qf/as1748.u6qf/ARRWM_straggler/miniforge3/envs/arrwm/bin/python3.10
+ARRWM_PYTHON=${PHASE3_PYTHON:-/scratch/u6qf/as1748.u6qf/ARRWM_straggler/miniforge3/envs/arrwm/bin/python3.10}
 
 [ -f "$SRC" ] || {
   echo "[P3-8N] missing source launcher: $SRC" >&2
@@ -190,7 +192,8 @@ if [ "${PHASE3_SMOKE:-0}" = "1" ]; then
   SMOKE_EXTRA="max_steps=$SMOKE_MAX_STEPS sample_interval=$SMOKE_SAMPLE_INTERVAL checkpoint_interval=999999 keep_last_n_checkpoints=1 auto_resume=false save_full_checkpoint=false disable_wandb=$SMOKE_DISABLE_WANDB log_interval=1 dmd_loss_warmup_steps=0 sample_7chunk_enabled=$SMOKE_SAMPLE_7CHUNK $SMOKE_RECIPE_EXTRA"
 fi
 
-COMMON="$BASE_COMMON $CARN_COMMON $GEOMETRY_COMMON $ABLATION_EXTRA $SMOKE_EXTRA"
+PROBE_EXTRA="${PHASE3_EXTRA_OVERRIDES:-}"
+COMMON="$BASE_COMMON $CARN_COMMON $GEOMETRY_COMMON $ABLATION_EXTRA $SMOKE_EXTRA $PROBE_EXTRA"
 export COMMON
 
 DARM="${PHASE3_DARM_OVERRIDE:-phase3_stationary_definitive_8n_${PHASE3_AXIS}_gbs32_2808}"

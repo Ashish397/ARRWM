@@ -560,7 +560,11 @@ class ActionForcingTrainingPipeline:
         win = self.attn_window_frames
         if win > 0:
             frames = max(frames, win + self.num_frame_per_block)
-        return frames
+        # Dec-14 seed pinning (sink_size > 0): RoPE positions are buffer slots, so the distance between the pinned seed
+        # (slots 0..sink-1) and the recent window (the last slots) equals the buffer depth. ``kv_cache_extra_frames``
+        # (default 0 = unchanged) deepens the buffer so training matches the inference engine's buffer
+        # (interactive/engine.py: 7*npb + span + npb = 54 frames for span 30), the layout the pinning was tested in.
+        return frames + int(getattr(self, "kv_cache_extra_frames", 0))
 
     @property
     def kv_cache_size(self) -> int:
@@ -951,7 +955,8 @@ class ActionForcingTrainingPipeline:
             seed_chunk_flat = seed_chunk.detach().flatten(0, 1)
             seed_noised = self.scheduler.add_noise(
                 seed_chunk_flat,
-                torch.randn_like(seed_chunk_flat),
+                self._frame_locked_randn_like_flat(
+                    seed_chunk_flat, batch_size, npb, current_start_frame, "seedpf"),
                 seed_t.flatten(0, 1),
             ).unflatten(0, seed_chunk.shape[:2])
             self._maybe_set_phase_lora_for_step(prefill_step_idx, num_rungs, re_arm=False)
@@ -979,7 +984,8 @@ class ActionForcingTrainingPipeline:
             else:
                 cache_commit_input = self.scheduler.add_noise(
                     commit_input_flat,
-                    torch.randn_like(commit_input_flat),
+                    self._frame_locked_randn_like_flat(
+                        commit_input_flat, batch_size, npb, current_start_frame, "ctx"),
                     ctx_t.flatten(0, 1),
                 ).unflatten(0, commit_input_clean.shape[:2])
             del commit_input_clean, commit_input_flat
@@ -1403,6 +1409,202 @@ class ActionForcingTrainingPipeline:
     # param forward alive for nothing). Pinned by
     # ``testing/test_reverse_noiser_dedrift_commit.py``.
     # -----------------------------------------------------------------
+    # ---- Dec-08 frame-locked rollout noise (opt-in) -----------------------------------------------------------------
+    # When ``self._frame_lock_seed`` is set (per ride, by the model's setup_sequence when rollout_frame_locked_noise=true),
+    # every noise draw of the ROLLOUT (initial chunk noise, re-noise to each ladder rung, seed prefill, context commit) is
+    # generated from (ride seed, absolute ride frame, purpose) instead of the global RNG. Rollout 1 (3 real seed chunks)
+    # and rollout 2 (1 real seed chunk) of the same ride therefore receive IDENTICAL noise at every shared frame and rung,
+    # so their difference is the autoregressive drift alone. Row b of a [B, ...] draw is the same in both rollouts.
+    # Unset (default, and outside a training ride) -> torch.randn_like as before.
+    _FRAME_LOCK_TAGS = {"init": 1, "seedpf": 2, "ctx": 3}
+
+    @staticmethod
+    def _frame_lock_key(seed: int, frame: int, tag: str) -> int:
+        t = ActionForcingTrainingPipeline._FRAME_LOCK_TAGS.get(tag)
+        if t is None:
+            t = 100 + int(tag[4:])            # "rung<j>"
+        return (int(seed) * 1000003 + int(frame) * 7919 + t * 104729) % (2 ** 62)
+
+    def _frame_locked_randn(self, shape, frame_start, tag, device, dtype):
+        seed = getattr(self, "_frame_lock_seed", None)
+        if seed is None:
+            return torch.randn(shape, device=device, dtype=dtype)
+        B, F = int(shape[0]), int(shape[1]); rest = tuple(int(v) for v in shape[2:])
+        out = torch.empty((B, F) + rest, device=device, dtype=dtype)
+        for f in range(F):
+            g = torch.Generator(device=device)
+            g.manual_seed(self._frame_lock_key(seed, int(frame_start) + f, tag))
+            out[:, f] = torch.randn((B,) + rest, generator=g, device=device, dtype=torch.float32).to(dtype)
+        return out
+
+    def _frame_locked_randn_like_flat(self, flat, batch_size, num_frames, frame_start, tag):
+        """``flat`` is [B*F, ...] (flatten(0,1) of [B, F, ...]); returns noise of the same layout."""
+        if getattr(self, "_frame_lock_seed", None) is None:
+            return torch.randn_like(flat)
+        shape = (int(batch_size), int(num_frames)) + tuple(flat.shape[1:])
+        return self._frame_locked_randn(shape, frame_start, tag, flat.device, flat.dtype).flatten(0, 1)
+
+    def _carn_record_raw(self) -> bool:
+        """Variant A (reverse_noiser_correction_source=f_forward): the KV memory receives F(raw) but every consumer of
+        the recorded commit (GAN fake, aux losses, internalisation) must see the RAW generated chunk."""
+        owner = getattr(self, "_carn_commit_dedrift_owner", None)
+        return getattr(owner, "reverse_noiser_correction_source", "g") == "f_forward"
+
+    def _carn_gap_gate(self, owner, x, frame_start, tau):
+        """Dec-08 CARN depth cutoff. Compares the chunk being committed (3-chunk-entry rollout, raw ladder endpoint)
+        with the same ride-frame chunk of the 1-chunk-entry reference rollout (``owner._carn_gap_ref``, built at
+        setup): D = ||x - r2|| / ||x|| per batch row. A row whose D reaches ``tau`` is cut for the rest of the ride
+        (sticky). Chunks beyond the reference are cut (no measurement). Returns a bool [B] (True = CARN active) or
+        None when there is no reference (rollout2 prebuild, sample rollouts, inference) -> CARN off."""
+        ref = getattr(owner, "_carn_gap_ref", None)
+        if ref is None or frame_start is None:
+            return None
+        npb = int(ref["npb"]); fs = int(frame_start); B = int(x.shape[0])
+        r2 = ref["r2"]
+        if int(r2.shape[0]) != B:
+            return None
+        nfr = int(x.shape[1]); slot = fs - int(ref["abs0"])
+        if slot < 0 or slot + nfr > int(r2.shape[1]):
+            for b in range(B):
+                if not bool(ref["cut"][b]):
+                    ref["cut"][b] = True
+                    ref["cut_chunk"][b] = f"end@{fs // npb}"
+            ref["open"][fs] = torch.zeros(B, dtype=torch.bool)
+            # As-designed CARN (2026-12-10): beyond the reference there is no measurement and no F/G pair, but the
+            # F-noise itself must still apply (it used to silently stop for windows deeper than rollout2's span).
+            _fn_rows_e = ref.get("fnoise")
+            if (_fn_rows_e is not None and bool(getattr(owner, "carn_fnoise_through_cut", False))
+                    and getattr(owner, "reverse_noiser_correction_source", "g") == "f_forward"):
+                _act_e = _fn_rows_e.clone().to(device=x.device)
+                _pc_e = float(getattr(owner, "carn_fnoise_chunk_prob", 0.0))
+                if _pc_e > 0.0:
+                    _act_e = _act_e & (torch.rand(int(_act_e.shape[0]), device=x.device) < _pc_e)
+                return _act_e
+            return torch.zeros(B, dtype=torch.bool, device=x.device)
+        with torch.no_grad():
+            r2c = r2[:, slot:slot + nfr].to(device=x.device, dtype=torch.float32)
+            xf = x.detach().float()
+            _meas = getattr(owner, "reverse_noiser_commit_gap_measure", "raw")
+            if _meas == "aligned":
+                # Dec-08 A4 guard: aligned relative residual (best zoom + shift of x onto r2, then ||warp(x)-r2||/||r2||
+                # over the valid area) -- the same measure A3.2 logs for its F/G pairs.
+                from model.carn_align import estimate_align as _est_al
+                _xa = xf if xf.dim() == 5 else xf.reshape(B, nfr, *xf.shape[-3:])
+                _ra = r2c if r2c.dim() == 5 else r2c.reshape(B, nfr, *r2c.shape[-3:])
+                D = _est_al(_xa, _ra)[3].float().cpu()
+            elif _meas == "coarse":
+                _sh = xf.shape
+                xf = torch.nn.functional.avg_pool2d(xf.reshape(-1, *_sh[-3:]), 15).reshape(_sh[0], -1)
+                r2c = torch.nn.functional.avg_pool2d(r2c.reshape(-1, *_sh[-3:]), 15).reshape(_sh[0], -1)
+            if _meas != "aligned":
+                D = ((xf - r2c).flatten(1).norm(dim=1) / xf.flatten(1).norm(dim=1).clamp_min(1e-8)).cpu()
+            _k = int(getattr(owner, "reverse_noiser_commit_gap_smooth", 1))
+            if _k > 1:
+                # causal mean over this ride's last k chunks (incl. this one)
+                _hist = ref.setdefault("hist", [[] for _ in range(B)])
+                for _b in range(B):
+                    _hist[_b].append(float(D[_b])); _hist[_b] = _hist[_b][-_k:]
+                D = torch.tensor([sum(h) / len(h) for h in _hist], dtype=D.dtype)
+        _rule = getattr(owner, "reverse_noiser_commit_gap_rule", "abs")
+        _retro = []          # (row, first_frame_to_close) for min_patience cuts confirmed now
+        if _rule == "global_min":
+            over = torch.zeros(B, dtype=torch.bool)     # decided after the rollout (model._carn_gap_finalize)
+        elif _rule == "min_patience":
+            # cutoff = the ride's minimum, confirmed when the next P chunks are all higher than it
+            _P = int(getattr(owner, "reverse_noiser_commit_gap_patience", 4))
+            _mv = ref.setdefault("pmin", torch.full((B,), float("inf")))
+            _mf = ref.setdefault("pmin_frame", [None] * B)
+            _cnt = ref.setdefault("pcnt", [0] * B)
+            over = torch.zeros(B, dtype=torch.bool)
+            for _b in range(B):
+                if bool(ref["cut"][_b]):
+                    continue
+                if float(D[_b]) < float(_mv[_b]):
+                    _mv[_b] = float(D[_b]); _mf[_b] = fs; _cnt[_b] = 0
+                else:
+                    _cnt[_b] += 1
+                    if _cnt[_b] >= _P:
+                        over[_b] = True
+                        _retro.append((_b, _mf[_b] + npb))
+        elif _rule == "rise":
+            # cut when D rises to rise x the running minimum of THIS ride's earlier chunks (entry transient ignored)
+            _dmin = ref.get("dmin")
+            if _dmin is None:
+                _dmin = torch.full((B,), float("inf")); ref["dmin"] = _dmin
+            over = torch.isfinite(_dmin) & (D >= float(getattr(owner, "reverse_noiser_commit_gap_rise", 1.5)) * _dmin)
+            ref["dmin"] = torch.minimum(_dmin, D)
+        else:
+            over = D >= float(tau)
+        for b in (over & ~ref["cut"]).nonzero().flatten().tolist():
+            ref["cut_chunk"][b] = fs // npb
+        ref["cut"] |= over
+        for _b, _f0 in _retro:
+            # min_patience: the cut is AT the minimum -> chunks after it (already committed this ride) are closed
+            # retroactively for F/G pairs, the absorption mask and the early-pair stash
+            ref["cut_chunk"][_b] = _f0 // npb
+            for _ff in list(ref["open"].keys()):
+                if _ff >= _f0:
+                    ref["open"][_ff] = ref["open"][_ff].clone(); ref["open"][_ff][_b] = False
+            if isinstance(ref.get("early"), dict):
+                for _ff, _t in list(ref["early"].items()):
+                    if _ff >= _f0:
+                        _o = _t[2].clone(); _o[_b] = False; ref["early"][_ff] = (_t[0], _t[1], _o)
+        open_ = ~ref["cut"]
+        _fn_rows = ref.get("fnoise")
+        if _fn_rows is not None:
+            # variant A: pairs / masks only from un-noised rows; the correction (F-noise) only on noised open rows
+            ref["open"][fs] = (open_ & ~_fn_rows).clone()
+        else:
+            ref["open"][fs] = open_.clone()
+        _emax = int(getattr(owner, "carn_early_pairs_max_chunk", 0))
+        if _emax > 0 and fs // npb <= _emax and isinstance(ref.get("early"), dict) and fs not in ref["early"]:
+            # early (context) pair for F/G training: this committed raw chunk (3-chunk entry) vs rollout2's chunk
+            ref["early"][fs] = (x.detach().to("cpu"), r2[:, slot:slot + nfr].detach().to("cpu"), ref["open"][fs].clone())
+        ref["D"].setdefault(fs, []).extend(D.tolist())
+        n = int(getattr(self, "_carn_gap_calls", 0)) + 1
+        self._carn_gap_calls = n
+        m = getattr(self, "_last_extension_metrics", None)
+        if isinstance(m, dict):
+            m["carn_gap_D_sum"] = float(m.get("carn_gap_D_sum", 0.0)) + float(D.sum())
+            m["carn_gap_D_n"] = float(m.get("carn_gap_D_n", 0.0)) + float(D.numel())
+            m["carn_gap_open_n"] = float(m.get("carn_gap_open_n", 0.0)) + float(open_.sum())
+        if n <= 60 or n % 200 == 0:
+            try:
+                _r0 = (dist.get_rank() if dist.is_initialized() else 0) == 0
+            except Exception:
+                _r0 = True
+            if _r0:
+                import sys as _sys
+                print(f"[CARN-GAP] commit #{n} frame={fs} chunk={fs // npb} slot={slot} tau={tau:g} "
+                      f"D={[round(v, 3) for v in D.tolist()]} open={open_.int().tolist()}"
+                      + ("" if _fn_rows is None else f" fnoise={_fn_rows.int().tolist()}"), file=_sys.stderr, flush=True)
+        if getattr(owner, "reverse_noiser_correction_source", "g") == "seed_fnoise":
+            return torch.zeros(B, dtype=torch.bool, device=x.device)   # A2: measurement only, nothing applied at commit
+        if _fn_rows is not None:
+            if bool(getattr(owner, "carn_fnoise_through_cut", False)):
+                # A4: F on the noised rows for the whole ride (the guard only closes pairs / absorption)
+                _act = _fn_rows.clone().to(device=x.device)
+                _pc = float(getattr(owner, "carn_fnoise_chunk_prob", 0.0))
+                if _pc > 0.0:
+                    # Dec-09 A5.1: one-chunk F events -- each committed chunk of a noised row gets F with probability _pc
+                    _act = _act & (torch.rand(int(_act.shape[0]), device=x.device) < _pc)
+                    owner._carn_chunk_ev = [int(getattr(owner, "_carn_chunk_ev", [0, 0])[0]) + int(_act.sum()),
+                                            int(getattr(owner, "_carn_chunk_ev", [0, 0])[1]) + int(_fn_rows.sum())]
+                    if n <= 60 or n % 200 == 0:
+                        try:
+                            _r0b = (dist.get_rank() if dist.is_initialized() else 0) == 0
+                        except Exception:
+                            _r0b = True
+                        if _r0b:
+                            import sys as _sys
+                            _e = owner._carn_chunk_ev
+                            print(f"[CARN-A51] commit #{n} chunk={fs // npb} applied={_act.int().tolist()} "
+                                  f"running rate {_e[0]}/{_e[1]} = {_e[0] / max(_e[1], 1):.3f} (target {_pc:g})",
+                                  file=_sys.stderr, flush=True)
+                return _act
+            return (open_ & _fn_rows).to(device=x.device)
+        return open_.to(device=x.device)
+
     def _reverse_noiser_dedrift_commit(
         self, x: torch.Tensor, *, frame_start: Optional[int] = None,
     ) -> torch.Tensor:
@@ -1448,6 +1650,17 @@ class ActionForcingTrainingPipeline:
         fn = getattr(owner, "_dedrift_with_reverse_noiser", None)
         if fn is None:
             return x
+        # Dec-08 CARN depth cutoff (opt-in, reverse_noiser_commit_gap_cutoff > 0): per ride row, CARN corrects this chunk
+        # only while the ride's 3-vs-1-chunk-entry difference is below the cutoff (see _carn_gap_gate).
+        _gap_tau = float(getattr(owner, "reverse_noiser_commit_gap_cutoff", 0.0))
+        _gap_open = None
+        if _gap_tau > 0.0:
+            _gap_open = self._carn_gap_gate(owner, x, frame_start, _gap_tau)
+            if _gap_open is None or not bool(_gap_open.any()):
+                m = getattr(self, "_last_extension_metrics", None)
+                if isinstance(m, dict):
+                    m["carn_gap_closed_skip"] = float(m.get("carn_gap_closed_skip", 0.0)) + 1.0
+                return x
         lvl = int(getattr(owner, "reverse_noiser_dedrift_level", 1))
         if bool(getattr(
             owner, "reverse_noiser_commit_use_absolute_level", False,
@@ -1478,6 +1691,10 @@ class ActionForcingTrainingPipeline:
                 max_level=max_level,
             )
         out = fn(x, lvl)
+        if out is not x and _gap_open is not None and not bool(_gap_open.all()):
+            # rows whose ride has passed the cutoff keep their raw chunk
+            _ov = _gap_open.to(device=out.device, dtype=out.dtype).view(-1, *([1] * (out.dim() - 1)))
+            out = x + _ov * (out - x)
         if out is x:
             # The helper's own gate declined (disabled / no network /
             # level < min_level). Record the DECLINE so a config that
@@ -1977,6 +2194,9 @@ class ActionForcingTrainingPipeline:
             torch.zeros_like(clean_chunk) if flash_dmd_enabled else None
         )
         committed_chunk = torch.zeros_like(clean_chunk)
+        # As-designed DMD (2026-12-10): the teacher's clean context for this call's first chunk is the student's
+        # previous RAW committed chunk (pre-CARN-F); snapshot it before this call commits anything.
+        self._prev_call_last_commit_raw = getattr(self, "_last_commit_raw", None)
         # CF-parity #11: gradient-window gate. CF hardcodes a literal
         # 21 here (``Causal-Forcing/pipeline/self_forcing_training.py:
         # 120``: ``start_gradient_frame_index = num_output_frames - 21``)
@@ -2064,7 +2284,9 @@ class ActionForcingTrainingPipeline:
                         flat = denoised_pred.flatten(0, 1)
                         noisy_input = self.scheduler.add_noise(
                             flat,
-                            torch.randn_like(flat),
+                            self._frame_locked_randn_like_flat(
+                                flat, batch_size, current_num_frames,
+                                current_start_frame, f"rung{index + 1}"),
                             next_t_value
                             * torch.ones(
                                 [batch_size * current_num_frames],
@@ -2179,7 +2401,9 @@ class ActionForcingTrainingPipeline:
                 flat = cache_pred.flatten(0, 1)
                 cache_input = self.scheduler.add_noise(
                     flat,
-                    torch.randn_like(flat),
+                    self._frame_locked_randn_like_flat(
+                        flat, batch_size, current_num_frames,
+                        current_start_frame, f"rung{j}"),
                     next_t_value
                     * torch.ones(
                         [batch_size * current_num_frames],
@@ -2499,6 +2723,7 @@ class ActionForcingTrainingPipeline:
             # decided ordering and its rationale. Passthrough (same
             # object) unless ``reverse_noiser_dedrift_apply_to_commit``
             # AND ``reverse_noiser_dedrift_enabled`` are both on.
+            _pre_carn_commit = commit_input_clean
             commit_input_clean = self._reverse_noiser_dedrift_commit(
                 commit_input_clean, frame_start=current_start_frame,
             )
@@ -2520,13 +2745,24 @@ class ActionForcingTrainingPipeline:
             else:
                 cache_commit_input = self.scheduler.add_noise(
                     commit_input_clean.flatten(0, 1),
-                    torch.randn_like(commit_input_clean.flatten(0, 1)),
+                    self._frame_locked_randn_like_flat(
+                        commit_input_clean.flatten(0, 1), int(commit_input_clean.shape[0]),
+                        int(commit_input_clean.shape[1]), current_start_frame, "ctx"),
                     context_timestep.flatten(0, 1),
                 ).unflatten(0, commit_input_clean.shape[:2])
+            if self._carn_record_raw():
+                # variant A: KV gets F(raw) (cache_commit*), but GAN / aux / internalisation read the RAW chunk
+                if int(self.context_noise) != 0:
+                    raise RuntimeError("variant A (f_forward) record-raw assumes context_noise == 0")
+                _record_commit = _pre_carn_commit
+            else:
+                _record_commit = None
             committed_chunk[
                 :,
                 current_start_frame: current_start_frame + current_num_frames,
-            ] = cache_commit_input
+            ] = cache_commit_input if _record_commit is None else _record_commit
+            self._last_commit_raw = (
+                cache_commit_input if _record_commit is None else _record_commit).detach()
             # Phase-LoRA dispatch for the context_noise commit forward.
             # This forward writes the KV cache at t=context_noise (~0)
             # — same logical position as _seed_prefill_chunk's commit
@@ -2936,6 +3172,8 @@ class ActionForcingTrainingPipeline:
             torch.zeros_like(noise) if flash_dmd_enabled else None
         )
         committed_chunk = torch.zeros_like(noise)
+        # As-designed DMD (2026-12-10): see inference_with_trajectory.
+        self._prev_call_last_commit_raw = getattr(self, "_last_commit_raw", None)
         # A23 grad twin of ``clean_chunk``. Allocated the same way but
         # ONLY under the gate (the retained one-rung graph is real
         # memory). Written with the GRAD-CARRYING ladder-endpoint
@@ -3065,7 +3303,9 @@ class ActionForcingTrainingPipeline:
                         flat = denoised_pred.flatten(0, 1)
                         noisy_input = self.scheduler.add_noise(
                             flat,
-                            torch.randn_like(flat),
+                            self._frame_locked_randn_like_flat(
+                                flat, batch_size, current_num_frames,
+                                current_start_frame, f"rung{index + 1}"),
                             next_t_value
                             * torch.ones(
                                 [batch_size * current_num_frames],
@@ -3201,7 +3441,9 @@ class ActionForcingTrainingPipeline:
                 flat = cache_pred.flatten(0, 1)
                 cache_input = self.scheduler.add_noise(
                     flat,
-                    torch.randn_like(flat),
+                    self._frame_locked_randn_like_flat(
+                        flat, batch_size, current_num_frames,
+                        current_start_frame, f"rung{j}"),
                     next_t_value * torch.ones(
                         [batch_size * current_num_frames],
                         device=noise.device, dtype=torch.long,
@@ -3586,6 +3828,7 @@ class ActionForcingTrainingPipeline:
             # built by ``_prebuild_rollout2_for_v24`` through repeated
             # ``generate_chunk_with_cache`` calls, so every rollout2
             # chunk after the first conditions on CORRECTED context.
+            _pre_carn_commit = commit_input_clean
             commit_input_clean = self._reverse_noiser_dedrift_commit(
                 commit_input_clean, frame_start=current_start_frame,
             )
@@ -3611,14 +3854,25 @@ class ActionForcingTrainingPipeline:
             else:
                 cache_commit = self.scheduler.add_noise(
                     commit_input_clean.flatten(0, 1),
-                    torch.randn_like(commit_input_clean.flatten(0, 1)),
+                    self._frame_locked_randn_like_flat(
+                        commit_input_clean.flatten(0, 1), int(commit_input_clean.shape[0]),
+                        int(commit_input_clean.shape[1]), current_start_frame, "ctx"),
                     context_timestep.flatten(0, 1),
                 ).unflatten(0, commit_input_clean.shape[:2])
+            if self._carn_record_raw():
+                # variant A: KV gets F(raw) (cache_commit*), but GAN / aux / internalisation read the RAW chunk
+                if int(self.context_noise) != 0:
+                    raise RuntimeError("variant A (f_forward) record-raw assumes context_noise == 0")
+                _record_commit = _pre_carn_commit
+            else:
+                _record_commit = None
             committed_chunk[
                 :,
                 block_start_in_noise:
                 block_start_in_noise + current_num_frames,
-            ] = cache_commit
+            ] = cache_commit if _record_commit is None else _record_commit
+            self._last_commit_raw = (
+                cache_commit if _record_commit is None else _record_commit).detach()
             # Phase-LoRA dispatch for the context_noise commit forward.
             # See the equivalent block in inference_with_trajectory for
             # rationale: route through the lowest-t ODE rung (= K-1)

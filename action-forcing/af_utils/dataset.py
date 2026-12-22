@@ -33,7 +33,10 @@ from torch.utils.data import Dataset
 
 log = logging.getLogger(__name__)
 
-NUM_FRAMES = 21
+# TF ablation: the teacher-forced LMDB is recorded at GL_FRAMES (27 = the
+# rollout arm's 9 seed + 18 generated). Both the recorder and this reader must
+# agree, so the span is read from one env var rather than hardcoded.
+NUM_FRAMES = int(os.environ.get("AF_NUM_FRAMES", "21"))
 CONTEXT_FRAMES = 3
 # Only the 21 preceding context latents are now required (target comes
 # from the stored trajectory, not zarr).

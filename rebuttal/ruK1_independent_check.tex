@@ -1,0 +1,16 @@
+We agree, and have now validated PCA against three independent references on 56 one-minute real FrodoBots clips (5{,}588 chunks of 0.6\,s): (i) human labels of throttle and turn direction and strength (1--5) from three annotators blinded to PCA, flow and sensor values (7{,}567 labelled chunks; on 10 clips labelled by all three, throttle direction agrees in 95--97\% of chunks and turn direction in 95--100\% of chunks both mark as turning); (ii) the rover's wheel speed and gyro; and (iii) Farneb\"ack dense optical flow, which is independent of CoTracker, reading throttle from image expansion/contraction and yaw from horizontal translation. AUC is the probability that a forward (left) chunk scores above a backward (right) one; $r$ is Pearson on signed values; strength $r$ is Pearson on magnitudes over moving chunks.
+
+\begin{tabular}{lcccccc}
+\hline
+ & \multicolumn{3}{c}{Throttle} & \multicolumn{3}{c}{Yaw} \\
+ & AUC & $r$ & Strength & AUC & $r$ & Strength \\
+\hline
+PCA vs.\ human & 0.996 & 0.73 & 0.38 & 0.980 & 0.70 & 0.56 \\
+PCA vs.\ wheels/gyro & 0.978 & 0.71 & 0.39 & 0.961 & 0.60 & 0.29 \\
+PCA vs.\ flow & 0.970 & 0.80 & 0.62 & 0.989 & 0.89 & 0.85 \\
+Flow vs.\ human & 0.996 & 0.75 & 0.34 & 0.989 & 0.75 & 0.50 \\
+Wheels/gyro vs.\ human & 0.996 & 0.83 & 0.27 & 0.901 & 0.55 & 0.49 \\
+\hline
+\end{tabular}
+
+PCA recovers the direction of physical motion against every reference and matches the human turn labels more closely than the gyro does. Throttle strength agrees less for all references, including the sensors, because image motion depends on scene depth while humans and wheels judge the rover's own speed, which is mostly near its maximum.

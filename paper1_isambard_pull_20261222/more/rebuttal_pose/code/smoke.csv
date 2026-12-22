@@ -1,0 +1,13 @@
+model,window,dir,path,ctx
+ours_pca8,3,F,/projects/u6ye/rebuttal_pose/inputs/ours/tiles_new/r03_F__pca8.mp4,12
+ours_pca8,3,B,/projects/u6ye/rebuttal_pose/inputs/ours/tiles_new/r03_B__pca8.mp4,12
+ours_pca8,3,L,/projects/u6ye/rebuttal_pose/inputs/ours/tiles_new/r03_L__pca8.mp4,12
+ours_pca8,3,R,/projects/u6ye/rebuttal_pose/inputs/ours/tiles_new/r03_R__pca8.mp4,12
+yume,3,R,/projects/u6ye/rebuttal_pose/inputs/baselines/A_yume/yume_r03_R.mp4,1
+yume,3,BR,/projects/u6ye/rebuttal_pose/inputs/baselines/A_yume/yume_r03_BR.mp4,1
+minwm,3,L,/projects/u6ye/rebuttal_pose/inputs/baselines/A_minwm/minwm_r03_R.mp4,13
+matrixgame,3,B,/projects/u6ye/rebuttal_pose/inputs/baselines/A_matrixgame/matrixgame_r03_B.mp4,1
+worldcam,3,L,/projects/u6ye/rebuttal_pose/inputs/baselines/A_worldcam/worldcam_r03_L.mp4,65
+astra,3,FR,/projects/u6ye/rebuttal_pose/inputs/baselines/A_astra/astra_r03_FR.mp4,4
+worldplay,3,BL,/projects/u6ye/rebuttal_pose/inputs/baselines/A_worldplay/worldplay_r03_BL.mp4,1
+ours_pca8,3,BR,/projects/u6ye/rebuttal_pose/inputs/ours/tiles_new/r03_BR__pca8.mp4,12

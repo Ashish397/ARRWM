@@ -1,0 +1,18 @@
+{
+ "model": "LingBot-World-V2-1.3B-Causal-Fast",
+ "window": "r28",
+ "direction": "FL",
+ "name": "FL",
+ "frames": 109,
+ "fps": 16,
+ "gen_seconds": 12.185190677642822,
+ "step_t": 0.25,
+ "step_r_deg": 0.6,
+ "example_poses": null,
+ "mirror": false,
+ "commanded_total_yaw_deg": null,
+ "seed": 1,
+ "seed_image": "/projects/u6ye/as1748.u6ye/rebuttal/baselines_rebuttal/lingbot/seed65/seed65_r28_f0.png",
+ "seed_sha256": "0beab117a74e2c121d45a023303c900769286fcf71c1042e6bee8be567293605",
+ "caption": "A first-person view of an outdoor environment."
+}

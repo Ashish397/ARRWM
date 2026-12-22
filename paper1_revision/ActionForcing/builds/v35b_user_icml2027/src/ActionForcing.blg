@@ -1,0 +1,49 @@
+This is BibTeX, Version 0.99e (TeX Live 2026)
+Capacity: max_strings=200000, hash_size=200000, hash_prime=170003
+The top-level auxiliary file: ActionForcing.aux
+The style file: icml2027.bst
+Database file #1: ActionForcing.bib
+Warning--I didn't find a database entry for "lasro"
+Warning--I didn't find a database entry for "worldscore"
+You've used 69 entries,
+            2773 wiz_defined-function locations,
+            908 strings with 21732 characters,
+and the built_in function-call counts, 51220 in all, are:
+= -- 4058
+> -- 4924
+< -- 37
++ -- 1655
+- -- 1581
+* -- 4645
+:= -- 8028
+add.period$ -- 210
+call.type$ -- 69
+change.case$ -- 716
+chr.to.int$ -- 64
+cite$ -- 138
+duplicate$ -- 1792
+empty$ -- 2938
+format.name$ -- 1656
+if$ -- 10502
+int.to.chr$ -- 6
+int.to.str$ -- 1
+missing$ -- 68
+newline$ -- 354
+num.names$ -- 276
+pop$ -- 1547
+preamble$ -- 1
+purify$ -- 647
+quote$ -- 0
+skip$ -- 1737
+stack$ -- 0
+substring$ -- 1227
+swap$ -- 397
+text.length$ -- 30
+text.prefix$ -- 0
+top$ -- 0
+type$ -- 759
+warning$ -- 0
+while$ -- 285
+width$ -- 0
+write$ -- 872
+(There were 2 warnings)

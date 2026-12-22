@@ -1,0 +1,369 @@
+\begin{thebibliography}{72}
+\providecommand{\natexlab}[1]{#1}
+\providecommand{\url}[1]{\texttt{#1}}
+\expandafter\ifx\csname urlstyle\endcsname\relax
+  \providecommand{\doi}[1]{doi: #1}\else
+  \providecommand{\doi}{doi: \begingroup \urlstyle{rm}\Url}\fi
+
+\bibitem[Agarwal et~al.(2025)Agarwal, Ali, Bala, Balaji, Barker, Cai, Chattopadhyay, Chen, Cui, Ding, et~al.]{cosmos}
+Agarwal, N., Ali, A., Bala, M., Balaji, Y., Barker, E., Cai, T., Chattopadhyay, P., Chen, Y., Cui, Y., Ding, Y., et~al.
+\newblock {Cosmos} world foundation model platform for physical {AI}.
+\newblock \emph{arXiv preprint arXiv:2501.03575}, 2025.
+
+\bibitem[Ali et~al.(2025)Ali, Bai, Bala, Balaji, Blakeman, Cai, Cao, Cao, Cha, Chao, et~al.]{cosmos2}
+Ali, A., Bai, J., Bala, M., Balaji, Y., Blakeman, A., Cai, T., Cao, J., Cao, T., Cha, E., Chao, Y.-W., et~al.
+\newblock World simulation with video foundation models for physical {AI}.
+\newblock \emph{arXiv preprint arXiv:2511.00062}, 2025.
+
+\bibitem[Alonso et~al.(2024)Alonso, Jelley, Micheli, Kanervisto, Storkey, Pearce, and Fleuret]{diamond}
+Alonso, E., Jelley, A., Micheli, V., Kanervisto, A., Storkey, A., Pearce, T., and Fleuret, F.
+\newblock Diffusion for world modeling: Visual details matter in {Atari}.
+\newblock \emph{Advances in Neural Information Processing Systems}, 37:\penalty0 58757--58791, 2024.
+
+\bibitem[Bai et~al.(2025)Bai, Cai, Chen, Chen, Chen, Cheng, Deng, Ding, Gao, Ge, et~al.]{QWEN}
+Bai, S., Cai, Y., Chen, R., Chen, K., Chen, X., Cheng, Z., Deng, L., Ding, W., Gao, C., Ge, C., et~al.
+\newblock {Qwen3-VL} technical report.
+\newblock \emph{arXiv preprint arXiv:2511.21631}, 2025.
+
+\bibitem[Baker et~al.(2022)Baker, Akkaya, Zhokhov, Huizinga, Tang, Ecoffet, Houghton, Sampedro, and Clune]{vpt}
+Baker, B., Akkaya, I., Zhokhov, P., Huizinga, J., Tang, J., Ecoffet, A., Houghton, B., Sampedro, R., and Clune, J.
+\newblock Video {PreTraining} ({VPT}): Learning to act by watching unlabeled online videos.
+\newblock In \emph{Advances in Neural Information Processing Systems (NeurIPS)}, 2022.
+
+\bibitem[Bansal et~al.(2025)Bansal, Lin, Xie, Zong, Yarom, Bitton, Jiang, Sun, Chang, and Grover]{videophy}
+Bansal, H., Lin, Z., Xie, T., Zong, Z., Yarom, M., Bitton, Y., Jiang, C., Sun, Y., Chang, K.-W., and Grover, A.
+\newblock {VideoPhy}: Evaluating physical commonsense for video generation.
+\newblock In \emph{International Conference on Learning Representations}, volume 2025, pp.\  102075--102121, 2025.
+
+\bibitem[Bar et~al.(2025)Bar, Zhou, Tran, Darrell, and LeCun]{navwormod}
+Bar, A., Zhou, G., Tran, D., Darrell, T., and LeCun, Y.
+\newblock Navigation world models.
+\newblock In \emph{Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR)}, pp.\  15791--15801, June 2025.
+
+\bibitem[Bruce et~al.(2024)Bruce, Dennis, Edwards, Parker-Holder, Shi, Hughes, Lai, Mavalankar, Steigerwald, Apps, Aytar, Bechtle, Behbahani, Chan, Heess, Gonzalez, Osindero, Ozair, Reed, Zhang, Zolna, Clune, de~Freitas, Singh, and Rockt{\"a}schel]{genie}
+Bruce, J., Dennis, M.~D., Edwards, A., Parker-Holder, J., Shi, Y., Hughes, E., Lai, M., Mavalankar, A., Steigerwald, R., Apps, C., Aytar, Y., Bechtle, S. M.~E., Behbahani, F., Chan, S. C.~Y., Heess, N., Gonzalez, L., Osindero, S., Ozair, S., Reed, S., Zhang, J., Zolna, K., Clune, J., de~Freitas, N., Singh, S., and Rockt{\"a}schel, T.
+\newblock {Genie}: Generative interactive environments.
+\newblock In \emph{Proceedings of the 41st International Conference on Machine Learning}, volume 235 of \emph{Proceedings of Machine Learning Research}, pp.\  4603--4623. PMLR, 2024.
+
+\bibitem[Clark et~al.(2024)Clark, Vicol, Swersky, and Fleet]{draft}
+Clark, K., Vicol, P., Swersky, K., and Fleet, D.~J.
+\newblock Directly fine-tuning diffusion models on differentiable rewards.
+\newblock In \emph{International Conference on Learning Representations}, 2024.
+
+\bibitem[de~Haan et~al.(2019)de~Haan, Jayaraman, and Levine]{dehaan2019causal}
+de~Haan, P., Jayaraman, D., and Levine, S.
+\newblock Causal confusion in imitation learning.
+\newblock In \emph{Advances in Neural Information Processing Systems}, 2019.
+
+\bibitem[Dong et~al.(2025)Dong, Wu, Chen, Kong, Zhu, Hu, Zhou, Sun, He, Dai, Hauptmann, and Cheng]{uniwm}
+Dong, Y., Wu, F., Chen, G., Kong, L., Zhu, X., Hu, Q., Zhou, Y., Sun, J., He, J.-Y., Dai, Q., Hauptmann, A.~G., and Cheng, Z.-Q.
+\newblock Towards unified world models for visual navigation via memory-augmented planning and foresight.
+\newblock \emph{arXiv preprint arXiv:2510.08713}, 2025.
+
+\bibitem[Duan et~al.(2025)Duan, Yu, Chen, Fei-Fei, and Wu]{worldscore}
+Duan, H., Yu, H.-X., Chen, S., Fei-Fei, L., and Wu, J.
+\newblock {WorldScore}: A unified evaluation benchmark for world generation.
+\newblock In \emph{Proceedings of the IEEE/CVF International Conference on Computer Vision (ICCV)}, pp.\  27713--27724, 2025.
+
+\bibitem[Farneb{\"a}ck(2003)]{farneback2003}
+Farneb{\"a}ck, G.
+\newblock Two-frame motion estimation based on polynomial expansion.
+\newblock In \emph{Scandinavian Conference on Image Analysis (SCIA)}, volume 2749 of \emph{Lecture Notes in Computer Science}, pp.\  363--370, 2003.
+
+\bibitem[{FrodoBots Lab} et~al.(2024){FrodoBots Lab}, Cho, Cho, Tung, Dravin, and Pravisani]{frodobots}
+{FrodoBots Lab}, Cho, M., Cho, S., Tung, A., Dravin, N., and Pravisani, S.
+\newblock {FrodoBots-2K Dataset}.
+\newblock \url{https://huggingface.co/datasets/frodobots/FrodoBots-2K}, 2024.
+\newblock Licensed under CC-BY-SA-4.0.
+
+\bibitem[Gao et~al.(2025)Gao, Zhou, Du, Zhang, and Gan]{adaworld}
+Gao, S., Zhou, S., Du, Y., Zhang, J., and Gan, C.
+\newblock {AdaWorld}: Learning adaptable world models with latent actions.
+\newblock \emph{arXiv preprint arXiv:2503.18938}, 2025.
+
+\bibitem[Gao et~al.(2026)Gao, Wang, Zhu, Chen, Liu, Bai, Wang, Yuan, Wang, Lu, Cheng, Zhang, Gao, Feng, Liu, Yao, Xu, Zhu, Shen, and Ouyang]{lingbotv2}
+Gao, Z., Wang, Q., Zhu, J., Chen, J., Liu, Z., Bai, Q., Wang, J., Yuan, Y., Wang, H., Lu, Y., Cheng, K.~L., Zhang, H., Gao, J., Feng, T., Liu, Y., Yao, Y., Xu, Y., Zhu, X., Shen, Y., and Ouyang, H.
+\newblock Infinite worlds with versatile interactions.
+\newblock \emph{arXiv preprint arXiv:2607.07534}, 2026.
+
+\bibitem[Gatys et~al.(2016)Gatys, Ecker, and Bethge]{gatys2016image}
+Gatys, L.~A., Ecker, A.~S., and Bethge, M.
+\newblock Image style transfer using convolutional neural networks.
+\newblock In \emph{Proceedings of the IEEE conference on computer vision and pattern recognition}, pp.\  2414--2423, 2016.
+
+\bibitem[Geng et~al.(2025)Geng, Herrmann, Hur, Cole, Zhang, Pfaff, Lopez-Guevara, Aytar, Rubinstein, Sun, et~al.]{motionprompting}
+Geng, D., Herrmann, C., Hur, J., Cole, F., Zhang, S., Pfaff, T., Lopez-Guevara, T., Aytar, Y., Rubinstein, M., Sun, C., et~al.
+\newblock Motion prompting: Controlling video generation with motion trajectories.
+\newblock In \emph{Proceedings of the Computer Vision and Pattern Recognition Conference}, pp.\  1--12, 2025.
+
+\bibitem[Guo et~al.(2025)Guo, Ye, He, Wu, Jiang, Pearce, and Bian]{mineworld}
+Guo, J., Ye, Y., He, T., Wu, H., Jiang, Y., Pearce, T., and Bian, J.
+\newblock {MineWorld}: a real-time and open-source interactive world model on {Minecraft}.
+\newblock \emph{arXiv preprint arXiv:2504.08388}, 2025.
+
+\bibitem[Han et~al.(2025)Han, Li, Chen, Yuan, Wu, Deng, Leong, Du, Fu, Li, et~al.]{videobench}
+Han, H., Li, S., Chen, J., Yuan, Y., Wu, Y., Deng, Y., Leong, C.~T., Du, H., Fu, J., Li, Y., et~al.
+\newblock {Video-Bench}: Human-aligned video generation benchmark.
+\newblock In \emph{Proceedings of the Computer Vision and Pattern Recognition Conference}, pp.\  18858--18868, 2025.
+
+\bibitem[Hassan et~al.(2025)Hassan, Stapf, Rahimi, Rezende, Haghighi, Br{\"u}ggemann, Katircioglu, Zhang, Chen, Saha, Cannici, Aljalbout, Ye, Wang, Davtyan, Salzmann, Scaramuzza, Pollefeys, Favaro, and Alahi]{gem}
+Hassan, M., Stapf, S., Rahimi, A., Rezende, P. M.~B., Haghighi, Y., Br{\"u}ggemann, D., Katircioglu, I., Zhang, L., Chen, X., Saha, S., Cannici, M., Aljalbout, E., Ye, B., Wang, X., Davtyan, A., Salzmann, M., Scaramuzza, D., Pollefeys, M., Favaro, P., and Alahi, A.
+\newblock {GEM}: A generalizable ego-vision multimodal world model for fine-grained ego-motion, object dynamics, and scene composition control.
+\newblock In \emph{IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR)}, pp.\  22404--22415, 2025.
+
+\bibitem[He et~al.(2024{\natexlab{a}})He, Xu, Guo, Wetzstein, Dai, Li, and Yang]{cameractrl}
+He, H., Xu, Y., Guo, Y., Wetzstein, G., Dai, B., Li, H., and Yang, C.
+\newblock {CameraCtrl}: Enabling camera control for text-to-video generation.
+\newblock \emph{arXiv preprint arXiv:2404.02101}, 2024{\natexlab{a}}.
+
+\bibitem[He et~al.(2025{\natexlab{a}})He, Yang, Lin, Xu, Wei, Gui, Zhao, Wetzstein, Jiang, and Li]{cameracontrol2}
+He, H., Yang, C., Lin, S., Xu, Y., Wei, M., Gui, L., Zhao, Q., Wetzstein, G., Jiang, L., and Li, H.
+\newblock {CameraCtrl II}: Dynamic scene exploration via camera-controlled video diffusion models.
+\newblock In \emph{Proceedings of the IEEE/CVF International Conference on Computer Vision (ICCV)}, pp.\  13416--13426, October 2025{\natexlab{a}}.
+
+\bibitem[He et~al.(2026)He, Zhang, Lin, Xu, and Pan]{dws}
+He, H., Zhang, Y., Lin, L., Xu, Z., and Pan, L.
+\newblock Pre-trained video generative models as world simulators.
+\newblock In \emph{Proceedings of the AAAI Conference on Artificial Intelligence}, volume~40, pp.\  4645--4653, 2026.
+
+\bibitem[He et~al.(2024{\natexlab{b}})He, Jiang, Zhang, Ku, Soni, Siu, Chen, Chandra, Jiang, Arulraj, et~al.]{videoscore}
+He, X., Jiang, D., Zhang, G., Ku, M., Soni, A., Siu, S., Chen, H., Chandra, A., Jiang, Z., Arulraj, A., et~al.
+\newblock {VideoScore}: Building automatic metrics to simulate fine-grained human feedback for video generation.
+\newblock In \emph{Proceedings of the 2024 Conference on Empirical Methods in Natural Language Processing}, pp.\  2105--2123, 2024{\natexlab{b}}.
+
+\bibitem[He et~al.(2025{\natexlab{b}})He, Peng, Liu, Wang, Zhang, Cui, Kang, Jiang, An, Ren, et~al.]{matrixgame2}
+He, X., Peng, C., Liu, Z., Wang, B., Zhang, Y., Cui, Q., Kang, F., Jiang, B., An, M., Ren, Y., et~al.
+\newblock {Matrix-Game 2.0}: An open-source real-time and streaming interactive world model.
+\newblock \emph{arXiv preprint arXiv:2508.13009}, 2025{\natexlab{b}}.
+
+\bibitem[Hong et~al.(2025)Hong, Mei, Ge, Xu, Zhou, Bi, Hold-Geoffroy, Roberts, Fisher, Shechtman, et~al.]{relic}
+Hong, Y., Mei, Y., Ge, C., Xu, Y., Zhou, Y., Bi, S., Hold-Geoffroy, Y., Roberts, M., Fisher, M., Shechtman, E., et~al.
+\newblock Relic: Interactive video world model with long-horizon memory.
+\newblock \emph{arXiv preprint arXiv:2512.04040}, 2025.
+
+\bibitem[Hu et~al.(2022)Hu, Shen, Wallis, Allen-Zhu, Li, Wang, Wang, and Chen]{lora2022}
+Hu, E.~J., Shen, Y., Wallis, P., Allen-Zhu, Z., Li, Y., Wang, S., Wang, L., and Chen, W.
+\newblock {LoRA}: Low-rank adaptation of large language models.
+\newblock In \emph{International Conference on Learning Representations (ICLR)}, 2022.
+
+\bibitem[Huang et~al.(2025)Huang, Wu, Zhou, Miao, and Long]{vid2world}
+Huang, S., Wu, J., Zhou, Q., Miao, S., and Long, M.
+\newblock {Vid2World}: Crafting video diffusion models to interactive world models.
+\newblock \emph{arXiv preprint arXiv:2505.14357}, 2025.
+
+\bibitem[Jia et~al.(2025)Jia, Nan, Zhao, and Liu]{lasro}
+Jia, Z., Nan, Y., Zhao, H., and Liu, G.
+\newblock Reward fine-tuning two-step diffusion models via learning differentiable latent-space surrogate reward.
+\newblock In \emph{Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR)}, 2025.
+
+\bibitem[Jiang et~al.(2026{\natexlab{a}})Jiang, Sun, Wang, Zhu, Wang, Zhang, Liu, Wang, Zheng, Sun, et~al.]{abotworld}
+Jiang, F., Sun, Z., Wang, M., Zhu, Z., Wang, C., Zhang, Y., Liu, W., Wang, Y., Zheng, X., Sun, R., et~al.
+\newblock {ABot-World-0}: Infinite interactive world rollout on a single desktop {GPU}.
+\newblock \emph{arXiv preprint arXiv:2607.19191}, 2026{\natexlab{a}}.
+
+\bibitem[Jiang et~al.(2026{\natexlab{b}})Jiang, Gu, Tsang, and Shou]{olafworld}
+Jiang, Y., Gu, Y., Tsang, I.~W., and Shou, M.~Z.
+\newblock {Olaf-World}: Orienting latent actions for video world modeling.
+\newblock \emph{arXiv preprint arXiv:2602.10104}, 2026{\natexlab{b}}.
+
+\bibitem[Jin et~al.(2025)Jin, Dai, Luo, Baek, and Cho]{flovd}
+Jin, W., Dai, Q., Luo, C., Baek, S.-H., and Cho, S.
+\newblock {FloVD}: Optical flow meets video diffusion model for enhanced camera-controlled video synthesis.
+\newblock In \emph{Proceedings of the Computer Vision and Pattern Recognition Conference}, pp.\  2040--2049, 2025.
+
+\bibitem[Karaev et~al.(2025)Karaev, Makarov, Wang, Neverova, Vedaldi, and Rupprecht]{cotracker}
+Karaev, N., Makarov, Y., Wang, J., Neverova, N., Vedaldi, A., and Rupprecht, C.
+\newblock {CoTracker3}: Simpler and better point tracking by pseudo-labelling real videos.
+\newblock In \emph{Proceedings of the IEEE/CVF International Conference on Computer Vision (ICCV)}, pp.\  6013--6022, October 2025.
+
+\bibitem[Koroglu et~al.(2025)Koroglu, Caselles-Dupr{\'e}, Jeanneret, and Cord]{onlyflow}
+Koroglu, M., Caselles-Dupr{\'e}, H., Jeanneret, G., and Cord, M.
+\newblock {OnlyFlow}: Optical flow based motion conditioning for video diffusion models.
+\newblock In \emph{Proceedings of the Computer Vision and Pattern Recognition Conference}, pp.\  6226--6236, 2025.
+
+\bibitem[Ku et~al.(2024)Ku, Jiang, Wei, Yue, and Chen]{viescore}
+Ku, M., Jiang, D., Wei, C., Yue, X., and Chen, W.
+\newblock {VIEScore}: Towards explainable metrics for conditional image synthesis evaluation.
+\newblock In \emph{Proceedings of the 62nd Annual Meeting of the Association for Computational Linguistics (Volume 1: Long Papers)}, pp.\  12268--12290, 2024.
+
+\bibitem[Li et~al.(2024)Li, Yang, Kuang, Wu, Wang, Xiao, and Chen]{controlnetpp}
+Li, M., Yang, T., Kuang, H., Wu, J., Wang, Z., Xiao, X., and Chen, C.
+\newblock {ControlNet++}: Improving conditional controls with efficient consistency feedback.
+\newblock In \emph{European Conference on Computer Vision (ECCV)}, 2024.
+
+\bibitem[Li et~al.(2025)Li, Tucker, Cole, Wang, Jin, Ye, Kanazawa, Holynski, and Snavely]{megasam}
+Li, Z., Tucker, R., Cole, F., Wang, Q., Jin, L., Ye, V., Kanazawa, A., Holynski, A., and Snavely, N.
+\newblock {MegaSaM}: Accurate, fast and robust structure and motion from casual dynamic videos.
+\newblock In \emph{IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR)}, pp.\  10486--10496, 2025.
+
+\bibitem[Lin et~al.(2018)Lin, Goyal, Girshick, He, and Doll{\'a}r]{goyal2018focal}
+Lin, T.-Y., Goyal, P., Girshick, R., He, K., and Doll{\'a}r, P.
+\newblock Focal loss for dense object detection.
+\newblock \emph{IEEE transactions on pattern analysis and machine intelligence}, 2018.
+
+\bibitem[Lin et~al.(2024)Lin, Pathak, Li, Li, Xia, Neubig, Zhang, and Ramanan]{vqascore}
+Lin, Z., Pathak, D., Li, B., Li, J., Xia, X., Neubig, G., Zhang, P., and Ramanan, D.
+\newblock Evaluating text-to-visual generation with image-to-text generation.
+\newblock In \emph{European Conference on Computer Vision}, pp.\  366--384. Springer, 2024.
+
+\bibitem[Lipman et~al.(2023)Lipman, Chen, Ben-Hamu, Nickel, and Le]{flowmatching2023}
+Lipman, Y., Chen, R. T.~Q., Ben-Hamu, H., Nickel, M., and Le, M.
+\newblock Flow matching for generative modeling.
+\newblock In \emph{International Conference on Learning Representations (ICLR)}, 2023.
+
+\bibitem[Mao et~al.(2025{\natexlab{a}})Mao, Li, Li, Xu, Ying, He, Pang, Qiao, and Zhang]{yume15}
+Mao, X., Li, Z., Li, C., Xu, X., Ying, K., He, T., Pang, J., Qiao, Y., and Zhang, K.
+\newblock {Yume-1.5}: A text-controlled interactive world generation model.
+\newblock \emph{arXiv preprint arXiv:2512.22096}, 2025{\natexlab{a}}.
+
+\bibitem[Mao et~al.(2025{\natexlab{b}})Mao, Lin, Li, Li, Peng, He, Pang, Chi, Qiao, and Zhang]{yume}
+Mao, X., Lin, S., Li, Z., Li, C., Peng, W., He, T., Pang, J., Chi, M., Qiao, Y., and Zhang, K.
+\newblock {Yume}: An interactive world generation model.
+\newblock \emph{arXiv preprint arXiv:2507.17744}, 2025{\natexlab{b}}.
+
+\bibitem[Nam et~al.(2026)Nam, Hong, Huang, Liu, Lee, Kim, Jin, Lee, Jung, Choi, et~al.]{worldcam}
+Nam, J., Hong, Y., Huang, C.-H.~P., Liu, F., Lee, J., Kim, J., Jin, S., Lee, Y., Jung, J., Choi, S., et~al.
+\newblock {WorldCam}: Interactive autoregressive {3D} gaming worlds with camera pose as a unifying geometric representation.
+\newblock \emph{arXiv preprint arXiv:2603.16871}, 2026.
+
+\bibitem[Nikulin et~al.(2025)Nikulin, Zisman, Tarasov, Lyubaykin, Polubarov, Kiselev, and Kurenkov]{nikulin2025}
+Nikulin, A., Zisman, I., Tarasov, D., Lyubaykin, N., Polubarov, A., Kiselev, I., and Kurenkov, V.
+\newblock Latent action learning requires supervision in the presence of distractors.
+\newblock In \emph{International Conference on Machine Learning}, 2025.
+
+\bibitem[{NVIDIA}(2025)]{cosmosreason1}
+{NVIDIA}.
+\newblock {Cosmos-Reason1}: From physical common sense to embodied reasoning.
+\newblock \emph{arXiv preprint arXiv:2503.15558}, 2025.
+
+\bibitem[Oquab et~al.(2024)Oquab, Darcet, Moutakanni, Vo, Szafraniec, Khalidov, Fernandez, Haziza, Massa, El-Nouby, et~al.]{dinov2}
+Oquab, M., Darcet, T., Moutakanni, T., Vo, H., Szafraniec, M., Khalidov, V., Fernandez, P., Haziza, D., Massa, F., El-Nouby, A., et~al.
+\newblock {DINOv2}: Learning robust visual features without supervision.
+\newblock \emph{Transactions on Machine Learning Research Journal}, 2024.
+
+\bibitem[Peebles \& Xie(2023)Peebles and Xie]{dit2023}
+Peebles, W. and Xie, S.
+\newblock Scalable diffusion models with transformers.
+\newblock In \emph{IEEE/CVF International Conference on Computer Vision (ICCV)}, 2023.
+
+\bibitem[Prabhudesai et~al.(2023)Prabhudesai, Goyal, Pathak, and Fragkiadaki]{alignprop}
+Prabhudesai, M., Goyal, A., Pathak, D., and Fragkiadaki, K.
+\newblock Aligning text-to-image diffusion models with reward backpropagation.
+\newblock \emph{arXiv preprint arXiv:2310.03739}, 2023.
+
+\bibitem[Prabhudesai et~al.(2024)Prabhudesai, Mendonca, Qin, Fragkiadaki, and Pathak]{vader}
+Prabhudesai, M., Mendonca, R., Qin, Z., Fragkiadaki, K., and Pathak, D.
+\newblock Video diffusion alignment via reward gradients.
+\newblock \emph{arXiv preprint arXiv:2407.08737}, 2024.
+
+\bibitem[Ren et~al.(2015)Ren, He, Girshick, and Sun]{ren2015faster}
+Ren, S., He, K., Girshick, R., and Sun, J.
+\newblock Faster {R-CNN}: Towards real-time object detection with region proposal networks.
+\newblock In \emph{Advances in Neural Information Processing Systems}, volume~28, pp.\  91--99, 2015.
+
+\bibitem[Roberts et~al.(2009)Roberts, Potthast, and Dellaert]{roberts2009flow}
+Roberts, R., Potthast, C., and Dellaert, F.
+\newblock Learning general optical flow subspaces for egomotion estimation and detection of motion anomalies.
+\newblock In \emph{IEEE Conference on Computer Vision and Pattern Recognition (CVPR)}, 2009.
+
+\bibitem[Russell et~al.(2025)Russell, Hu, Bertoni, Fedoseev, Shotton, Arani, and Corrado]{gaia2}
+Russell, L., Hu, A., Bertoni, L., Fedoseev, G., Shotton, J., Arani, E., and Corrado, G.
+\newblock {GAIA-2}: A controllable multi-view generative world model for autonomous driving.
+\newblock \emph{arXiv preprint arXiv:2503.20523}, 2025.
+
+\bibitem[Schmidt \& Jiang(2024)Schmidt and Jiang]{lapo}
+Schmidt, D. and Jiang, M.
+\newblock Learning to act without actions.
+\newblock In \emph{International Conference on Learning Representations}, volume 2024, pp.\  9379--9395, 2024.
+
+\bibitem[Sun et~al.(2025)Sun, Zhang, Wang, Wu, Wang, Wang, Wang, Zhang, Wang, and Guo]{hyworldplay}
+Sun, W., Zhang, H., Wang, H., Wu, J., Wang, Z., Wang, Z., Wang, Y., Zhang, J., Wang, T., and Guo, C.
+\newblock {WorldPlay}: Towards long-term geometric consistency for real-time interactive world modeling.
+\newblock \emph{arXiv preprint arXiv:2512.14614}, 2025.
+
+\bibitem[Valevski et~al.(2025)Valevski, Leviathan, Arar, and Fruchter]{gamengen2024}
+Valevski, D., Leviathan, Y., Arar, M., and Fruchter, S.
+\newblock Diffusion models are real-time game engines.
+\newblock In \emph{International Conference on Learning Representations (ICLR)}, 2025.
+
+\bibitem[Wan et~al.(2025)Wan, Wang, Ai, Wen, Mao, Xie, Chen, Yu, Zhao, Yang, et~al.]{wan21}
+Wan, T., Wang, A., Ai, B., Wen, B., Mao, C., Xie, C.-W., Chen, D., Yu, F., Zhao, H., Yang, J., et~al.
+\newblock {Wan}: Open and advanced large-scale video generative models.
+\newblock \emph{arXiv preprint arXiv:2503.20314}, 2025.
+
+\bibitem[Wang et~al.(2026{\natexlab{a}})Wang, Zhou, Zhu, Chang, Zhou, Li, Chen, Pang, Shen, and He]{pi3}
+Wang, Y., Zhou, J., Zhu, H., Chang, W., Zhou, Y., Li, Z., Chen, J., Pang, J., Shen, C., and He, T.
+\newblock $\pi^3$: Permutation-equivariant visual geometry learning.
+\newblock In \emph{International Conference on Learning Representations (ICLR)}, 2026{\natexlab{a}}.
+
+\bibitem[Wang et~al.(2024)Wang, Yuan, Wang, Li, Chen, Xia, Luo, and Shan]{motionctrl}
+Wang, Z., Yuan, Z., Wang, X., Li, Y., Chen, T., Xia, M., Luo, P., and Shan, Y.
+\newblock {MotionCtrl}: A unified and flexible motion controller for video generation.
+\newblock In \emph{ACM SIGGRAPH 2024 Conference Papers}, pp.\  1--11, 2024.
+
+\bibitem[Wang et~al.(2026{\natexlab{b}})Wang, Liu, Li, Huang, Xu, Kang, An, Wang, Jiang, Wei, et~al.]{matrixgame3}
+Wang, Z., Liu, Z., Li, J., Huang, K., Xu, B., Kang, F., An, M., Wang, P., Jiang, B., Wei, Y., et~al.
+\newblock {Matrix-Game 3.0}: Real-time and streaming interactive world model with long-horizon memory.
+\newblock \emph{arXiv preprint arXiv:2604.08995}, 2026{\natexlab{b}}.
+
+\bibitem[Wen et~al.(2020)Wen, Lin, Darrell, Jayaraman, and Gao]{wen2020copycat}
+Wen, C., Lin, J., Darrell, T., Jayaraman, D., and Gao, Y.
+\newblock Fighting copycat agents in behavioral cloning from observation histories.
+\newblock In \emph{Advances in Neural Information Processing Systems}, 2020.
+
+\bibitem[Williams \& Zipser(1989)Williams and Zipser]{williams1989learning}
+Williams, R.~J. and Zipser, D.
+\newblock A learning algorithm for continually running fully recurrent neural networks.
+\newblock \emph{Neural computation}, 1\penalty0 (2):\penalty0 270--280, 1989.
+
+\bibitem[Xiao et~al.(2025)Xiao, Lan, Zhou, Ouyang, Yang, Zeng, and Pan]{oasis2}
+Xiao, Z., Lan, Y., Zhou, Y., Ouyang, W., Yang, S., Zeng, Y., and Pan, X.
+\newblock {WorldMem}: Long-term consistent world simulation with memory.
+\newblock \emph{Advances in Neural Information Processing Systems}, 38:\penalty0 49632--49652, 2025.
+
+\bibitem[Xu et~al.(2023)Xu, Liu, Wu, Tong, Li, Ding, Tang, and Dong]{imagereward}
+Xu, J., Liu, X., Wu, Y., Tong, Y., Li, Q., Ding, M., Tang, J., and Dong, Y.
+\newblock {ImageReward}: Learning and evaluating human preferences for text-to-image generation.
+\newblock In \emph{Advances in Neural Information Processing Systems}, 2023.
+
+\bibitem[Ye et~al.(2025)Ye, Jang, Jeon, Joo, Yang, Peng, Mandlekar, Tan, Chao, Lin, et~al.]{lapa}
+Ye, S., Jang, J., Jeon, B., Joo, S.~J., Yang, J., Peng, B., Mandlekar, A., Tan, R., Chao, Y.-W., Lin, B.~Y., et~al.
+\newblock Latent action pretraining from videos.
+\newblock In \emph{International Conference on Learning Representations}, volume 2025, pp.\  28213--28239, 2025.
+
+\bibitem[Yu et~al.(2025)Yu, Qin, Wang, Wan, Zhang, and Liu]{gamefactory}
+Yu, J., Qin, Y., Wang, X., Wan, P., Zhang, D., and Liu, X.
+\newblock {GameFactory}: Creating new games with generative interactive videos.
+\newblock In \emph{Proceedings of the IEEE/CVF International Conference on Computer Vision}, pp.\  11590--11599, 2025.
+
+\bibitem[Zhang et~al.(2023)Zhang, Xu, Barnes, Zhou, Liu, Zhang, Amirghodsi, Lin, Shechtman, and Shi]{pal}
+Zhang, L., Xu, Z., Barnes, C., Zhou, Y., Liu, Q., Zhang, H., Amirghodsi, S., Lin, Z., Shechtman, E., and Shi, J.
+\newblock Perceptual artifacts localization for image synthesis tasks.
+\newblock In \emph{Proceedings of the IEEE/CVF International Conference on Computer Vision}, pp.\  7579--7590, 2023.
+
+\bibitem[Zhao et~al.(2026)Zhao, Zhu, Yan, Zhou, Chen, Sun, Zheng, He, Yang, Li, et~al.]{minwm}
+Zhao, M., Zhu, H., Yan, B., Zhou, Z., Chen, Y., Sun, W., Zheng, K., He, G., Yang, X., Li, C., et~al.
+\newblock {minWM}: A full-stack open-source framework for real-time interactive video world models.
+\newblock \emph{arXiv preprint arXiv:2605.30263}, 2026.
+
+\bibitem[Zhao et~al.(2024)Zhao, Lv, Xu, Wei, Wang, Dang, Liu, and Chen]{zhao2024detrs}
+Zhao, Y., Lv, W., Xu, S., Wei, J., Wang, G., Dang, Q., Liu, Y., and Chen, J.
+\newblock {DETRs} beat {YOLOs} on real-time object detection.
+\newblock In \emph{Proceedings of the IEEE/CVF conference on computer vision and pattern recognition}, pp.\  16965--16974, 2024.
+
+\bibitem[Zheng et~al.(2026)Zheng, Li, Deng, Wang, Chen, Xiao, Chi, Lin, Chen, Wang, et~al.]{xworld}
+Zheng, C., Li, S., Deng, J., Wang, Z., Chen, S., Xiao, L., Chi, Z., Lin, H., Chen, K., Wang, B., et~al.
+\newblock {X-World}: Controllable ego-centric multi-camera world models for scalable end-to-end driving.
+\newblock \emph{arXiv preprint arXiv:2603.19979}, 2026.
+
+\bibitem[Zhu et~al.(2025{\natexlab{a}})Zhu, Wang, Chen, Liu, Ye, Gu, Tian, Duan, Su, Shao, et~al.]{internvl3}
+Zhu, J., Wang, W., Chen, Z., Liu, Z., Ye, S., Gu, L., Tian, H., Duan, Y., Su, W., Shao, J., et~al.
+\newblock {InternVL3}: Exploring advanced training and test-time recipes for open-source multimodal models.
+\newblock \emph{arXiv preprint arXiv:2504.10479}, 2025{\natexlab{a}}.
+
+\bibitem[Zhu et~al.(2025{\natexlab{b}})Zhu, Feng, Zheng, Gao, Tao, Wan, Zhou, and Lu]{astra}
+Zhu, Y., Feng, J., Zheng, W., Gao, Y., Tao, X., Wan, P., Zhou, J., and Lu, J.
+\newblock Astra: General interactive world model with autoregressive denoising.
+\newblock \emph{arXiv preprint arXiv:2512.08931}, 2025{\natexlab{b}}.
+
+\end{thebibliography}

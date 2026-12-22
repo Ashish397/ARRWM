@@ -1,0 +1,6 @@
+conjuration detector (rtdetr) on 24 fleet rollouts, capped at ctx + 6s of generation
+
+model            clips  flagged   rate   scenes
+astra               24        0  0.000   
+
+TOTAL flagged: 0 / 24  (0.000)

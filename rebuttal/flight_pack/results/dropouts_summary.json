@@ -1,0 +1,104 @@
+{
+ "log_gaps": {
+  "hours": 136.103138888889,
+  "n": 34379,
+  "per_hour": 252.5952030251566,
+  "share_of_time_pct": 11.60859829953303,
+  "median_s": 0.8,
+  "p90_s": 1.9000000000000001,
+  "max_s": 939.2,
+  "n_ge_1s": 9499,
+  "n_ge_5s": 1496
+ },
+ "after_gap_throttle": {
+  "n_gap": 15890,
+  "n_null": 96398,
+  "zero_after_pct": 7.067337948395217,
+  "zero_null_pct": 3.793647171103135,
+  "zero_odds_ratio": 1.9285650651587927,
+  "zero_p": 1.1549985369905168e-69,
+  "same_as_before_pct": 85.95342983008182,
+  "same_null_pct": 89.95829788999772,
+  "same_odds_ratio": 0.6830602651316288,
+  "same_p": 1.1111460344092625e-48
+ },
+ "after_gap_turning": {
+  "n_gap": 7666,
+  "n_null": 43826,
+  "zero_after_pct": 26.611009653013305,
+  "zero_null_pct": 26.79459681467622,
+  "zero_odds_ratio": 0.9906639285208191,
+  "zero_p": 0.7477890824057625,
+  "same_as_before_pct": 45.708322462822856,
+  "same_null_pct": 44.393738876466024,
+  "same_odds_ratio": 1.0545422715546675,
+  "same_p": 0.03321290045272414
+ },
+ "video_moving_threshold_fwd_code": 0.05097620980099306,
+ "video_inside_long_gaps": {
+  "n_chunks": 28306,
+  "pre_cmd_driving_pct": 28.100049459478555,
+  "video_moving_when_pre_cmd_driving_pct": 40.45763138043751,
+  "video_moving_when_pre_cmd_still_pct": 5.267295597484277,
+  "video_moving_clean_chunks_cmd_driving_pct": 88.2550397547304
+ },
+ "frozen_rows": {
+  "n_runs": 44331,
+  "share_of_time_pct": 4.266045786763421,
+  "median_s": 0.4,
+  "max_s": 2.4000000000000004
+ },
+ "lag_spikes_10s_windows": {
+  "n_windows": 20142,
+  "up_spike_pct": 2.43272763380002,
+  "down_pct": 0.5659815311289842,
+  "spike_pct_with_gap": 5.637445047840703,
+  "spike_pct_without_gap": 1.6712749615975422,
+  "fisher": [
+   3.5149174632856703,
+   2.555261692426266e-38
+  ]
+ },
+ "label_quality_by_context": {
+  "clean": {
+   "n_chunks": 317223,
+   "share_pct": 73.97424148086999,
+   "turn_dir_wrong_pct": 12.249889157453625,
+   "n_turn": 69919,
+   "cmd_still_video_moving_pct": 8.42764171096428,
+   "n_cmd_still": 100645
+  },
+  "next to gap": {
+   "n_chunks": 40204,
+   "share_pct": 9.375298778767293,
+   "turn_dir_wrong_pct": 11.526165236412586,
+   "n_turn": 5943,
+   "cmd_still_video_moving_pct": 8.576089489629457,
+   "n_cmd_still": 17164
+  },
+  "gap": {
+   "n_chunks": 28306,
+   "share_pct": 6.600766272803378,
+   "turn_dir_wrong_pct": 15.803452855245684,
+   "n_turn": 753,
+   "cmd_still_video_moving_pct": 5.267295597484277,
+   "n_cmd_still": 20352
+  },
+  "frozen rows": {
+   "n_chunks": 39977,
+   "share_pct": 9.322363925947172,
+   "turn_dir_wrong_pct": 13.665207877461707,
+   "n_turn": 9140,
+   "cmd_still_video_moving_pct": 41.55624471384268,
+   "n_cmd_still": 3547
+  },
+  "lag spike": {
+   "n_chunks": 3119,
+   "share_pct": 0.7273295416121577,
+   "turn_dir_wrong_pct": 10.628571428571428,
+   "n_turn": 875,
+   "cmd_still_video_moving_pct": 15.04102096627165,
+   "n_cmd_still": 1097
+  }
+ }
+}

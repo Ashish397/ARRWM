@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Which way is the robot moving?</title>
+<style>
+:root{--bg:#f6f5f2;--fg:#1d1d1b;--mut:#6b6a66;--card:#fff;--line:#d9d6cf;--acc:#2f5d8a;--accfg:#fff;--ok:#2e7d4f;--bad:#b3412e}
+@media (prefers-color-scheme:dark){:root{--bg:#161614;--fg:#ecebe6;--mut:#a3a19a;--card:#21211e;--line:#3a3934;--acc:#8fb3d9;--accfg:#111;--ok:#7fc79a;--bad:#e8907e}}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font:16px/1.45 system-ui,sans-serif;margin:0;padding:14px}
+.wrap{max-width:980px;margin:0 auto}
+.top{display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap;margin-bottom:8px}
+.top b{font-size:18px}.mut{color:var(--mut)}
+.stage{position:relative;background:#000;border-radius:8px;overflow:hidden;aspect-ratio:26/15}
+.stage video{width:100%;height:100%;display:block}
+.stage .grey{position:absolute;inset:0;background:#808080;display:none}
+.q{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin:10px 0;opacity:.55}
+.q.active{opacity:1;border-color:var(--acc);box-shadow:0 0 0 2px var(--acc) inset}
+.opts{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;margin-top:6px}
+button{font:inherit;padding:10px 6px;border-radius:6px;border:1px solid var(--line);background:var(--card);color:var(--fg);cursor:pointer}
+button.on{background:var(--acc);color:var(--accfg);border-color:var(--acc)}
+kbd{display:block;font:12px ui-monospace,monospace;color:var(--mut);margin-top:2px}
+button.on kbd{color:inherit}
+.row{display:flex;gap:10px;justify-content:space-between;align-items:center;flex-wrap:wrap;margin-top:6px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:18px 20px;margin:16px 0}
+.card h2{margin:0 0 8px}
+input{font:inherit;padding:8px 10px;border-radius:6px;border:1px solid var(--line);background:var(--bg);color:var(--fg)}
+.fb{font-size:18px}.ok{color:var(--ok)}.bad{color:var(--bad)}
+.hidden{display:none}
+@media (max-width:640px){.opts{grid-template-columns:repeat(3,1fr)}}
+</style></head><body><div class="wrap">
+
+<div id="login" class="card">
+  <h2>Which way is the robot moving?</h2>
+  <p>You'll watch one second of video from the front camera of a small delivery robot. It repeats, with a short grey
+  flash each time it restarts. For each clip you answer two quick questions about how the <b>camera itself</b> moves.</p>
+  <p>Ignore people, cars or anything else moving in the picture. Watch how the whole view moves:</p>
+  <ul>
+    <li>Moving <b>forward</b>: things spread out from the middle and get closer.</li>
+    <li>Moving <b>backward</b>: things shrink towards the middle and get further away.</li>
+    <li>Turning <b>left</b>: the whole view slides to the right. Turning <b>right</b>: it slides to the left.</li>
+  </ul>
+  <p>Some clips are computer-generated and may look strange. Just say what the camera does. If the picture is too
+  broken to tell, press <b>U</b> ("can't tell"). If you see a person's face clearly, press <b>F</b> twice to skip that clip.
+  Made a mistake? <b>Backspace</b> goes back to change an earlier answer, then you return to where you were.</p>
+  <p>There are no trick questions and no right speed. Go with your first impression; most clips take a few seconds.
+  The first 10 clips are practice and tell you the answer afterwards.</p>
+  <p id="known" class="hidden">Done some before? Tap your name: <span id="names"></span></p>
+  <p>New here? Type your name or initials (just so your answers stay together): <input id="name" autocomplete="off" maxlength="24">
+  <button id="go">Start</button></p>
+  <p class="mut">Each turn is 20 clips, then the page asks you to hand over to the next person.</p>
+</div>
+
+<div id="main" class="hidden">
+  <div class="top"><div><b id="title">Clip</b> <span class="mut" id="sub"></span></div>
+    <div class="mut"><span id="prog"></span> &middot; <span id="timer"></span></div></div>
+  <div class="stage"><video id="vid" muted playsinline preload="auto"></video><div class="grey" id="grey"></div></div>
+  <div class="q" id="q1"><b>1. Is the robot moving forward or backward?</b>
+    <div class="opts">
+      <button data-v="1">backward, fast<kbd>1</kbd></button><button data-v="2">backward, slow<kbd>2</kbd></button>
+      <button data-v="3">not moving<kbd>3</kbd></button><button data-v="4">forward, slow<kbd>4</kbd></button>
+      <button data-v="5">forward, fast<kbd>5</kbd></button><button data-v="U">can't tell<kbd>U</kbd></button></div></div>
+  <div class="q" id="q2"><b>2. Is the robot turning?</b>
+    <div class="opts">
+      <button data-v="1">left, sharp<kbd>1</kbd></button><button data-v="2">left, gentle<kbd>2</kbd></button>
+      <button data-v="3">not turning<kbd>3</kbd></button><button data-v="4">right, gentle<kbd>4</kbd></button>
+      <button data-v="5">right, sharp<kbd>5</kbd></button><button data-v="U">can't tell<kbd>U</kbd></button></div></div>
+  <div class="row"><button id="back">&larr; Back <kbd>Backspace</kbd></button>
+    <span class="mut">Answer question 1, then question 2; the next clip comes automatically. Space replays the clip.</span>
+    <button id="face">Skip: I can see a face <kbd>F</kbd></button></div>
+  <div id="fbox" class="card hidden"><div class="fb" id="fb"></div>
+    <p class="mut">Practice only: this answer isn't used. Press Enter or click to carry on.</p><button id="cont">Continue <kbd>Enter</kbd></button></div>
+</div>
+
+<div id="pause" class="card hidden"><h2>Time for a break</h2>
+  <p>You've done about 25 minutes. Take a few minutes off before carrying on; your answers are all saved.
+  You can also close the tab and come back later: type the same name and you'll carry on where you stopped.</p><button id="resume">Carry on</button></div>
+
+<div id="swap" class="card hidden"><h2>That's your 20, thank you!</h2>
+  <p>Hand over to the next person.</p><button id="next">Next person</button></div>
+
+<div id="end" class="card hidden"><h2>All done, thank you!</h2><p id="endmsg"></p></div>
+
+<script>
+const $ = s => document.querySelector(s);
+// hist: answered clips this turn, [{item, said}]; pos: index into hist while correcting, null on the live clip
+let who = '', live = null, cur = null, ans = {}, hist = [], pos = null, started = 0, sessionCount = 0, sessionStart = Date.now();
+let busy = false, waitingFb = false, faceArm = 0;
+const BREAK_ITEMS = 180, BREAK_MS = 25 * 60 * 1000, TURN = 20;
+let turnCount = 0;
+const W1 = { '1': 'backward, fast', '2': 'backward, slow', '3': 'not moving', '4': 'forward, slow', '5': 'forward, fast', 'U': "can't tell" };
+const W2 = { '1': 'left, sharp', '2': 'left, gentle', '3': 'not turning', '4': 'right, gentle', '5': 'right, sharp', 'U': "can't tell" };
+function start(n) { n = n.trim(); if (!n) return; who = n.toLowerCase(); live = cur = null; hist = []; pos = null; turnCount = 0;
+  sessionCount = 0; sessionStart = Date.now(); $('#name').value = '';
+  $('#login').classList.add('hidden'); $('#main').classList.remove('hidden'); load(); }
+$('#go').onclick = () => start($('#name').value);
+async function showLogin() {
+  who = ''; live = cur = null; hist = []; pos = null; vid.removeAttribute('src'); vid.load();
+  for (const id of ['#main', '#swap', '#pause', '#end']) $(id).classList.add('hidden');
+  $('#login').classList.remove('hidden'); $('#name').value = '';
+  const names = await fetch('/people').then(r => r.json()).catch(() => []);
+  $('#known').classList.toggle('hidden', !names.length); $('#names').innerHTML = '';
+  for (const n of names) { const b = document.createElement('button'); b.textContent = n; b.style.margin = '2px 4px';
+    b.onclick = () => start(n); $('#names').appendChild(b); }
+}
+$('#next').onclick = showLogin;
+$('#name').addEventListener('keydown', e => { if (e.key === 'Enter') $('#go').click(); });
+
+const vid = $('#vid'), grey = $('#grey');
+vid.addEventListener('ended', () => { grey.style.display = 'block';
+  setTimeout(() => { grey.style.display = 'none'; vid.currentTime = 0; vid.play().catch(() => {}); }, 300); });
+// buttons never keep keyboard focus, so Space / Enter can't re-click the last button pressed
+document.addEventListener('mousedown', e => { if (e.target.closest('button')) e.preventDefault(); });
+document.addEventListener('click', e => { const b = e.target.closest('button'); if (b) b.blur(); });
+
+function mark() {
+  for (const q of ['q1', 'q2']) document.querySelectorAll('#' + q + ' button').forEach(b => b.classList.toggle('on', ans[q] === b.dataset.v));
+  $('#q1').classList.toggle('active', !ans.q1); $('#q2').classList.toggle('active', !!ans.q1 && !ans.q2);
+}
+function disarmFace() { faceArm = 0; $('#face').innerHTML = 'Skip: I can see a face <kbd>F</kbd>'; }
+function show(item, said) {
+  cur = item; ans = {}; mark(); started = Date.now(); waitingFb = false; $('#fbox').classList.add('hidden'); disarmFace();
+  $('#face').disabled = !!said;
+  if (said) { $('#title').textContent = 'Changing an earlier answer'; $('#prog').textContent = '';
+    $('#sub').textContent = said.q1 === 'face' ? '(you skipped this one for a face)' : '(you said: ' + W1[said.q1] + '; ' + W2[said.q2] + ')'; }
+  else if (item.kind === 'practice') { $('#title').textContent = 'Practice ' + item.i + ' of ' + item.n; $('#sub').textContent = '(you will see the answer)'; $('#prog').textContent = ''; }
+  else { $('#title').textContent = 'Clip'; $('#sub').textContent = ''; $('#prog').textContent = (turnCount + 1) + ' of ' + TURN + ' this turn'; }
+  grey.style.display = 'none'; vid.src = 'clips/' + item.id + '.mp4'; vid.play().catch(() => {});
+}
+async function load() {
+  if (live) { show(live); return; }                        // back from correcting: return to the clip you were on
+  if (turnCount >= TURN) { vid.removeAttribute('src'); vid.load(); $('#main').classList.add('hidden'); $('#swap').classList.remove('hidden'); return; }
+  if (sessionCount >= BREAK_ITEMS || Date.now() - sessionStart > BREAK_MS) {
+    $('#main').classList.add('hidden'); $('#pause').classList.remove('hidden'); return; }
+  const r = await fetch('/next?who=' + encodeURIComponent(who)).then(r => r.json());
+  if (r.kind === 'finished') { $('#main').classList.add('hidden'); $('#end').classList.remove('hidden');
+    $('#endmsg').innerHTML = (r.reason === 'all done' ? "There's nothing left for you to label. Thanks so much for your help."
+      : "That's everything we need from you. Thanks so much for your help.") + '<p><button onclick="showLogin()">Next person</button></p>'; return; }
+  live = r; show(r);
+}
+$('#resume').onclick = () => { sessionCount = 0; sessionStart = Date.now(); $('#pause').classList.add('hidden'); $('#main').classList.remove('hidden'); load(); };
+
+async function submit(face) {
+  if (busy) return; busy = true;
+  const body = { who, id: cur.id, q1: face ? 'face' : ans.q1, q2: face ? '' : ans.q2, ms: Date.now() - started };
+  let r;
+  try { r = await fetch('/answer', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then(r => r.json()); }
+  catch (e) { busy = false; alert('Could not save. Is the labelling program still running?'); return; }
+  busy = false;
+  if (r.error) { alert('Could not save this answer (' + r.error + '). The page will move on.'); }
+  const said = { q1: body.q1, q2: body.q2 };
+  if (pos !== null) { hist[pos].said = said; pos = null; load(); return; }      // corrected an earlier clip
+  hist.push({ item: cur, said }); live = null; sessionCount++; if (cur.kind !== 'practice') turnCount++;
+  if (cur.kind === 'practice' && r.truth && !face) {
+    const ok = (r.correct[0] && r.correct[1]) ? '<span class="ok">Spot on.</span>' : '<span class="bad">Not quite.</span>';
+    $('#fb').innerHTML = ok + ' The camera was <b>' + r.truth + '</b>.'; $('#fbox').classList.remove('hidden'); waitingFb = true; return;
+  }
+  load();
+}
+function answer(q, v) {
+  if (waitingFb || busy || !cur) return;
+  disarmFace();
+  if (q === null) q = !ans.q1 ? 'q1' : 'q2';
+  ans[q] = v; mark();
+  if (ans.q1 && ans.q2) setTimeout(() => submit(false), 200);
+}
+for (const q of ['q1', 'q2']) document.querySelectorAll('#' + q + ' button').forEach(b => b.onclick = () => answer(q, b.dataset.v));
+$('#face').onclick = () => {
+  if (waitingFb || busy || !cur || pos !== null) return;
+  if (faceArm && Date.now() - faceArm < 4000) { disarmFace(); submit(true); return; }
+  faceArm = Date.now(); $('#face').innerHTML = 'Press F again to skip for a face <kbd>F</kbd>';
+  setTimeout(() => { if (faceArm && Date.now() - faceArm >= 4000) disarmFace(); }, 4100);
+};
+$('#cont').onclick = () => { if (waitingFb) { waitingFb = false; load(); } };
+$('#back').onclick = () => {
+  if (waitingFb || busy) return;
+  if (ans.q1 && !ans.q2) { ans = {}; mark(); return; }            // undo question 1
+  if (!hist.length) return;
+  pos = pos === null ? hist.length - 1 : Math.max(0, pos - 1);
+  show(hist[pos].item, hist[pos].said);
+};
+addEventListener('keydown', e => {
+  if ($('#main').classList.contains('hidden')) return;
+  if (e.target.tagName === 'INPUT') return;
+  const k = e.key.toUpperCase();
+  if (waitingFb) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('#cont').click(); } return; }
+  if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); if (e.key === ' ') { vid.currentTime = 0; vid.play().catch(() => {}); } return; }
+  if ('12345U'.includes(k) && k.length === 1) { e.preventDefault(); answer(null, k); }
+  else if (k === 'F') { e.preventDefault(); $('#face').click(); }
+  else if (e.key === 'Backspace') { e.preventDefault(); $('#back').click(); }
+});
+showLogin();
+setInterval(() => { $('#timer').textContent = Math.floor((Date.now() - sessionStart) / 60000) + ' min this session'; }, 5000);
+</script></div></body></html>

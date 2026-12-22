@@ -1,0 +1,6 @@
+conjuration detector (rtdetr) on 256 fleet rollouts, capped at ctx + 6s of generation
+
+model            clips  flagged   rate   scenes
+matrixgame3        256        0  0.000   
+
+TOTAL flagged: 0 / 256  (0.000)

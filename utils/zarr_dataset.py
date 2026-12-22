@@ -182,6 +182,82 @@ _LATENT_HEAD_DROP = 0
 # See utils/test_zarr_chunks.py:117 for v14's matching convention.
 _ACTION_CAUSAL_LAG_SEC = 0.8
 
+# Encoder block seams vs motion.npy (2026-12-17; docs/block_seams.md).
+# The FrodoBots zarrs were encoded in 30-s blocks of 601 source frames
+# (``encode_stride``=600, ``video_block_size``=601; block 0 = frames 0..600,
+# block b>=1 ~ [600*b - 1, 600*b + 599], utils/pre_encode_local.py)
+# -> 151 latents each (1-frame head latent + 150).
+# The motion file is one continuous stream (one entry per 12 source frames).
+# So zarr latent k = 151*b + j shows source frame ~600*b + 4*j, i.e. its
+# continuous-time latent index is k - b, not k. Mapping k -> motion[k // 3]
+# made the actions lead the video by b latents (0.2 s per 30-s block;
+# measured -1.00 latent/block over 40 rides, correlation 0.30 -> 0.02 by
+# block 8).
+# Fix: the model's chunks are 3 zarr latents [3c, 3c+3) that share ONE
+# action (training contract), so each chunk keeps one motion entry and is
+# shifted back by a whole number of entries: motion[off + c - round(b/3)],
+# with b the block of the chunk's middle latent. The residual is at most
+# ~1.25 latents (~0.25 s; cycles 0 / +1.25 / -0.75 / +0.25 by block) and
+# does not grow along the ride (old mapping: +b latents).
+# Chunks that straddle a block boundary contain seam latents and are
+# excluded from training windows (exclude_block_seams).
+# ARRWM_ACTION_SEAM_ALIGN=0 restores the old (drifting) mapping, only for
+# reproducing runs made before this fix.
+_SEAM_ALIGN_ENV = "ARRWM_ACTION_SEAM_ALIGN"
+
+
+_SEAM_ALIGN_LOGGED = False
+
+
+def _action_seam_align_enabled() -> bool:
+    global _SEAM_ALIGN_LOGGED
+    v = os.environ.get(_SEAM_ALIGN_ENV, "1").strip().lower()
+    if v not in ("0", "1", "false", "true", "off", "on"):
+        raise ValueError(f"{_SEAM_ALIGN_ENV}={v!r}: use 1 (default) or 0")
+    on = v in ("1", "true", "on")
+    if not _SEAM_ALIGN_LOGGED:
+        _SEAM_ALIGN_LOGGED = True
+        msg = ("[zarr_dataset] action mapping: block-seam ALIGNED (motion[off + k//3 - round(b/3)])" if on else
+               f"[zarr_dataset] action mapping: OLD drifting k//3 ({_SEAM_ALIGN_ENV}={v}) — actions lead video 0.2 s per 30-s block")
+        (logging.info if on else logging.warning)(msg)
+        print(msg, flush=True)
+    return on
+
+
+def _block_latents(attrs: dict) -> int:
+    """Latents per encoder block (151), validated against the zarr attrs.
+    Raises if the attrs are missing or describe a different block layout,
+    so a new encoding can never be silently mis-mapped."""
+    try:
+        stride = int(attrs["encode_stride"])
+        block = int(attrs["video_block_size"])
+        n_lat = int(attrs["expected_latents_per_full_block"])
+    except KeyError as exc:
+        raise ValueError(
+            f"zarr attrs lack {exc} — cannot align actions to encoder blocks "
+            f"(set {_SEAM_ALIGN_ENV}=0 only to reproduce pre-fix runs)") from None
+    if (stride, block, n_lat) != (600, 601, 151) or stride != (n_lat - 1) * _LATENT_TO_VIDEO:
+        raise ValueError(
+            f"unexpected encoder block layout stride={stride} block={block} "
+            f"latents={n_lat}; action alignment assumes 600/601/151")
+    return n_lat
+
+
+def _motion_chunk_indices(attrs: dict, n_latent_frames: int) -> np.ndarray:
+    """motion.npy row for each dataset latent k in [0, n_latent_frames).
+    Constant within each 3-latent chunk [3c, 3c+3). See the block-seam
+    note above ``_block_latents``."""
+    if _LATENT_HEAD_DROP != 0:
+        raise NotImplementedError("_motion_chunk_indices assumes _LATENT_HEAD_DROP == 0")
+    k = np.arange(n_latent_frames)
+    c = k // _LATENTS_PER_MOTION_CHUNK
+    idx = _motion_chunk_offset(attrs) + c
+    if _action_seam_align_enabled():
+        B = _block_latents(attrs)
+        b = (c * _LATENTS_PER_MOTION_CHUNK + 1) // B        # block of the chunk's middle latent
+        idx = idx - (b + 1) // _LATENTS_PER_MOTION_CHUNK    # round(b/3), halves impossible (b/3)
+    return idx
+
 # ss_vae encoding batch size.
 _ENCODE_BATCH = 128
 
@@ -325,7 +401,11 @@ def _load_aligned_motion_for_zarr(
     encoded latents). After applying the per-ride chunk offset, each
     motion entry covers exactly ``_LATENTS_PER_MOTION_CHUNK`` (= 3)
     consecutive dataset latents: dataset latent index ``k`` reads from
-    ``motion[chunk_offset + k // 3]``. No upsampling, no stale-padding —
+    ``motion[chunk_offset + k // 3 - round(b / 3)]`` with ``b`` the
+    encoder block (151 latents) of its chunk — see
+    ``_motion_chunk_indices`` (block-seam alignment, 2026-12-17; before
+    that fix it was ``k // 3`` and the actions drifted 0.2 s ahead per
+    30-s block). No upsampling, no stale-padding —
     if the caller asks for more latents than the motion file supports
     we raise: the caller must cap ``n_latent_frames`` at
     ``_motion_capped_latents(attrs, motion_root)`` (the manifest indexer
@@ -354,7 +434,11 @@ def _load_aligned_motion_for_zarr(
             f"before calling."
         )
 
-    chunk_indices = chunk_offset + np.arange(n_latent_frames) // _LATENTS_PER_MOTION_CHUNK
+    # Block-seam aligned (see _motion_chunk_indices); never exceeds the
+    # unaligned index, so the cap above still guarantees coverage.
+    chunk_indices = _motion_chunk_indices(attrs, n_latent_frames)
+    if n_latent_frames and (chunk_indices.min() < 0 or chunk_indices.max() >= n_motion_chunks):
+        raise ValueError(f"aligned motion index out of range [0,{n_motion_chunks})")
     return motion[chunk_indices].astype(np.float32)
 
 
@@ -787,7 +871,15 @@ class ZarrRideDataset(Dataset):
         _manifest_pickle = os.environ.get("ARRWM_MANIFEST_PICKLE")
         if _manifest_pickle:
             try:
-                _cached = torch.load(_manifest_pickle, map_location="cpu", weights_only=False)
+                # Dec-12: mmap the (tens-of-GB, prompt-embedding-heavy) manifest instead of copying it into every
+                # rank's heap: the ranks of a node then share one file-backed copy in the page cache. Run 2's 33.7 GB
+                # manifest x 4 ranks pushed a node to 446 GB RSS and the step-100 checkpoint save was OOM-killed.
+                try:
+                    _cached = torch.load(_manifest_pickle, map_location="cpu", weights_only=False, mmap=True)
+                except (RuntimeError, ValueError) as _mexc:      # legacy (non-zip) pickle: fall back to a full load
+                    logging.warning("[ZarrRideDataset] mmap load failed (%s); loading %s into memory", _mexc,
+                                    _manifest_pickle)
+                    _cached = torch.load(_manifest_pickle, map_location="cpu", weights_only=False)
                 # Mirror the version guard ``build_ride_manifest`` does
                 # for ``cache_path`` — pre-v3 pickles have uncapped
                 # ``n_latent_frames`` and would crash inside

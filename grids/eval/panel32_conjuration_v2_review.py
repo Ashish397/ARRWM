@@ -29,6 +29,11 @@ import cv2
 import numpy as np
 import pandas as pd
 
+try:  # direct script execution and package imports use different roots
+    from panel32_conjuration_v2_audit import RTDETR_COCO_LABELS
+except ImportError:  # pragma: no cover - exercised by the package-style tests
+    from grids.eval.panel32_conjuration_v2_audit import RTDETR_COCO_LABELS
+
 
 WINDOWS = (0, 6, 12, 18, 24)
 WINDOW_SECONDS = 6
@@ -192,6 +197,8 @@ def _validate_record(
     where = f"{scene}/{model}"
     if payload.get("schema_version") != 1 or payload.get("audit") != AUDIT_NAME:
         raise ReviewError(f"{where}: wrong audit schema/profile in {path}")
+    if payload.get("rtdetr_coco_labels") != list(RTDETR_COCO_LABELS):
+        raise ReviewError(f"{where}: record does not use the locked 80-class RT-DETR mapping")
     if (str(payload.get("scene")), str(payload.get("model"))) != (scene, model):
         raise ReviewError(f"{where}: record identity mismatch in {path}")
     if Path(str(payload.get("video_path", ""))).resolve() != Path(str(manifest_row.path)).resolve():

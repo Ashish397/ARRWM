@@ -1,0 +1,77 @@
+% Latent egomotion critic, one training step (Section 3.3), version 3 (v2 layout refit: nothing clipped at the right, legend moved into the free top-left).
+% Build: pdflatex critic_step_v2.tex -> critic_step_v2.pdf (exactly 3.25 in wide).
+% Fonts match the paper: icml2026.sty loads `times` (text) with Computer Modern math.
+\documentclass{article}
+\usepackage[T1]{fontenc}
+\usepackage{times}
+\usepackage{amsmath}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,calc}
+\pagestyle{empty}
+\newcommand{\sub}{\fontsize{7}{8.2}\selectfont}
+
+\definecolor{genblue}{HTML}{1F77B4}   % paper Figure 1 blue
+\definecolor{gradorange}{HTML}{FF7F0E}% paper Figure 1 orange
+\definecolor{tgrey}{HTML}{707070}
+
+\begin{document}
+\setbox0\hbox{%
+\begin{tikzpicture}[
+  font=\fontsize{8}{9.4}\selectfont,
+  >={Latex[length=4pt,width=3.4pt]},
+  box/.style={draw, rounded corners=2pt, line width=0.6pt, align=center,
+              inner sep=2pt, minimum height=0.82cm},
+  small/.style={font=\fontsize{7}{8.2}\selectfont},
+  fw/.style={->, line width=0.7pt},
+  nog/.style={->, line width=0.7pt, draw=tgrey, dash pattern=on 2.6pt off 1.6pt},
+  grad/.style={-{Latex[length=5pt,width=6pt]}, line width=1.8pt, draw=gradorange,
+               rounded corners=4pt},
+]
+\useasboundingbox (0,-1.02) rectangle (8.255,2.17);
+
+% ---------- main line: generator -> latent -> critic -> command loss ----------
+\node[box, draw=genblue, fill=genblue!12, minimum width=1.45cm] (G) at (0.76,0)
+  {Generator\\[-1pt]{\sub video DiT}};
+\node[small, anchor=south] (cmd) at (0.76,0.78) {command $a$};
+\draw[fw] (cmd.south) -- (G.north);
+
+% generated latent: a small stack of abstract frames
+\begin{scope}[shift={(2.16,0)}]
+  \foreach \d in {0.12,0.06,0} {
+    \draw[genblue, fill=genblue!8, line width=0.5pt]
+      ($(-0.27+\d,-0.2+\d)$) rectangle ($(0.27+\d,0.2+\d)$);
+  }
+\end{scope}
+\coordinate (L) at (2.22,0.06);
+\node[small, align=center, anchor=north] at (2.22,-0.27) {latent $\hat{x}_{\mathrm{clean}}$};
+\draw[fw] (G.east) -- (1.85,0);
+
+\node[box, draw=genblue, fill=white, minimum width=1.55cm] (C) at (4.30,0)
+  {Critic\\[-1pt]{\sub fast, on latents}};
+\draw[fw] (2.56,0) -- (C.west);
+
+\node[box, draw=black, fill=white, minimum width=1.75cm] (A) at (7.20,0)
+  {vs.\ commanded\\[-1pt]motion $y$};
+\draw[fw] (C.east) -- node[small, above, align=center] {predicted\\motion} (A.west);
+
+% ---------- side branch: slow pixel-space teacher teaches the critic ----------
+\node[box, draw=tgrey, fill=black!8, minimum width=2.9cm, minimum height=0.72cm] (T) at (4.30,1.75)
+  {Teacher {\sub(slow, pixels, frozen)}\\[-1pt]{\sub decode $\to$ CoTracker $\to$ PCA}};
+\draw[nog] (2.22,0.33) |- (T.west);
+\draw[nog] (T.south) -- node[small, left, align=right, text=black, pos=0.5] {rendered motion\\trains the critic} (C.north);
+
+% ---------- gradient that trains the generator ----------
+\draw[grad] (A.south) -- ++(0,-0.4) -| (G.south);
+\node[small, fill=white, inner sep=1.2pt, text=black] at (4.30,-0.82)
+  {gradient trains the generator, through the critic only};
+
+\draw[nog] (0.05,2.02) -- +(0.42,0);
+\node[small, anchor=west, text=tgrey] at (0.5,2.02) {no gradient};
+\node[small, anchor=north west, text=tgrey, align=left, inner sep=0pt] at (0.05,1.78)
+  {\itshape teacher and critic are\\\itshape used only in training};
+\end{tikzpicture}}
+\pdfpagewidth=\wd0
+\pdfpageheight=\dimexpr\ht0+\dp0\relax
+\pdfhorigin=0pt \pdfvorigin=0pt
+\shipout\box0
+\end{document}

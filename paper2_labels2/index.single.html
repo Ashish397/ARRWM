@@ -1,0 +1,54 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Scene retention labels</title>
+<style>
+:root{--bg:#f6f5f2;--fg:#1d1d1b;--mut:#6b6a66;--card:#fff;--line:#d9d6cf;--acc:#2f5d8a;--sel:#2f5d8a;--selfg:#fff}
+@media (prefers-color-scheme:dark){:root{--bg:#161614;--fg:#ecebe6;--mut:#a3a19a;--card:#21211e;--line:#3a3934;--acc:#8fb3d9;--sel:#8fb3d9;--selfg:#111}}
+body{background:var(--bg);color:var(--fg);font:15px/1.4 system-ui,sans-serif;margin:0;padding:16px}
+.wrap{max-width:1720px;margin:0 auto}
+.top{display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap}
+.top b{font-size:18px}.mut{color:var(--mut)}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:12px 0}
+.pair figure{margin:0;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px}
+.pair img,.pair video{width:100%;display:block;border-radius:4px}
+figcaption{color:var(--mut);font-size:13px;margin-top:4px}
+.q{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin:8px 0}
+.q .opts{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}
+button{font:inherit;padding:8px 14px;border-radius:6px;border:1px solid var(--line);background:var(--card);color:var(--fg);cursor:pointer}
+button.on{background:var(--sel);color:var(--selfg);border-color:var(--sel)}
+kbd{font:12px ui-monospace,monospace;border:1px solid var(--line);border-radius:4px;padding:0 4px;margin-left:4px;color:var(--mut)}
+.nav{display:flex;gap:8px;justify-content:space-between;margin-top:10px}
+@media (max-width:800px){.pair{grid-template-columns:1fr}}
+</style></head><body><div class="wrap">
+<div class="top"><div><b>Is it still the same place?</b> <span class="mut">Left: the real start of the ride. Right: a 3-second generated clip from later in the same ride (loops). Models and times are hidden and shuffled.</span></div>
+<div><span id="prog"></span> &middot; <span id="timer" class="mut"></span></div></div>
+<div class="pair">
+ <figure><img id="ref" alt="real start frame"><figcaption>Real start of the ride</figcaption></figure>
+ <figure><video id="vid" autoplay loop muted playsinline></video><figcaption>Generated clip</figcaption></figure>
+</div>
+<div class="q"><b>1. Is this the same place as the start?</b> <span class="mut">(the camera may have moved forward or turned; judge whether it is still the same street/park/landscape)</span>
+ <div class="opts" id="q1"><button data-v="same">Same place<kbd>1</kbd></button><button data-v="partly">Partly (some of it survives)<kbd>2</kbd></button><button data-v="different">Different / lost<kbd>3</kbd></button></div></div>
+<div class="q"><b>2. Could this pass as real camera footage?</b>
+ <div class="opts" id="q2"><button data-v="real">Yes<kbd>A</kbd></button><button data-v="some">Somewhat (clear artefacts)<kbd>S</kbd></button><button data-v="fake">No (broken / smeared / invented)<kbd>D</kbd></button></div></div>
+<div class="nav"><button id="back">&larr; Back</button><span class="mut">Moves on automatically when both are answered. Answers save as you go.</span><button id="next">Skip &rarr;</button></div>
+</div>
+<script>
+let clips=[],labels={},i=0;const t0=Date.now();
+const $=s=>document.querySelector(s);
+function show(){
+  if(i>=clips.length){document.querySelector('.wrap').innerHTML='<h2>All done &mdash; thank you.</h2><p class="mut">'+Object.keys(labels).length+' clips labelled. You can close this tab.</p>';return}
+  const c=clips[i];$('#ref').src='refs/'+c.ride+'.jpg';$('#vid').src='clips/'+c.clip+'.mp4';
+  const l=labels[c.clip]||{};
+  for(const q of ['q1','q2'])document.querySelectorAll('#'+q+' button').forEach(b=>b.classList.toggle('on',l[q]===b.dataset.v));
+  $('#prog').textContent=(i+1)+' / '+clips.length;
+}
+function save(){fetch('/save',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(labels)}).catch(()=>{})}
+function answer(q,v){const c=clips[i];labels[c.clip]=Object.assign(labels[c.clip]||{},{[q]:v,ts:Date.now()});save();show();
+  const l=labels[c.clip];if(l.q1&&l.q2)setTimeout(()=>{i++;show()},250)}
+for(const q of ['q1','q2'])document.querySelectorAll('#'+q+' button').forEach(b=>b.onclick=()=>answer(q,b.dataset.v));
+$('#back').onclick=()=>{if(i>0){i--;show()}};$('#next').onclick=()=>{i++;show()};
+addEventListener('keydown',e=>{const m={'1':['q1','same'],'2':['q1','partly'],'3':['q1','different'],'a':['q2','real'],'s':['q2','some'],'d':['q2','fake']}[e.key.toLowerCase()];
+  if(m)answer(...m);if(e.key==='ArrowLeft')$('#back').click();if(e.key==='ArrowRight')$('#next').click()});
+setInterval(()=>{const m=Math.floor((Date.now()-t0)/60000);$('#timer').textContent=m+' min'},5000);
+Promise.all([fetch('clips.json').then(r=>r.json()),fetch('/labels').then(r=>r.json()).catch(()=>({}))]).then(([c,l])=>{clips=c;labels=l;
+  i=clips.findIndex(x=>!(labels[x.clip]&&labels[x.clip].q1&&labels[x.clip].q2));if(i<0)i=clips.length;show()});
+</script></body></html>

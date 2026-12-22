@@ -1,0 +1,46 @@
+This is BibTeX, Version 0.99e (TeX Live 2026)
+Capacity: max_strings=200000, hash_size=200000, hash_prime=170003
+The top-level auxiliary file: ActionForcing.aux
+The style file: icml2026.bst
+Database file #1: ActionForcing.bib
+You've used 70 entries,
+            2773 wiz_defined-function locations,
+            910 strings with 21922 characters,
+and the built_in function-call counts, 51783 in all, are:
+= -- 4101
+> -- 4981
+< -- 37
++ -- 1674
+- -- 1599
+* -- 4697
+:= -- 8122
+add.period$ -- 213
+call.type$ -- 70
+change.case$ -- 725
+chr.to.int$ -- 65
+cite$ -- 140
+duplicate$ -- 1812
+empty$ -- 2969
+format.name$ -- 1675
+if$ -- 10613
+int.to.chr$ -- 6
+int.to.str$ -- 1
+missing$ -- 69
+newline$ -- 359
+num.names$ -- 280
+pop$ -- 1565
+preamble$ -- 1
+purify$ -- 655
+quote$ -- 0
+skip$ -- 1755
+stack$ -- 0
+substring$ -- 1229
+swap$ -- 398
+text.length$ -- 30
+text.prefix$ -- 0
+top$ -- 0
+type$ -- 770
+warning$ -- 0
+while$ -- 288
+width$ -- 0
+write$ -- 884

@@ -1,0 +1,6 @@
+conjuration detector (rtdetr) on 192 fleet rollouts, capped at ctx + 6s of generation
+
+model            clips  flagged   rate   scenes
+lingbot2           192        0  0.000   
+
+TOTAL flagged: 0 / 192  (0.000)

@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reaction Test</title>
+<style>
+  :root { --bg: #111; --fg: #eee; --muted: #999; --accent: #4ea1ff; --warn: #ff8a65; }
+  html, body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.45 system-ui, sans-serif; }
+  main { max-width: 1060px; margin: 0 auto; padding: 16px; }
+  h1 { font-size: 18px; margin: 0 0 8px; }
+  .wrap { position: relative; }
+  canvas { width: 100%; aspect-ratio: 16 / 9; background: #000; display: block; border-radius: 6px; }
+  #overlay { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center;
+             padding: 24px; background: rgba(0, 0, 0, .72); border-radius: 6px; white-space: pre-line; }
+  #overlay.hidden { display: none; }
+  .row { display: flex; gap: 24px; margin-top: 10px; color: var(--muted); flex-wrap: wrap; }
+  #status.warn { color: var(--warn); }
+  table { border-collapse: collapse; margin-top: 8px; }
+  td, th { padding: 2px 12px 2px 0; text-align: left; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Reaction test (for calibrating the labels)</h1>
+  <div class="wrap">
+    <canvas id="c" width="1024" height="576"></canvas>
+    <div id="overlay"></div>
+  </div>
+  <div class="row"><span id="trial"></span><span id="keys"></span><span id="status"></span></div>
+  <div id="result"></div>
+</main>
+<script>
+// The dots stand still, then start moving like the rover's camera view (forward = expand, backward = contract,
+// turn left = scene slides right, turn right = scene slides left; big or small speed), then stop.
+// Hold a matching labelling key while they move and let go when they stop, exactly as when labelling.
+// Measured per trial: press lag = first matching key down - motion start; release lag = matching key up - motion stop.
+const KEYS = { KeyW: ["thr", 1], ArrowUp: ["thr", 1], KeyS: ["thr", -1], ArrowDown: ["thr", -1],
+               KeyA: ["yaw", 1], ArrowLeft: ["yaw", 1], KeyD: ["yaw", -1], ArrowRight: ["yaw", -1] };
+const TYPES = [["thr", 1, "forward"], ["thr", -1, "backward"], ["yaw", 1, "turn left"], ["yaw", -1, "turn right"]];
+const REPS = 3;   // 4 directions x 2 speeds x 3 = 24 trials
+const c = document.getElementById("c"), g = c.getContext("2d"), ov = document.getElementById("overlay");
+const $ = id => document.getElementById(id);
+
+// world: dots in a box around the camera (x right, y down, z forward), wrapped toroidally
+const N = 1400, BOX = 12, F = 520;
+const P = Array.from({ length: N }, () => [(Math.random() * 2 - 1) * BOX, (Math.random() * 2 - 1) * 2.2, (Math.random() * 2 - 1) * BOX]);
+const wrap = x => ((x + BOX) % (2 * BOX) + 2 * BOX) % (2 * BOX) - BOX;
+
+let trials = [], ti = -1, phase = "intro", tPhase = 0, held = new Set(), events = [], last = 0, running = false;
+
+function shuffle(a) { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+function makeTrials() {
+  const out = [];
+  for (const [axis, dir, name] of TYPES) for (const size of [2, 1]) for (let r = 0; r < REPS; r++)
+    out.push({ axis, dir, name, size, wait: 1.2 + Math.random() * 1.6, dur: 1.5 + Math.random() * 1.5 });
+  return shuffle(out);
+}
+
+function step(dt, tr) {
+  if (!tr) return;
+  if (tr.axis === "thr") {
+    const v = (tr.size === 2 ? 3.0 : 1.4) * tr.dir;   // units/s
+    for (const p of P) p[2] = wrap(p[2] - v * dt);
+  } else {
+    const a = (tr.size === 2 ? 40 : 18) * Math.PI / 180 * tr.dir * dt;   // camera yaw, + = left
+    const cs = Math.cos(a), sn = Math.sin(a);
+    for (const p of P) { const x = p[0], z = p[2]; p[0] = x * cs + z * sn; p[2] = -x * sn + z * cs; }
+  }
+}
+
+function draw() {
+  g.fillStyle = "#000"; g.fillRect(0, 0, c.width, c.height);
+  g.fillStyle = "#ddd";
+  for (const p of P) {
+    if (p[2] < 0.4) continue;
+    const x = c.width / 2 + F * p[0] / p[2], y = c.height / 2 + F * p[1] / p[2];
+    if (x < 0 || x >= c.width || y < 0 || y >= c.height) continue;
+    const r = Math.max(0.8, 6 / p[2]);
+    g.globalAlpha = Math.min(1, 1.6 - p[2] / BOX);
+    g.fillRect(x - r / 2, y - r / 2, r, r);
+  }
+  g.globalAlpha = 1;
+}
+
+function frame(ts) {
+  const dt = last ? Math.min(0.05, (ts - last) / 1000) : 0; last = ts;
+  if (running) {
+    const tr = trials[ti], el = (ts - tPhase) / 1000;
+    if (phase === "wait" && el >= tr.wait) { phase = "move"; tPhase = ts; tr.t_on = ts; }
+    else if (phase === "move" && el >= tr.dur) { phase = "after"; tPhase = ts; tr.t_off = ts; }
+    else if (phase === "after" && el >= 1.2) next(ts);
+    if (phase === "move") step(dt, tr);
+  }
+  draw();
+  requestAnimationFrame(frame);
+}
+
+function next(ts) {
+  ti++;
+  if (ti >= trials.length) return finish();
+  phase = "wait"; tPhase = ts;
+  $("trial").textContent = `Trial ${ti + 1} / ${trials.length}`;
+}
+
+function showKeys() { $("keys").textContent = held.size ? "Holding: " + [...held].join(" + ") : ""; }
+
+function analyse() {
+  const rows = trials.map((tr, i) => {
+    const ev = events.filter(e => e.trial === i);
+    const match = e => KEYS[e.key][0] === tr.axis && KEYS[e.key][1] === tr.dir;
+    const down = ev.find(e => e.type === "down" && match(e) && e.t >= tr.t_on);
+    const early = ev.some(e => e.type === "down" && e.t < tr.t_on);
+    const wrong = ev.some(e => e.type === "down" && !match(e) && e.t >= tr.t_on && e.t < tr.t_off + 1200);
+    // release: the last matching key-up that ends the hold (all matching keys up) after the press
+    let up = null;
+    if (down) {
+      const after = ev.filter(e => match(e) && e.t > down.t);
+      let n = 1;
+      for (const e of after) { n += e.type === "down" ? 1 : -1; if (n === 0) { up = e; break; } }
+    }
+    return { name: tr.name, size: tr.size === 2 ? "big" : "small", t_on: +tr.t_on.toFixed(1), t_off: +tr.t_off.toFixed(1),
+             press_lag_ms: down ? +(down.t - tr.t_on).toFixed(1) : null,
+             release_lag_ms: up ? +(up.t - tr.t_off).toFixed(1) : null,
+             pressed_early: early, wrong_key: wrong };
+  });
+  const med = a => {
+    a = a.filter(x => x !== null).sort((x, y) => x - y);
+    if (!a.length) return null;
+    const h = Math.floor(a.length / 2);
+    return a.length % 2 ? a[h] : (a[h - 1] + a[h]) / 2;
+  };
+  const rnd = x => x === null ? null : Math.round(x);
+  const ok = rows.filter(r => !r.pressed_early && !r.wrong_key);
+  return { rows, summary: { trials: rows.length, clean_trials: ok.length,
+    median_press_lag_ms: rnd(med(ok.map(r => r.press_lag_ms))), median_release_lag_ms: rnd(med(ok.map(r => r.release_lag_ms))),
+    missed: rows.filter(r => r.press_lag_ms === null).length, wrong_key_trials: rows.filter(r => r.wrong_key).length } };
+}
+
+async function finish() {
+  running = false; phase = "done";
+  const res = analyse(), s = res.summary;
+  ov.textContent = `Done.\n\nTypical press delay: ${s.median_press_lag_ms} ms\nTypical release delay: ${s.median_release_lag_ms} ms\n(${s.clean_trials} of ${s.trials} trials used)\n\nSpace to run it again.`;
+  ov.classList.remove("hidden");
+  $("trial").textContent = "";
+  const body = { test: "reaction_v1", saved_at_local: new Date().toISOString(), user_agent: navigator.userAgent,
+                 stimulus: "random-dot camera motion; big: 3.0 u/s or 40 deg/s, small: 1.4 u/s or 18 deg/s",
+                 ...res, events };
+  try {
+    const r = await fetch("/api/reaction", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    if (!r.ok) throw new Error(await r.text());
+    $("status").textContent = "Saved."; $("status").classList.remove("warn");
+  } catch (e) { $("status").textContent = "SAVE FAILED: " + e.message + " (is serve.py running?)"; $("status").classList.add("warn"); }
+}
+
+function start() {
+  trials = makeTrials(); ti = -1; events = []; held.clear(); showKeys();
+  ov.classList.add("hidden"); $("status").textContent = "";
+  running = true; next(performance.now());
+}
+
+window.addEventListener("keydown", e => {
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (KEYS[e.code]) {
+    e.preventDefault();
+    if (!e.repeat && !held.has(e.code)) { held.add(e.code); if (running) events.push({ trial: ti, type: "down", key: e.code, t: e.timeStamp }); showKeys(); }
+    return;
+  }
+  if (e.code === "Space") { e.preventDefault(); if (!e.repeat && !running) start(); }
+}, { capture: true });
+window.addEventListener("keyup", e => {
+  if (KEYS[e.code]) {
+    e.preventDefault();
+    if (held.has(e.code)) { held.delete(e.code); if (running) events.push({ trial: ti, type: "up", key: e.code, t: e.timeStamp }); showKeys(); }
+  }
+}, { capture: true });
+window.addEventListener("blur", () => {
+  held.clear(); showKeys();
+  if (running) { running = false; ov.textContent = "Window lost focus - test stopped.\nSpace to start again."; ov.classList.remove("hidden"); }
+});
+
+ov.textContent = "Reaction test, about 2 minutes, 24 trials.\n\n" +
+  "The dots stand still, then move like the rover's camera (forward, backward, turn left, turn right; fast or slow), then stop.\n" +
+  "Hold the key you would use when labelling (W/S/A/D or the arrows) as soon as they start moving,\nand let go as soon as they stop.\n\n" +
+  "Press Space to start.";
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

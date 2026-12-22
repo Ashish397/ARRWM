@@ -1,0 +1,9 @@
+{
+ "windows": 386355,
+ "rides": 1258,
+ "gyro_windows": 208068,
+ "corr_pc1_gyro": -0.5208681725370182,
+ "corr_pc1_cmd": -0.5469116719003144,
+ "gyro_bias_degps": 2.7330000400543213,
+ "bias_windows": 51781
+}

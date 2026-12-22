@@ -1,0 +1,7 @@
+type,chunks,median_abs_turn,share_pct
+backward + turn,106,0.419,1.7
+backward only,37,0.029,0.6
+forward + turn,3046,0.292,49.1
+forward only,1067,0.051,17.2
+still,1597,0.002,25.8
+turn only,347,0.5,5.6

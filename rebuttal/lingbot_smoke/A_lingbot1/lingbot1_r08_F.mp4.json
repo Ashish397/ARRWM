@@ -1,0 +1,26 @@
+{
+ "model": "LingBot-World-Base-Cam (v1, i2v-A14B)",
+ "window": "r08",
+ "direction": "F",
+ "action_string": "w-101",
+ "frames": 101,
+ "context_frames": 1,
+ "fps": 16,
+ "resolution": [
+  832,
+  464
+ ],
+ "gen_seconds": 104.71951866149902,
+ "sample_steps": 20,
+ "shift": 10.0,
+ "guide_scale": [
+  5.0,
+  5.0
+ ],
+ "seed": 42,
+ "move_speed_per_frame": 0.05,
+ "yaw_deg_per_frame": 2.0,
+ "seed_image": "/projects/u6ye/baselines_rebuttal/lingbot/seed65/seed65_r08_f0.png",
+ "seed_sha256": "d27eb2e5289c7fe969ff70cbfae42cacad65b3863b36ac605e91300a7161246d",
+ "caption": "A first-person view from a small delivery robot driving on a sidewalk street in a residential area, houses and parked cars, daytime."
+}

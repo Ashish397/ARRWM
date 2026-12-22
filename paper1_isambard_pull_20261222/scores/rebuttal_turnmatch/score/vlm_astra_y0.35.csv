@@ -1,0 +1,6 @@
+scene,model,p_style,p_novel,p_uncanny
+r01_FR,astra,0.0601,1.0,0.7773
+r01_R,astra,0.0,0.6211,0.0012
+r07_R,astra,0.0,1.0,0.0
+r16_R,astra,0.0,0.0293,0.0
+r23_R,astra,1.0,0.7773,1.0

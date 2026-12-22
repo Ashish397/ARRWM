@@ -36,18 +36,50 @@ sys.path.insert(0, str(QUALITY))
 WINDOW_SECONDS = 6
 DEFAULT_WINDOWS = (0, 6, 12, 18, 24)
 
-# Agents, vehicles, animals, and conspicuous carried/sports objects.  This is
-# an audit recall set, not a claim that every newborn detection is conjured.
-# In particular, ``person`` is intentionally present: excluding it caused the
-# visible FrodoBots-u31/minWM false negative that motivated this audit.
-SALIENT_MOBILE_CLASSES = frozenset({
-    "person", "bicycle", "car", "motorcycle", "airplane", "bus", "train",
-    "truck", "boat", "bird", "cat", "dog", "horse", "sheep", "cow",
-    "elephant", "bear", "zebra", "giraffe", "backpack", "umbrella",
-    "handbag", "suitcase", "skis", "snowboard", "sports ball", "kite",
-    "baseball bat", "baseball glove", "skateboard", "surfboard",
-    "tennis racket",
-})
+# Exact ``id2label`` values shipped by PekingU/rtdetr_r50vd.  This audit is a
+# recall queue, so it tracks all 80 COCO categories instead of guessing which
+# categories a generator may conjure.  Keep the checkpoint's spellings
+# (notably ``motorbike``, ``aeroplane``, ``sofa``, ``pottedplant``,
+# ``diningtable``, and ``tvmonitor``): using torchvision aliases silently
+# excludes those RT-DETR detections from ``popin_detect.track``.
+#
+# COCO/RT-DETR has a ``person`` category but no hand, limb, or body-part
+# category.  Hands are therefore covered by the independent, full-window Qwen
+# triage in ``panel32_conjuration_v2_full_window_triage.py`` and human review;
+# this constant must never be described as a hand detector.
+RTDETR_COCO_LABELS = (
+    "person", "bicycle", "car", "motorbike", "aeroplane", "bus", "train",
+    "truck", "boat", "traffic light", "fire hydrant", "stop sign",
+    "parking meter", "bench", "bird", "cat", "dog", "horse", "sheep",
+    "cow", "elephant", "bear", "zebra", "giraffe", "backpack", "umbrella",
+    "handbag", "tie", "suitcase", "frisbee", "skis", "snowboard",
+    "sports ball", "kite", "baseball bat", "baseball glove", "skateboard",
+    "surfboard", "tennis racket", "bottle", "wine glass", "cup", "fork",
+    "knife", "spoon", "bowl", "banana", "apple", "sandwich", "orange",
+    "broccoli", "carrot", "hot dog", "pizza", "donut", "cake", "chair",
+    "sofa", "pottedplant", "bed", "diningtable", "toilet", "tvmonitor",
+    "laptop", "mouse", "remote", "keyboard", "cell phone", "microwave",
+    "oven", "toaster", "sink", "refrigerator", "book", "clock", "vase",
+    "scissors", "teddy bear", "hair drier", "toothbrush",
+)
+RTDETR_COCO_CLASSES = frozenset(RTDETR_COCO_LABELS)
+if len(RTDETR_COCO_LABELS) != 80 or len(RTDETR_COCO_CLASSES) != 80:
+    raise RuntimeError("RT-DETR COCO label contract must contain exactly 80 unique labels")
+
+
+def validate_rtdetr_id2label(id2label: dict[Any, Any]) -> None:
+    """Fail closed if the loaded detector does not expose the locked labels."""
+    try:
+        ordered = tuple(str(id2label[index]) for index in range(80))
+    except (KeyError, TypeError):
+        try:
+            ordered = tuple(str(id2label[str(index)]) for index in range(80))
+        except (KeyError, TypeError) as exc:
+            raise AuditError("RT-DETR id2label is not the expected 0..79 mapping") from exc
+    if len(id2label) != 80 or ordered != RTDETR_COCO_LABELS:
+        raise AuditError(
+            "loaded RT-DETR id2label differs from the locked 80-class COCO mapping"
+        )
 
 
 class AuditError(RuntimeError):
@@ -155,7 +187,7 @@ def cheap_gate(track: dict[str, Any], n: int, width: int, height: int,
     area = (box[2] - box[0]) * (box[3] - box[1]) / (width * height)
     cx = detector.cen(box)[0] / width
     gates = {
-        "salient_class": track["cls"] in SALIENT_MOBILE_CLASSES,
+        "rtdetr_coco_class": track["cls"] in RTDETR_COCO_CLASSES,
         "born_during_window": track["birth"] >= ctx,
         "peak_confidence": track["peak"] >= detector.HI,
         "minimum_birth_area": area >= detector.MIN_AREA,
@@ -290,7 +322,7 @@ def reusable_record(target: Path, *, scene: str, model: str, digest: str,
         or record.get("scene") != scene
         or record.get("model") != model
         or record.get("video_sha256") != digest
-        or record.get("salient_classes") != sorted(SALIENT_MOBILE_CLASSES)
+        or record.get("rtdetr_coco_labels") != list(RTDETR_COCO_LABELS)
         or [row.get("window_start_s") for row in record.get("windows", [])]
            != list(windows)
     ):
@@ -348,7 +380,7 @@ def main() -> None:
         "window_evaluations": len(work) * len(windows),
         "required_decoded_frames": int(required_frames),
         "shard_index": args.shard_index, "shard_count": args.shard_count,
-        "salient_classes": sorted(SALIENT_MOBILE_CLASSES),
+        "rtdetr_coco_labels": list(RTDETR_COCO_LABELS),
         "output": str(output),
     }
     print(json.dumps(plan, indent=2), flush=True)
@@ -359,7 +391,10 @@ def main() -> None:
     import popin_backends as backends  # type: ignore
     import popin_detect as detector  # type: ignore
 
-    detector.KEEP = set(detector.KEEP) | set(SALIENT_MOBILE_CLASSES)
+    from transformers import AutoConfig
+    config = AutoConfig.from_pretrained("PekingU/rtdetr_r50vd")
+    validate_rtdetr_id2label(config.id2label)
+    detector.KEEP = set(RTDETR_COCO_CLASSES)
     dense, crop = backends.build("rtdetr")
     detector.set_detector(crop)
     output.mkdir(parents=True, exist_ok=True)
@@ -407,7 +442,7 @@ def main() -> None:
                 "video_path": str(path), "video_sha256": digest,
                 "fps": float(row.fps), "context_frames": int(row.context_frames),
                 "decoded_prefix_frames": len(video), "windows": window_rows,
-                "salient_classes": sorted(SALIENT_MOBILE_CLASSES),
+                "rtdetr_coco_labels": list(RTDETR_COCO_LABELS),
             }
             for window in window_rows:
                 for index, candidate in enumerate(window["candidates"]):

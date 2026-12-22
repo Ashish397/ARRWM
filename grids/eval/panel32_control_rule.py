@@ -1,10 +1,9 @@
 """Auditable control-decision rules for the nine-command Panel32 fleet.
 
-The motion reader produces an independent native decision for each rollout.
-Diagonal commands additionally depend on their two cardinal constituents: a
-rollout commanded ``FR`` cannot be credited with control unless the matched
-``F`` and ``R`` rollouts for the same context, model, and time window also
-pass.  No-op retains its separate motion-magnitude rule.
+The module retains the archived ORB/cardinal-preconditioned rule so historical
+artifacts remain reproducible.  New paper results use the independent vector
+rule: angular and magnitude tests are applied directly to each directional
+rollout, while no-op has its own magnitude decision.
 """
 
 from __future__ import annotations

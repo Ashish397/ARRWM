@@ -1,0 +1,26 @@
+ 75 Stockholm  ride_23278_20240322054850 ok {'Perth': 3, 'Wellington': 12, 'Madrid': 1, 'Stockholm': 4, 'Rome': 2, 'Auckland': 0}
+101 Perth      ride_17773_20240202045119 ok {'Perth': 4, 'Wellington': 12, 'Madrid': 1, 'Stockholm': 4, 'Rome': 2, 'Auckland': 0}
+102 Madrid     ride_37345_20240429083356 face {'Perth': 4, 'Wellington': 12, 'Madrid': 1, 'Stockholm': 4, 'Rome': 2, 'Auckland': 0}
+103 Madrid     ride_20874_20240311195643 face {'Perth': 4, 'Wellington': 12, 'Madrid': 1, 'Stockholm': 4, 'Rome': 2, 'Auckland': 0}
+104 Perth      ride_17379_20240127035735 face {'Perth': 4, 'Wellington': 12, 'Madrid': 1, 'Stockholm': 4, 'Rome': 2, 'Auckland': 0}
+106 Madrid     ride_37376_20240429104339 face {'Perth': 4, 'Wellington': 12, 'Madrid': 1, 'Stockholm': 4, 'Rome': 2, 'Auckland': 0}
+105 Perth      ride_21881_20240316074321 face {'Perth': 4, 'Wellington': 12, 'Madrid': 1, 'Stockholm': 4, 'Rome': 2, 'Auckland': 0}
+107 Perth      ride_36245_20240426075552 face {'Perth': 4, 'Wellington': 12, 'Madrid': 1, 'Stockholm': 4, 'Rome': 2, 'Auckland': 0}
+109 Madrid     ride_35252_20240424073442 face {'Perth': 4, 'Wellington': 12, 'Madrid': 1, 'Stockholm': 4, 'Rome': 2, 'Auckland': 0}
+108 Madrid     ride_32769_20240419085357 face {'Perth': 4, 'Wellington': 12, 'Madrid': 1, 'Stockholm': 4, 'Rome': 2, 'Auckland': 0}
+110 Stockholm  ride_36252_20240426080545 face {'Perth': 4, 'Wellington': 12, 'Madrid': 1, 'Stockholm': 4, 'Rome': 2, 'Auckland': 0}
+111 Madrid     ride_34257_20240422112340 face {'Perth': 4, 'Wellington': 12, 'Madrid': 1, 'Stockholm': 4, 'Rome': 2, 'Auckland': 0}
+112 Rome       ride_29785_20240411092748 face {'Perth': 4, 'Wellington': 12, 'Madrid': 1, 'Stockholm': 4, 'Rome': 2, 'Auckland': 0}
+113 Madrid     ride_38602_20240501122152 face {'Perth': 4, 'Wellington': 12, 'Madrid': 1, 'Stockholm': 4, 'Rome': 2, 'Auckland': 0}
+114 Madrid     ride_37351_20240429085813 face {'Perth': 4, 'Wellington': 12, 'Madrid': 1, 'Stockholm': 4, 'Rome': 2, 'Auckland': 0}
+116 Rome       ride_29810_20240411110102 face {'Perth': 4, 'Wellington': 12, 'Madrid': 1, 'Stockholm': 4, 'Rome': 2, 'Auckland': 0}
+117 Madrid     ride_38551_20240501093431 face {'Perth': 4, 'Wellington': 12, 'Madrid': 1, 'Stockholm': 4, 'Rome': 2, 'Auckland': 0}
+115 Stockholm  ride_23426_20240322140445 ok {'Perth': 4, 'Wellington': 12, 'Madrid': 1, 'Stockholm': 5, 'Rome': 2, 'Auckland': 0}
+118 Wellington ride_37235_20240429033047 face {'Perth': 4, 'Wellington': 12, 'Madrid': 1, 'Stockholm': 5, 'Rome': 2, 'Auckland': 0}
+120 Perth      ride_18965_20240223042406 face {'Perth': 4, 'Wellington': 12, 'Madrid': 1, 'Stockholm': 5, 'Rome': 2, 'Auckland': 0}
+121 Madrid     ride_32311_20240418110426 face {'Perth': 4, 'Wellington': 12, 'Madrid': 1, 'Stockholm': 5, 'Rome': 2, 'Auckland': 0}
+122 Rome       ride_29813_20240411111728 face {'Perth': 4, 'Wellington': 12, 'Madrid': 1, 'Stockholm': 5, 'Rome': 2, 'Auckland': 0}
+123 Madrid     ride_32296_20240418103858 face {'Perth': 4, 'Wellington': 12, 'Madrid': 1, 'Stockholm': 5, 'Rome': 2, 'Auckland': 0}
+125 Perth      ride_18233_20240211055801 face {'Perth': 4, 'Wellington': 12, 'Madrid': 1, 'Stockholm': 5, 'Rome': 2, 'Auckland': 0}
+127 Stockholm  ride_23323_20240322090318 face {'Perth': 4, 'Wellington': 12, 'Madrid': 1, 'Stockholm': 5, 'Rome': 2, 'Auckland': 0}
+128 Madrid     ride_38600_20240501121014 face {'Perth': 4, 'Wellington': 12, 'Madrid': 1, 'Stockholm': 5, 'Rome': 2, 'Auckland': 0}

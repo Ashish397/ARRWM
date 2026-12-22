@@ -1,0 +1,6 @@
+model,n,pca,flow,pose,pose_n,near_static,missing_flow,missing_pose_row
+ours_pca8,240,98.8,98.3,97.9,240,1,0,0
+astra (matched),240,50.8,50.4,49.8,205,47,0,0
+"astra (matched, left re-cal)",240,55.8,54.2,54.3,208,35,0,0
+matrixgame3 (matched),240,67.5,72.1,73.8,229,60,0,0
+"matrixgame3 (matched, left re-cal)",240,82.1,83.8,83.3,228,38,0,0

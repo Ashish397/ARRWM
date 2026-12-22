@@ -31,7 +31,9 @@
 
 set -euo pipefail
 
-cd /scratch/u6qf/as1748.u6qf/ARRWM_straggler/ARRWM
+: "${PHASE3_CODE_ROOT:=/scratch/u6qf/as1748.u6qf/ARRWM_straggler/ARRWM}"
+: "${PHASE3_LOG_ROOT:=${PHASE3_CODE_ROOT}/logs}"
+cd "$PHASE3_CODE_ROOT"
 
 : "${PHASE3_AXIS:?set PHASE3_AXIS=base|base_v2|base_v3|base_v3b|base_v3c|base_stabilized|no_gan|no_commit|no_aux|no_action_critic|no_stat_anchor}"
 SMOKE_MODE="${PHASE3_SMOKE:-0}"
@@ -57,11 +59,11 @@ if [ "${PHASE3_PRINT_ONLY:-0}" != "1" ]; then
   fi
 fi
 
-SRC=sbatch/carncommit_long.sbatch
-BUNDLE=/scratch/u6qf/as1748.u6qf/ARRWM_straggler/ARRWM_data/gan_aligned_discrimination/surrogate_field_2708/local_vjp_granular_audit_r0_h6158256/exact_residual_ladder_2808/decoder_shaped_all_residual_seed0.pt
+SRC=${PHASE3_SOURCE_LAUNCHER:-sbatch/carncommit_long.sbatch}
+BUNDLE=${PHASE3_BUNDLE:-/scratch/u6qf/as1748.u6qf/ARRWM_straggler/ARRWM_data/gan_aligned_discrimination/surrogate_field_2708/local_vjp_granular_audit_r0_h6158256/exact_residual_ladder_2808/decoder_shaped_all_residual_seed0.pt}
 EXPECTED_BUNDLE_SHA=de82ec3211ec408f34cca883be53c15d835e19d5a3860a0b7fe8840dad450357
 EXPECTED_EXACT_STAGES=1,2,3,5,6,7,9,10,11,13,14,15
-ARRWM_PYTHON=/scratch/u6qf/as1748.u6qf/ARRWM_straggler/miniforge3/envs/arrwm/bin/python3.10
+ARRWM_PYTHON=${PHASE3_PYTHON:-/scratch/u6qf/as1748.u6qf/ARRWM_straggler/miniforge3/envs/arrwm/bin/python3.10}
 
 [ -f "$SRC" ] || {
   echo "[P3-ROLL-4N] missing source launcher: $SRC" >&2
@@ -290,7 +292,7 @@ else
   # missing-checkpoint guard below still reports a concrete path and exit 6.
   PARENT_CKPT=""
   for _cand in $(printf '%s' "$PHASE3_PARENT_JOB" | tr ',' ' '); do
-    _cand_ckpt="/scratch/u6qf/as1748.u6qf/ARRWM_straggler/ARRWM/logs/dmd10k_${PARENT_DARM}/dmd10k_${PARENT_DARM}_j${_cand}/phase1_step${PARENT_STEP_PADDED}.pt"
+    _cand_ckpt="${PHASE3_LOG_ROOT}/dmd10k_${PARENT_DARM}/dmd10k_${PARENT_DARM}_j${_cand}/phase1_step${PARENT_STEP_PADDED}.pt"
     if [ -z "$PARENT_CKPT" ]; then
       PARENT_CKPT="$_cand_ckpt"
       PARENT_JOB_SELECTED="$_cand"
@@ -342,7 +344,7 @@ if [ "$SMOKE_MODE" != "1" ] && [ ! -f "$PARENT_CKPT" ]; then
 fi
 
 if [ "$SMOKE_MODE" != "1" ]; then
-  ROLL_LOGDIR="/scratch/u6qf/as1748.u6qf/ARRWM_straggler/ARRWM/logs/dmd10k_${DARM}"
+  ROLL_LOGDIR="${PHASE3_LOG_ROOT}/dmd10k_${DARM}"
   ROLL_RUN="dmd10k_${DARM}_j${SLURM_JOB_ID}"
   ROLL_RUN_DIR="$ROLL_LOGDIR/$ROLL_RUN"
   RESUME_LINK="$ROLL_RUN_DIR/phase1_step${PARENT_STEP_PADDED}.pt"

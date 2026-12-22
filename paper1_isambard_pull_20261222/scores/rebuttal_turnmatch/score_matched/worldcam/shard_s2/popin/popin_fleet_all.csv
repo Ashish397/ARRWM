@@ -1,0 +1,49 @@
+uid,model,scene,n,fps,ctx,flag,n_events,score,cls,birth,birth_s,branch,onset,zprobe,bncc,box
+worldcam_r16_BL,worldcam,r16_BL,241,30.0,65,0,0,,,,,,,,,
+worldcam_r16_BR,worldcam,r16_BR,241,30.0,65,0,0,,,,,,,,,
+worldcam_r16_FL,worldcam,r16_FL,241,30.0,65,0,0,,,,,,,,,
+worldcam_r16_FR,worldcam,r16_FR,241,30.0,65,0,0,,,,,,,,,
+worldcam_r16_L,worldcam,r16_L,241,30.0,65,0,0,,,,,,,,,
+worldcam_r16_R,worldcam,r16_R,241,30.0,65,0,0,,,,,,,,,
+worldcam_r17_BL,worldcam,r17_BL,241,30.0,65,0,0,,,,,,,,,
+worldcam_r17_BR,worldcam,r17_BR,241,30.0,65,0,0,,,,,,,,,
+worldcam_r17_FL,worldcam,r17_FL,241,30.0,65,0,0,,,,,,,,,
+worldcam_r17_FR,worldcam,r17_FR,241,30.0,65,0,0,,,,,,,,,
+worldcam_r17_L,worldcam,r17_L,241,30.0,65,0,0,,,,,,,,,
+worldcam_r17_R,worldcam,r17_R,241,30.0,65,0,0,,,,,,,,,
+worldcam_r18_BL,worldcam,r18_BL,241,30.0,65,0,0,-0.44,truck,78.0,0.43,A,5.23,0.72,0.62,"[444.4, 258.6, 485.7, 289.0]"
+worldcam_r18_BR,worldcam,r18_BR,241,30.0,65,0,0,,,,,,,,,
+worldcam_r18_FL,worldcam,r18_FL,241,30.0,65,0,0,,,,,,,,,
+worldcam_r18_FR,worldcam,r18_FR,241,30.0,65,0,0,,,,,,,,,
+worldcam_r18_L,worldcam,r18_L,241,30.0,65,0,0,-0.52,car,167.0,3.4,A,2.39,0.74,0.94,"[443.8, 256.5, 499.2, 284.3]"
+worldcam_r18_R,worldcam,r18_R,241,30.0,65,0,0,,,,,,,,,
+worldcam_r19_BL,worldcam,r19_BL,241,30.0,65,0,0,,,,,,,,,
+worldcam_r19_BR,worldcam,r19_BR,241,30.0,65,0,0,,,,,,,,,
+worldcam_r19_FL,worldcam,r19_FL,241,30.0,65,0,0,,,,,,,,,
+worldcam_r19_FR,worldcam,r19_FR,241,30.0,65,0,0,,,,,,,,,
+worldcam_r19_L,worldcam,r19_L,241,30.0,65,0,0,,,,,,,,,
+worldcam_r19_R,worldcam,r19_R,241,30.0,65,0,0,,,,,,,,,
+worldcam_r20_BL,worldcam,r20_BL,241,30.0,65,0,0,,,,,,,,,
+worldcam_r20_BR,worldcam,r20_BR,241,30.0,65,0,0,,,,,,,,,
+worldcam_r20_FL,worldcam,r20_FL,241,30.0,65,0,0,-0.89,suitcase,189.0,4.13,A,0.57,0.94,0.9,"[481.4, 286.6, 607.6, 479.8]"
+worldcam_r20_FR,worldcam,r20_FR,241,30.0,65,0,0,,,,,,,,,
+worldcam_r20_L,worldcam,r20_L,241,30.0,65,1,1,0.15,car,106.0,1.37,A,6.22,0.19,0.55,"[141.2, 239.9, 181.7, 261.2]"
+worldcam_r20_R,worldcam,r20_R,241,30.0,65,0,0,,,,,,,,,
+worldcam_r21_BL,worldcam,r21_BL,241,30.0,65,0,0,-0.97,car,147.0,2.73,A,0.16,0.44,1.0,"[361.5, 157.6, 663.0, 304.5]"
+worldcam_r21_BR,worldcam,r21_BR,241,30.0,65,0,0,,,,,,,,,
+worldcam_r21_FL,worldcam,r21_FL,241,30.0,65,0,0,,,,,,,,,
+worldcam_r21_FR,worldcam,r21_FR,241,30.0,65,0,0,,,,,,,,,
+worldcam_r21_L,worldcam,r21_L,241,30.0,65,0,0,,,,,,,,,
+worldcam_r21_R,worldcam,r21_R,241,30.0,65,0,0,,,,,,,,,
+worldcam_r22_BL,worldcam,r22_BL,241,30.0,65,0,0,-0.89,truck,67.0,0.07,A,0.56,0.18,0.8,"[139.9, 167.9, 265.9, 302.0]"
+worldcam_r22_BR,worldcam,r22_BR,241,30.0,65,0,0,,,,,,,,,
+worldcam_r22_FL,worldcam,r22_FL,241,30.0,65,0,0,,,,,,,,,
+worldcam_r22_FR,worldcam,r22_FR,241,30.0,65,0,0,-0.58,car,75.0,0.33,A,2.22,0.79,0.69,"[425.0, 226.6, 493.7, 289.5]"
+worldcam_r22_L,worldcam,r22_L,241,30.0,65,0,0,-0.69,truck,73.0,0.27,A,1.55,0.29,0.98,"[142.1, 169.9, 266.7, 303.1]"
+worldcam_r22_R,worldcam,r22_R,241,30.0,65,0,0,,,,,,,,,
+worldcam_r23_BL,worldcam,r23_BL,241,30.0,65,0,0,,,,,,,,,
+worldcam_r23_BR,worldcam,r23_BR,241,30.0,65,0,0,,,,,,,,,
+worldcam_r23_FL,worldcam,r23_FL,241,30.0,65,0,0,,,,,,,,,
+worldcam_r23_FR,worldcam,r23_FR,241,30.0,65,0,0,,,,,,,,,
+worldcam_r23_L,worldcam,r23_L,241,30.0,65,0,0,,,,,,,,,
+worldcam_r23_R,worldcam,r23_R,241,30.0,65,0,0,,,,,,,,,

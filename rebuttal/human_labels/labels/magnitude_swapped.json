@@ -1,0 +1,26 @@
+{
+ "clips": [
+  "clip_001",
+  "clip_002",
+  "clip_003",
+  "clip_004",
+  "clip_005",
+  "clip_006",
+  "clip_007",
+  "clip_008",
+  "clip_009",
+  "clip_010",
+  "clip_011",
+  "clip_012",
+  "clip_013",
+  "clip_014",
+  "clip_015",
+  "clip_016",
+  "clip_017",
+  "clip_018",
+  "clip_019",
+  "clip_020"
+ ],
+ "note": "2026-10-25: for these clips the labeller used W/A/S/D for SMALL and the arrows for BIG (the reverse of the page's rule). Directions are correct. Analysis swaps |value| 1 <-> 2 per axis; big and small keys were held together on the same axis in 0.1% of samples, so the chunk-level swap is exact to that level.",
+ "applied_to_files": true
+}

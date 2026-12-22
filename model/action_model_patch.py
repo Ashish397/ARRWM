@@ -350,13 +350,26 @@ def _patch_bidirectional_self_attn_for_action(attn) -> None:
         # TF causal block_mask path was deliberately removed (it was
         # over-constraining clean→noisy info flow vs the actual v14
         # training contract).
-        x_out = flash_attention(
-            q=rq.type_as(v),
-            k=rk.type_as(v),
-            v=v,
-            k_lens=seq_lens,
-            window_size=self_attn.window_size,
-        )
+        if tf_off > 0:
+            # Dec-10 (user: "use the teacher the way Action Forcing designed it"): the v14e teacher was trained ONLY
+            # with CausalWanModel's block-causal teacher-forcing mask (clean attends to preceding clean; noisy block i
+            # attends to itself + clean blocks [0, i + context_shift)). Reproduce exactly that mask here, on the
+            # valid [clean | noisy] tokens, instead of full bidirectional attention. Padding tail -> zeros.
+            x_valid = _tf_causal_flex_attention(
+                self_attn, rq[:, :valid_len], rk[:, :valid_len], v[:, :valid_len],
+                f_clean=f_clean, f_noisy=f_noisy, frame_seq=frame_seq,
+            )
+            if s > valid_len:
+                x_valid = torch.cat([x_valid, x_valid.new_zeros(b, s - valid_len, n, d)], dim=1)
+            x_out = x_valid
+        else:
+            x_out = flash_attention(
+                q=rq.type_as(v),
+                k=rk.type_as(v),
+                v=v,
+                k_lens=seq_lens,
+                window_size=self_attn.window_size,
+            )
         x_out = x_out.flatten(2)
         x_out = self_attn.o(x_out)
         return x_out
@@ -369,6 +382,38 @@ def _patch_bidirectional_self_attn_for_action(attn) -> None:
 # field falls back to. These are exactly the defaults ``forward_with_action``
 # itself uses when it reads them, so save/restore round-trips a module that
 # never had them set.
+_TF_CAUSAL_MASK_CACHE: dict = {}
+
+
+def _tf_causal_flex_attention(self_attn, rq, rk, v, *, f_clean, f_noisy, frame_seq):
+    """Dec-10: flex attention under v14e's own teacher-forcing mask (CausalWanModel._prepare_teacher_forcing_mask,
+    causal=True), padded to a multiple of 128 exactly as CausalWanSelfAttention does. Inputs [B, L, H, D] (RoPE'd,
+    L = (f_clean + f_noisy) * frame_seq); returns [B, L, H, D]. Mask geometry is cached per device/shape."""
+    nfb = int(getattr(self_attn, "tf_mask_nfb", 3))
+    cs = int(getattr(self_attn, "tf_mask_context_shift", 1))
+    key = (str(rq.device), int(f_clean), int(f_noisy), int(frame_seq), nfb, cs)
+    bm = _TF_CAUSAL_MASK_CACHE.get(key)
+    if bm is None:
+        bm = CausalWanModel._prepare_teacher_forcing_mask(
+            rq.device, num_frames=int(f_clean), frame_seqlen=int(frame_seq), num_frame_per_block=nfb,
+            context_shift=cs, causal=True, num_noisy_frames=int(f_noisy),
+        )
+        _TF_CAUSAL_MASK_CACHE[key] = bm
+    L = int(rq.shape[1])
+    if L != (int(f_clean) + int(f_noisy)) * int(frame_seq):
+        raise RuntimeError(f"tf causal mask: token count {L} != (clean {f_clean} + noisy {f_noisy}) x {frame_seq}")
+    pad = math.ceil(L / 128) * 128 - L
+
+    def _p(t):
+        t = t.type_as(v)
+        return torch.cat([t, t.new_zeros(t.shape[0], pad, t.shape[2], t.shape[3])], dim=1) if pad else t
+
+    out = _flex_attention_compiled(
+        query=_p(rq).transpose(2, 1), key=_p(rk).transpose(2, 1), value=_p(v).transpose(2, 1), block_mask=bm,
+    )
+    return out[:, :, :L].transpose(2, 1)
+
+
 _TF_ATTN_STATE_DEFAULTS = (
     ("action_tokens_per_frame", 0),
     ("tf_rope_offset", 0),

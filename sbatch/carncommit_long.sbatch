@@ -159,7 +159,16 @@
 #SBATCH --output=/scratch/u6ex/as1748.u6ex/ARRWM/logs/%x_%j.out
 #SBATCH --error=/scratch/u6ex/as1748.u6ex/ARRWM/logs/%x_%j.err
 set -e -o pipefail
-cd /scratch/u6ex/as1748.u6ex/ARRWM
+: "${ARRWM_CODE_ROOT:=/scratch/u6ex/as1748.u6ex/ARRWM}"
+: "${ARRWM_LOG_ROOT:=${ARRWM_CODE_ROOT}/logs}"
+: "${ARRWM_CONDA_ACTIVATE:=/scratch/u6ex/as1748.u6ex/miniforge3/bin/activate}"
+: "${ARRWM_CONDA_ENV:=arrwm}"
+: "${ARRWM_HF_CACHE:=/scratch/u6ex/as1748.u6ex/frodobots/hf_cache}"
+: "${ARRWM_DMD_MANIFEST:=${ARRWM_CODE_ROOT}/analysis/.dmd_weunz_manifest_min69.pt}"
+: "${ARRWM_ENCODED_ROOT:=/projects/u6ex/fbots/frodobots_encoded_weunz}"
+: "${ARRWM_HOLDOUT_ROOT:=/projects/u6ex/fbots/frodobots_encoded_weu_holdout}"
+: "${ARRWM_TEACHER_CKPT:=${ARRWM_LOG_ROOT}/v14e_pca8_raw/causal_lora_step0005000.pt}"
+cd "$ARRWM_CODE_ROOT"
 DARM=${DARM:-carncommit_long_on}
 ODE_CKPT=${ODE_CKPT:-/scratch/u6ex/as1748.u6ex/ARRWM/logs/ode14e_pilot/run3_flip2_rollkl10k/action_ode_step0000400.pt}
 # WALL-CLOCK ARITHMETIC (2-node holder, measured on the CARN arms this is
@@ -171,16 +180,16 @@ ODE_CKPT=${ODE_CKPT:-/scratch/u6ex/as1748.u6ex/ARRWM/logs/ode14e_pilot/run3_flip
 MAXSTEPS=${MAXSTEPS:-200}
 DEXTRA=${DEXTRA:-}
 CONFIG=configs/action_forcing_phase3_dmd.yaml
-LOGDIR=/scratch/u6ex/as1748.u6ex/ARRWM/logs/dmd10k_${DARM}
+LOGDIR=${ARRWM_LOG_ROOT}/dmd10k_${DARM}
 WANDB_SAVE_DIR=wandb
-source /scratch/u6ex/as1748.u6ex/miniforge3/bin/activate
-conda activate arrwm
-CACHE_DIR='/scratch/u6ex/as1748.u6ex/frodobots/hf_cache'
+source "$ARRWM_CONDA_ACTIVATE"
+conda activate "$ARRWM_CONDA_ENV"
+CACHE_DIR=$ARRWM_HF_CACHE
 export HF_HOME=$CACHE_DIR HF_HUB_CACHE=$CACHE_DIR HUGGINGFACE_HUB_CACHE=$CACHE_DIR TRANSFORMERS_CACHE=$CACHE_DIR
 export ARRWM_ACTION_ENCODER=pca_raw
 export TMPDIR=/tmp
 unset LOCALDIR APPTAINER_CACHEDIR
-export ARRWM_MANIFEST_PICKLE=/scratch/u6ex/as1748.u6ex/ARRWM/analysis/.dmd_weunz_manifest_min69.pt
+export ARRWM_MANIFEST_PICKLE=$ARRWM_DMD_MANIFEST
 mkdir -p "$LOGDIR" logs
 MASTER_ADDR=${ARRWM_MASTER_ADDR:-$(scontrol show hostnames "$SLURM_JOB_NODELIST" | head -n1)}
 MASTER_PORT=${ARRWM_MASTER_PORT:-$((29500 + SLURM_JOB_ID % 16000))}
@@ -219,9 +228,9 @@ srun ${ARRWM_SRUN_ARGS:-} torchrun \
     checkpoint_interval=${CKPT_EVERY:-1000} \
     keep_last_n_checkpoints=4 \
     save_full_checkpoint=false \
-    encoded_root=/projects/u6ex/fbots/frodobots_encoded_weunz \
+    encoded_root=$ARRWM_ENCODED_ROOT \
     holdout_zarr_list=configs/holdout_rides.txt \
-    holdout_eval_root=/projects/u6ex/fbots/frodobots_encoded_weu_holdout \
+    holdout_eval_root=$ARRWM_HOLDOUT_ROOT \
     holdout_eval_mode=cycle \
     sample_7chunk_enabled=true \
     max_ride_frames=900 \
@@ -319,7 +328,7 @@ srun ${ARRWM_SRUN_ARGS:-} torchrun \
     fake_score_gradient_checkpointing=true \
     strict_ode_load=true \
     ode_generator_checkpoint=$ODE_CKPT \
-    v14_teacher_checkpoint=/scratch/u6ex/as1748.u6ex/ARRWM/logs/v14e_pca8_raw/causal_lora_step0005000.pt \
+    v14_teacher_checkpoint=$ARRWM_TEACHER_CKPT \
     student_phase_lora_enabled=false \
     forward_noiser_enabled=false \
     carn_recurse=false \
@@ -387,7 +396,7 @@ srun ${ARRWM_SRUN_ARGS:-} torchrun \
     ladd_fake_backbone_grad_scale=0.2 \
     action_critic_aux_enabled=true \
     action_critic_freeze=true \
-    action_critic_checkpoint=/scratch/u6ex/as1748.u6ex/ARRWM/logs/v14e_pca8_raw/causal_lora_step0005000.pt \
+    action_critic_checkpoint=$ARRWM_TEACHER_CKPT \
     action_critic_dims=[0,1] \
     action_teacher_mode=off \
     generator_action_z_guidance_weight=0.3 \

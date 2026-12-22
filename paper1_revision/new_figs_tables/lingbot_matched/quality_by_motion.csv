@@ -1,0 +1,46 @@
+model,bin,n,quality_fail
+abot,Q1 (least),28,60.7
+abot,Q2,19,36.8
+abot,Q3,36,77.8
+abot,Q4 (most),156,99.4
+abot,near-static,1,0.0
+astra,Q1 (least),64,78.1
+astra,Q2,95,61.1
+astra,Q3,45,75.6
+astra,Q4 (most),1,100.0
+astra,near-static,35,11.4
+lingbot2,Q1 (least),68,52.9
+lingbot2,Q2,45,64.4
+lingbot2,Q3,82,86.6
+lingbot2,Q4 (most),37,81.1
+lingbot2,near-static,8,62.5
+matrixgame,Q1 (least),37,91.9
+matrixgame,Q2,10,90.0
+matrixgame,Q3,106,99.1
+matrixgame,Q4 (most),87,100.0
+matrixgame3,Q1 (least),15,20.0
+matrixgame3,Q2,86,30.2
+matrixgame3,Q3,47,27.7
+matrixgame3,Q4 (most),54,53.7
+matrixgame3,near-static,38,5.3
+minwm,Q1 (least),45,24.4
+minwm,Q2,95,30.5
+minwm,Q3,47,14.9
+minwm,near-static,53,7.5
+ours_nocritic,Q1 (least),60,18.3
+ours_nocritic,Q2,10,60.0
+ours_nocritic,Q3,5,80.0
+ours_nocritic,near-static,165,10.9
+ours_pca8,Q1 (least),46,43.5
+ours_pca8,Q2,103,41.7
+ours_pca8,Q3,90,41.1
+ours_pca8,near-static,1,0.0
+worldcam,Q1 (least),186,57.5
+worldcam,Q2,26,96.2
+worldcam,Q3,1,100.0
+worldcam,near-static,27,22.2
+yume,Q1 (least),10,40.0
+yume,Q2,19,31.6
+yume,Q3,44,31.8
+yume,Q4 (most),164,75.0
+yume,near-static,3,0.0

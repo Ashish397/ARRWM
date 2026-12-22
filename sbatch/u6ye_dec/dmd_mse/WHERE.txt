@@ -1,0 +1,4 @@
+Record copy (2026-12-03) of the Dec-03 "DMD from the MSE ODE checkpoint" launchers.
+sbatch_dec/  -> Isambard /scratch/u6ye/as1748.u6ye/ARRWM/sbatch/dec/
+campaign/    -> Isambard /projects/u6ye/as1748.u6ye/iclr_dec/dmd_mse/
+See campaign/README.md. Nothing was submitted when these were written.

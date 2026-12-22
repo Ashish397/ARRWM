@@ -1,0 +1,6 @@
+19:11:39 130 Madrid     ride_20333_20240307083945 error {'Perth': 4, 'Wellington': 12, 'Madrid': 1, 'Stockholm': 5, 'Rome': 2, 'Auckland': 0}
+19:11:41 119 Wellington ride_31615_20240417001049 error {'Perth': 4, 'Wellington': 12, 'Madrid': 1, 'Stockholm': 5, 'Rome': 2, 'Auckland': 0}
+19:13:49 131 Madrid     ride_31807_20240417081702 error {'Perth': 4, 'Wellington': 12, 'Madrid': 1, 'Stockholm': 5, 'Rome': 2, 'Auckland': 0}
+19:13:51 124 Wellington ride_35032_20240423230017 error {'Perth': 4, 'Wellington': 12, 'Madrid': 1, 'Stockholm': 5, 'Rome': 2, 'Auckland': 0}
+19:15:58 132 Madrid     ride_31819_20240417083925 error {'Perth': 4, 'Wellington': 12, 'Madrid': 1, 'Stockholm': 5, 'Rome': 2, 'Auckland': 0}
+19:16:01 126 Wellington ride_31572_20240416212106 error {'Perth': 4, 'Wellington': 12, 'Madrid': 1, 'Stockholm': 5, 'Rome': 2, 'Auckland': 0}

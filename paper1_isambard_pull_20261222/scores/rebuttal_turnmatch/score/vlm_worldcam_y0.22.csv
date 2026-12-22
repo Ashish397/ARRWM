@@ -1,0 +1,9 @@
+scene,model,p_style,p_novel,p_uncanny
+r01_FR,worldcam,1.0,0.0003,1.0
+r01_R,worldcam,0.7773,0.9062,0.014
+r07_FR,worldcam,1.0,0.0,0.0757
+r07_R,worldcam,1.0,0.9844,0.011
+r16_FR,worldcam,0.014,0.0952,0.0006
+r16_R,worldcam,0.011,0.2227,0.0003
+r23_FR,worldcam,1.0,0.9922,0.9062
+r23_R,worldcam,1.0,1.0,0.014

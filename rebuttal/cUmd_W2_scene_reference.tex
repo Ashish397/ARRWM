@@ -1,0 +1,12 @@
+We agree and ran this check on the existing frames. In the revised reference set, each model family has one seat: our seven variants count as one family and cannot vouch for each other. Sibling matches were common: 9.2\% of our Default rollouts (22 of 240) passed the scene check only through another variant of our model. The high-frequency (HF) degradation check uses a sibling-relative baseline with the same weakness, so we also report it with one seat per family. Legitimacy (\%) under PCA control, scored with a per-axis sign test (see our answer to W1):
+
+\begin{tabular}{lccc}
+\hline
+Reference set & Ours & Batch64 & minWM \\
+\hline
+Submitted & 69.6 & 60.4 & 47.9 \\
+Scene and HF: one seat & 55.0 & 54.2 & 45.4 \\
+\hline
+\end{tabular}
+
+The one-seat set lowers our lead over minWM from 21.7 points (95\% CI 6.7--36.7, 30-context cluster bootstrap) to 9.6 (CI $-$6.2--25.4), so under the fair references our model is ahead of minWM but not significantly.

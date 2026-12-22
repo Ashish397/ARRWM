@@ -1,0 +1,145 @@
+model,group,cmd,second,turn_toward,thr_toward
+minwm,diagonal,BL,1,0.087,0.08
+minwm,diagonal,BL,2,0.138,0.074
+minwm,diagonal,BL,3,0.145,0.048
+minwm,diagonal,BL,4,0.153,0.061
+minwm,diagonal,BR,1,0.075,0.072
+minwm,diagonal,BR,2,0.16,0.072
+minwm,diagonal,BR,3,0.12,0.081
+minwm,diagonal,BR,4,0.125,0.068
+minwm,diagonal,FL,1,0.035,0.073
+minwm,diagonal,FL,2,0.071,0.084
+minwm,diagonal,FL,3,0.125,0.065
+minwm,diagonal,FL,4,0.136,0.069
+minwm,diagonal,FR,1,0.034,0.039
+minwm,diagonal,FR,2,0.087,0.054
+minwm,diagonal,FR,3,0.087,0.079
+minwm,diagonal,FR,4,0.087,0.087
+minwm,pure turn,L,1,0.118,0.0
+minwm,pure turn,L,2,0.15,-0.0
+minwm,pure turn,L,3,0.148,-0.0
+minwm,pure turn,L,4,0.154,0.0
+minwm,pure turn,R,1,0.146,0.0
+minwm,pure turn,R,2,0.181,0.0
+minwm,pure turn,R,3,0.154,0.0
+minwm,pure turn,R,4,0.166,0.0
+ours_nocritic,diagonal,BL,1,0.0,-0.0
+ours_nocritic,diagonal,BL,2,0.0,-0.003
+ours_nocritic,diagonal,BL,3,0.0,-0.001
+ours_nocritic,diagonal,BL,4,-0.0,-0.011
+ours_nocritic,diagonal,BL,5,-0.0,-0.021
+ours_nocritic,diagonal,BL,6,0.002,-0.004
+ours_nocritic,diagonal,BR,1,-0.0,-0.0
+ours_nocritic,diagonal,BR,2,0.002,-0.015
+ours_nocritic,diagonal,BR,3,0.009,0.0
+ours_nocritic,diagonal,BR,4,0.023,-0.0
+ours_nocritic,diagonal,BR,5,0.017,-0.0
+ours_nocritic,diagonal,BR,6,0.001,-0.0
+ours_nocritic,diagonal,FL,1,0.002,0.0
+ours_nocritic,diagonal,FL,2,0.0,0.02
+ours_nocritic,diagonal,FL,3,0.001,0.028
+ours_nocritic,diagonal,FL,4,0.0,0.048
+ours_nocritic,diagonal,FL,5,0.004,0.07
+ours_nocritic,diagonal,FL,6,0.003,0.077
+ours_nocritic,diagonal,FR,1,-0.001,0.018
+ours_nocritic,diagonal,FR,2,0.006,0.044
+ours_nocritic,diagonal,FR,3,0.032,0.041
+ours_nocritic,diagonal,FR,4,0.003,0.048
+ours_nocritic,diagonal,FR,5,-0.001,0.051
+ours_nocritic,diagonal,FR,6,-0.001,0.046
+ours_nocritic,pure turn,L,1,0.0,0.0
+ours_nocritic,pure turn,L,2,0.0,0.0
+ours_nocritic,pure turn,L,3,0.0,0.0
+ours_nocritic,pure turn,L,4,-0.0,0.0
+ours_nocritic,pure turn,L,5,0.0,0.0
+ours_nocritic,pure turn,L,6,0.006,0.0
+ours_nocritic,pure turn,R,1,-0.0,0.0
+ours_nocritic,pure turn,R,2,0.0,0.0
+ours_nocritic,pure turn,R,3,0.0,-0.0
+ours_nocritic,pure turn,R,4,0.009,0.0
+ours_nocritic,pure turn,R,5,0.0,0.0
+ours_nocritic,pure turn,R,6,0.0,0.0
+ours_pca8,diagonal,BL,1,0.071,0.163
+ours_pca8,diagonal,BL,2,0.059,0.365
+ours_pca8,diagonal,BL,3,0.043,0.296
+ours_pca8,diagonal,BL,4,0.08,0.289
+ours_pca8,diagonal,BL,5,0.053,0.277
+ours_pca8,diagonal,BL,6,0.083,0.254
+ours_pca8,diagonal,BR,1,0.124,0.039
+ours_pca8,diagonal,BR,2,0.153,0.155
+ours_pca8,diagonal,BR,3,0.116,0.18
+ours_pca8,diagonal,BR,4,0.158,0.14
+ours_pca8,diagonal,BR,5,0.097,0.183
+ours_pca8,diagonal,BR,6,0.085,0.193
+ours_pca8,diagonal,FL,1,0.04,0.136
+ours_pca8,diagonal,FL,2,0.054,0.171
+ours_pca8,diagonal,FL,3,0.052,0.13
+ours_pca8,diagonal,FL,4,0.051,0.128
+ours_pca8,diagonal,FL,5,0.069,0.153
+ours_pca8,diagonal,FL,6,0.053,0.162
+ours_pca8,diagonal,FR,1,0.077,0.215
+ours_pca8,diagonal,FR,2,0.085,0.258
+ours_pca8,diagonal,FR,3,0.069,0.248
+ours_pca8,diagonal,FR,4,0.089,0.262
+ours_pca8,diagonal,FR,5,0.058,0.273
+ours_pca8,diagonal,FR,6,0.026,0.238
+ours_pca8,pure turn,L,1,0.144,-0.0
+ours_pca8,pure turn,L,2,0.18,0.0
+ours_pca8,pure turn,L,3,0.165,0.0
+ours_pca8,pure turn,L,4,0.198,0.0
+ours_pca8,pure turn,L,5,0.18,0.0
+ours_pca8,pure turn,L,6,0.166,0.0
+ours_pca8,pure turn,R,1,0.155,0.0
+ours_pca8,pure turn,R,2,0.201,0.0
+ours_pca8,pure turn,R,3,0.167,-0.0
+ours_pca8,pure turn,R,4,0.199,-0.0
+ours_pca8,pure turn,R,5,0.143,0.0
+ours_pca8,pure turn,R,6,0.116,0.0
+yume,diagonal,BL,1,0.241,0.012
+yume,diagonal,BL,2,0.229,-0.0
+yume,diagonal,BL,3,0.231,0.003
+yume,diagonal,BL,4,0.18,-0.078
+yume,diagonal,BL,5,0.2,-0.19
+yume,diagonal,BL,6,0.226,-0.078
+yume,diagonal,BL,7,0.21,-0.1
+yume,diagonal,BL,8,0.209,-0.126
+yume,diagonal,BR,1,0.23,0.001
+yume,diagonal,BR,2,0.278,-0.044
+yume,diagonal,BR,3,0.208,-0.088
+yume,diagonal,BR,4,0.258,-0.045
+yume,diagonal,BR,5,0.272,-0.031
+yume,diagonal,BR,6,0.267,-0.043
+yume,diagonal,BR,7,0.242,0.015
+yume,diagonal,BR,8,0.241,0.028
+yume,diagonal,FL,1,0.147,0.275
+yume,diagonal,FL,2,0.144,0.269
+yume,diagonal,FL,3,0.136,0.325
+yume,diagonal,FL,4,0.123,0.328
+yume,diagonal,FL,5,0.15,0.284
+yume,diagonal,FL,6,0.171,0.294
+yume,diagonal,FL,7,0.187,0.217
+yume,diagonal,FL,8,0.172,0.254
+yume,diagonal,FR,1,0.181,0.141
+yume,diagonal,FR,2,0.131,0.134
+yume,diagonal,FR,3,0.285,0.314
+yume,diagonal,FR,4,0.239,0.31
+yume,diagonal,FR,5,0.227,0.165
+yume,diagonal,FR,6,0.207,0.199
+yume,diagonal,FR,7,0.165,0.023
+yume,diagonal,FR,8,0.175,-0.092
+yume,pure turn,L,1,0.126,-0.0
+yume,pure turn,L,2,0.159,0.0
+yume,pure turn,L,3,0.159,-0.0
+yume,pure turn,L,4,0.169,-0.0
+yume,pure turn,L,5,0.181,-0.0
+yume,pure turn,L,6,0.221,0.0
+yume,pure turn,L,7,0.225,0.0
+yume,pure turn,L,8,0.328,-0.0
+yume,pure turn,R,1,0.14,0.0
+yume,pure turn,R,2,0.202,0.0
+yume,pure turn,R,3,0.18,-0.0
+yume,pure turn,R,4,0.167,-0.0
+yume,pure turn,R,5,0.151,-0.0
+yume,pure turn,R,6,0.123,-0.0
+yume,pure turn,R,7,0.161,-0.0
+yume,pure turn,R,8,0.171,0.0

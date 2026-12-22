@@ -1,0 +1,101 @@
+branch-B flags cleared: 9
+astra: 90 left clips scored; missing g0 0, yaw 0, n0 0
+matrixgame3: 90 left clips scored; missing g0 0, yaw 0, n0 0
+worldcam: 90 left clips scored; missing g0 0, yaw 0, n0 0
+left re-cal sets swapped in
+missing raw values per model: {'Ours': 0, 'Batch64': 0, 'minWM': 0, 'Yume': 0, 'WorldCam*': 0, 'LingBot v2': 0, 'Astra*': 0, 'ABot': 0, 'MG3*': 0, 'MG2': 0}
+submitted thresholds, submitted refs: {'Ours': np.float64(72.9), 'Batch64': np.float64(64.2), 'minWM': np.float64(60.8), 'Yume': np.float64(34.6), 'WorldCam*': np.float64(29.2), 'LingBot v2': np.float64(25.4), 'Astra*': np.float64(18.3), 'ABot': np.float64(15.0), 'MG3*': np.float64(55.0), 'MG2': np.float64(2.5)}
+submitted thresholds, one-seat refs: {'Ours': np.float64(57.5), 'Batch64': np.float64(57.5), 'minWM': np.float64(58.3), 'Yume': np.float64(32.5), 'WorldCam*': np.float64(27.9), 'LingBot v2': np.float64(22.1), 'Astra*': np.float64(17.9), 'ABot': np.float64(13.3), 'MG3*': np.float64(54.2), 'MG2': np.float64(2.1)}
+   refs    varied  factor  sty   unc  cons      B   inl  ours  minwm best_other  ours_rank           lead_minwm  min_lead_nonminwm
+    sub       sty   0.750 0.54 0.500 50.00 150.00 600.0  67.9   59.2 minWM 59.2          1   +8.8 [-5.4, +22.5]               14.2
+    sub       sty   0.875 0.63 0.500 50.00 150.00 600.0  71.2   60.0 minWM 60.0          1  +11.2 [-2.5, +25.4]               16.7
+    sub submitted   1.000 0.72 0.500 50.00 150.00 600.0  72.9   60.8 minWM 60.8          1  +12.1 [-1.7, +26.2]               17.9
+    sub       sty   1.125 0.81 0.500 50.00 150.00 600.0  73.8   61.3 minWM 61.3          1  +12.5 [-1.2, +26.7]               18.7
+    sub       sty   1.250 0.90 0.500 50.00 150.00 600.0  73.8   61.3 minWM 61.3          1  +12.5 [-1.7, +26.2]               18.7
+    sub       unc   0.750 0.72 0.375 50.00 150.00 600.0  71.2   60.8 minWM 60.8          1  +10.4 [-3.8, +24.2]               19.6
+    sub       unc   0.875 0.72 0.438 50.00 150.00 600.0  71.7   60.8 minWM 60.8          1  +10.8 [-3.3, +25.0]               17.5
+    sub       unc   1.125 0.72 0.562 50.00 150.00 600.0  72.9   60.8 minWM 60.8          1  +12.1 [-2.1, +25.8]               16.7
+    sub       unc   1.250 0.72 0.625 50.00 150.00 600.0  73.3   60.8 minWM 60.8          1  +12.5 [-2.1, +27.1]               16.7
+    sub      cons   0.750 0.72 0.500 37.50 150.00 600.0  73.3   60.8 minWM 60.8          1  +12.5 [-2.1, +26.7]               17.9
+    sub      cons   0.875 0.72 0.500 43.75 150.00 600.0  73.3   60.8 minWM 60.8          1  +12.5 [-2.1, +26.2]               17.9
+    sub      cons   1.125 0.72 0.500 56.25 150.00 600.0  72.5   60.0 minWM 60.0          1  +12.5 [-1.7, +26.3]               17.5
+    sub      cons   1.250 0.72 0.500 62.50 150.00 600.0  72.1   59.6 minWM 59.6          1  +12.5 [-1.7, +26.7]               17.5
+    sub         B   0.750 0.72 0.500 50.00 112.50 600.0  68.8   56.7 minWM 56.7          1  +12.1 [-1.7, +25.4]               15.4
+    sub         B   0.875 0.72 0.500 50.00 131.25 600.0  72.1   59.6 minWM 59.6          1  +12.5 [-1.7, +27.5]               18.3
+    sub         B   1.125 0.72 0.500 50.00 168.75 600.0  73.3   60.8 minWM 60.8          1  +12.5 [-1.2, +26.2]               17.1
+    sub         B   1.250 0.72 0.500 50.00 187.50 600.0  73.8   61.3 minWM 61.3          1  +12.5 [-0.8, +26.2]               17.1
+    sub       inl   0.750 0.72 0.500 50.00 150.00 450.0  69.2   41.7  MG3* 44.2          1 +27.5 [+11.2, +42.5]               25.0
+    sub       inl   0.875 0.72 0.500 50.00 150.00 525.0  71.2   52.1 minWM 52.1          1  +19.2 [+4.6, +33.8]               22.1
+    sub       inl   1.125 0.72 0.500 50.00 150.00 675.0  72.9   66.2 minWM 66.2          1   +6.7 [-6.2, +20.0]               11.7
+    sub       inl   1.250 0.72 0.500 50.00 150.00 750.0  72.9   72.5 minWM 72.5          1  +0.4 [-11.2, +11.2]                9.6
+    sub       ALL   0.750 0.90 0.625 37.50 187.50 750.0  75.4   73.3 minWM 73.3          1   +2.1 [-9.2, +13.3]                7.9
+    sub       ALL   0.875 0.81 0.562 43.75 168.75 675.0  74.6   66.7 minWM 66.7          1   +7.9 [-5.8, +20.4]               10.4
+    sub       ALL   1.000 0.72 0.500 50.00 150.00 600.0  72.9   60.8 minWM 60.8          1  +12.1 [-1.7, +26.7]               17.9
+    sub       ALL   1.125 0.63 0.438 56.25 131.25 525.0  67.1   50.4 minWM 50.4          1  +16.7 [+2.5, +31.2]               20.4
+    sub       ALL   1.250 0.54 0.375 62.50 112.50 450.0  57.9   36.2  MG3* 39.2          1  +21.7 [+6.7, +35.4]               18.8
+oneseat       sty   0.750 0.54 0.500 50.00 150.00 600.0  55.0   57.1 minWM 57.1          2  -2.1 [-15.4, +12.1]                1.7
+oneseat       sty   0.875 0.63 0.500 50.00 150.00 600.0  56.7   57.9 minWM 57.9          2  -1.2 [-15.0, +12.9]                2.9
+oneseat submitted   1.000 0.72 0.500 50.00 150.00 600.0  57.5   58.3 minWM 58.3          2  -0.8 [-15.8, +14.2]                3.3
+oneseat       sty   1.125 0.81 0.500 50.00 150.00 600.0  57.5   58.8 minWM 58.8          3  -1.2 [-15.8, +13.3]                3.3
+oneseat       sty   1.250 0.90 0.500 50.00 150.00 600.0  57.5   58.8 minWM 58.8          3  -1.2 [-16.7, +13.3]                3.3
+oneseat       unc   0.750 0.72 0.375 50.00 150.00 600.0  55.8   58.3 minWM 58.3          2  -2.5 [-17.1, +11.7]                5.0
+oneseat       unc   0.875 0.72 0.438 50.00 150.00 600.0  56.2   58.3 minWM 58.3          3  -2.1 [-16.7, +12.1]                2.9
+oneseat       unc   1.125 0.72 0.562 50.00 150.00 600.0  57.5   58.3 minWM 58.3          3  -0.8 [-14.6, +13.8]                2.1
+oneseat       unc   1.250 0.72 0.625 50.00 150.00 600.0  57.9   58.3 minWM 58.3          3  -0.4 [-14.6, +14.2]                2.1
+oneseat      cons   0.750 0.72 0.500 37.50 150.00 600.0  59.2   58.3 minWM 58.3          1  +0.8 [-12.9, +15.4]                4.6
+oneseat      cons   0.875 0.72 0.500 43.75 150.00 600.0  57.9   58.3 minWM 58.3          3  -0.4 [-14.2, +13.8]                3.3
+oneseat      cons   1.125 0.72 0.500 56.25 150.00 600.0  56.7   57.9 minWM 57.9          2  -1.2 [-15.8, +13.8]                2.5
+oneseat      cons   1.250 0.72 0.500 62.50 150.00 600.0  55.8   57.9 minWM 57.9          2  -2.1 [-17.1, +12.9]                2.1
+oneseat         B   0.750 0.72 0.500 50.00 112.50 600.0  55.4   55.4 minWM 55.4          1  +0.0 [-15.0, +14.6]                3.8
+oneseat         B   0.875 0.72 0.500 50.00 131.25 600.0  55.8   57.9 minWM 57.9          2  -2.1 [-16.2, +11.7]                2.5
+oneseat         B   1.125 0.72 0.500 50.00 168.75 600.0  58.8   60.0 minWM 60.0          2  -1.2 [-16.7, +14.6]                3.7
+oneseat         B   1.250 0.72 0.500 50.00 187.50 600.0  59.6   60.8 minWM 60.8          2  -1.2 [-16.2, +13.3]                4.2
+oneseat       inl   0.750 0.72 0.500 50.00 150.00 450.0  54.6   39.2  MG3* 43.3          1  +15.4 [-0.8, +31.7]               11.2
+oneseat       inl   0.875 0.72 0.500 50.00 150.00 525.0  56.2   49.6 minWM 49.6          1   +6.7 [-9.2, +21.7]                7.9
+oneseat       inl   1.125 0.72 0.500 50.00 150.00 675.0  57.5   63.7 minWM 63.7          3   -6.2 [-19.6, +8.3]               -2.9
+oneseat       inl   1.250 0.72 0.500 50.00 150.00 750.0  57.5   70.0 minWM 70.0          4  -12.5 [-24.2, -0.8]               -5.0
+oneseat       ALL   0.750 0.90 0.625 37.50 187.50 750.0  61.7   72.9 minWM 72.9          4  -11.2 [-23.3, +0.8]               -4.2
+oneseat       ALL   0.875 0.81 0.562 43.75 168.75 675.0  59.2   65.8 minWM 65.8          4   -6.7 [-21.2, +7.9]               -3.8
+oneseat       ALL   1.000 0.72 0.500 50.00 150.00 600.0  57.5   58.3 minWM 58.3          2  -0.8 [-15.0, +14.6]                3.3
+oneseat       ALL   1.125 0.63 0.438 56.25 131.25 525.0  51.7   48.8 minWM 48.8          1  +2.9 [-11.7, +17.9]                5.4
+oneseat       ALL   1.250 0.54 0.375 62.50 112.50 450.0  47.1   35.4  MG3* 38.8          1  +11.7 [-4.6, +27.1]                8.3
+branch-B flags cleared: 9
+astra: 90 left clips scored; missing g0 0, yaw 0, n0 0
+matrixgame3: 90 left clips scored; missing g0 0, yaw 0, n0 0
+worldcam: 90 left clips scored; missing g0 0, yaw 0, n0 0
+left re-cal sets swapped in
+missing raw values per model: {'Ours': 0, 'Batch64': 0, 'minWM': 0, 'Yume': 0, 'WorldCam*': 0, 'LingBot v2': 0, 'Astra*': 0, 'ABot': 0, 'MG3*': 0, 'MG2': 0}
+submitted thresholds, submitted refs: {'Ours': np.float64(72.9), 'Batch64': np.float64(64.2), 'minWM': np.float64(60.8), 'Yume': np.float64(34.6), 'WorldCam*': np.float64(29.2), 'LingBot v2': np.float64(25.4), 'Astra*': np.float64(18.3), 'ABot': np.float64(15.0), 'MG3*': np.float64(55.0), 'MG2': np.float64(2.5)}
+submitted thresholds, one-seat refs: {'Ours': np.float64(57.5), 'Batch64': np.float64(57.5), 'minWM': np.float64(58.3), 'Yume': np.float64(32.5), 'WorldCam*': np.float64(27.9), 'LingBot v2': np.float64(22.1), 'Astra*': np.float64(17.9), 'ABot': np.float64(13.3), 'MG3*': np.float64(54.2), 'MG2': np.float64(2.1)}
+            lead_min  lead_max  lo_min  n_sig   n
+model                                            
+ABot            42.1      45.4    31.7     21  21
+Astra*          36.2      41.2    26.2     21  21
+LingBot v2      34.2      37.5    22.9     21  21
+MG2             52.5      57.5    42.5     21  21
+MG3*            -5.0      11.2   -15.4      0  21
+WorldCam*       27.9      34.6    15.4     21  21
+Yume            23.3      26.2    13.8     21  21
+minWM          -12.5      15.4   -24.6      0  21
+   varied  factor model  lead    lo   hi   sig
+      sty   0.750  MG3*   1.7  -9.6 12.9 False
+      sty   0.875  MG3*   2.9  -8.3 15.0 False
+submitted   1.000  MG3*   3.3  -8.3 15.8 False
+      sty   1.125  MG3*   3.3  -8.3 15.0 False
+      sty   1.250  MG3*   3.3  -7.9 15.4 False
+      unc   0.750  MG3*   5.0  -6.7 16.7 False
+      unc   0.875  MG3*   2.9  -8.3 14.6 False
+      unc   1.125  MG3*   2.1  -9.2 14.2 False
+      unc   1.250  MG3*   2.1  -9.6 13.8 False
+     cons   0.750  MG3*   4.6  -6.7 15.8 False
+     cons   0.875  MG3*   3.3  -8.3 15.4 False
+     cons   1.125  MG3*   2.5  -9.6 14.6 False
+     cons   1.250  MG3*   2.1  -9.6 14.2 False
+        B   0.750  MG3*   3.8  -8.8 16.7 False
+        B   0.875  MG3*   2.5 -10.0 15.0 False
+        B   1.125  MG3*   3.8  -7.9 15.8 False
+        B   1.250  MG3*   4.2  -7.9 16.7 False
+      inl   0.750  MG3*  11.2  -0.8 22.9 False
+      inl   0.875  MG3*   7.9  -4.6 20.4 False
+      inl   1.125  MG3*  -2.9 -13.3  7.9 False
+      inl   1.250  MG3*  -5.0 -15.4  6.2 False

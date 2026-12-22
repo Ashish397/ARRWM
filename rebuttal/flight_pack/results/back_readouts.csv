@@ -1,0 +1,15 @@
+model,group,n,pca,flow,n_flow,pose,n_pose_ok
+ours_pca8,BR+BL,60,96.7,98.3,60,95.0,60
+ours_pca8,B+BR+BL,90,97.8,97.8,90,95.6,90
+yume,BR+BL,60,5.0,30.0,60,45.0,60
+yume,B+BR+BL,90,26.7,42.2,90,51.1,90
+minwm,BR+BL,60,98.3,93.3,60,100.0,60
+minwm,B+BR+BL,90,98.9,95.6,90,100.0,90
+lingbot2,BR+BL,60,100.0,95.0,60,100.0,60
+lingbot2,B+BR+BL,90,100.0,96.7,90,100.0,89
+worldcam (matched),BR+BL,60,61.7,13.3,60,30.0,60
+worldcam (matched),B+BR+BL,90,67.8,18.9,90,34.4,90
+astra (matched),BR+BL,60,45.0,28.3,60,26.0,50
+astra (matched),B+BR+BL,90,46.7,27.8,90,27.3,77
+matrixgame3 (matched),BR+BL,60,100.0,100.0,60,100.0,58
+matrixgame3 (matched),B+BR+BL,90,100.0,100.0,90,100.0,87

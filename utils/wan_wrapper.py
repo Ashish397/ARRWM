@@ -197,8 +197,15 @@ class WanVAEWrapper(torch.nn.Module):
         latent: torch.Tensor,
         use_cache: bool = False,
         seed_first: bool = False,
+        seed_reps: int = 1,
     ) -> torch.Tensor:
         """Decode latents ``[B, F_lat, C, H, W]`` -> pixels ``[B, F_pix, 3, H, W]``.
+
+        ``seed_reps`` (2026-12-11, only with ``seed_first``): prepend the clip's first latent ``seed_reps`` times
+        instead of once and drop all of their pixel frames. With no true history available, a single replica leaves
+        a cold-start error at the clip start (horizontal banding, ~19/255 on the first frame vs a sequential decode);
+        3 replicas remove the banding (band score at the sequential-decode level) and cut the error to ~5/255.
+        When TRUE preceding latents exist, prepend those instead (the GAN does) -- that reaches ~1.5/255.
 
         ``use_cache`` routes to ``cached_decode``, which does NOT clear the WAN
         VAE temporal-conv ``feat_map`` between calls — correct ONLY for genuine
@@ -217,9 +224,10 @@ class WanVAEWrapper(torch.nn.Module):
         no plain-decode init-frame brightness anomaly. ``seed_first`` overrides
         ``use_cache``.
         """
+        n_rep = max(1, int(seed_reps)) if seed_first else 0
         if seed_first:
-            # Prepend a replica of the clip's own first latent frame (frame dim).
-            latent = torch.cat([latent[:, 0:1], latent], dim=1)
+            # Prepend replica(s) of the clip's own first latent frame (frame dim).
+            latent = torch.cat([latent[:, 0:1]] * n_rep + [latent], dim=1)
         zs = latent.permute(0, 2, 1, 3, 4)
         if use_cache and not seed_first:
             assert latent.shape[0] == 1, "Batch size must be 1 when using cache"
@@ -244,9 +252,102 @@ class WanVAEWrapper(torch.nn.Module):
         # to [batch_size, num_frames, num_channels, height, width]
         output = output.permute(0, 2, 1, 3, 4)
         if seed_first:
-            # Drop the dummy's single special-first pixel frame.
-            output = output[:, 1:]
+            # Drop the first dummy's single special-first pixel frame and 4 frames per extra replica.
+            output = output[:, 1 + 4 * (n_rep - 1):]
         return output
+
+
+def _vae_decode_frames(model, x, feat_map):
+    """Run the WAN VAE decoder over pre-conv2 latents ``x`` [1, C, T, H, W] one latent frame at a time, threading the
+    temporal-conv cache ``feat_map`` (a list the decoder updates in place by slot assignment). Returns [1,3,T',H,W]."""
+    outs = []
+    for i in range(int(x.shape[2])):
+        idx = [0]
+        outs.append(model.decoder(x[:, :, i:i + 1], feat_cache=feat_map, feat_idx=idx))
+    return torch.cat(outs, 2)
+
+
+@torch.no_grad()
+def decode_video(vae: "WanVAEWrapper", lat: torch.Tensor, context: Optional[torch.Tensor] = None,
+                 context_is_head: bool = False, chunk: int = 3):
+    """THE way to decode a video for display or metrics (2026-12-13; rule in CLAUDE.md "Decoding").
+
+    The Wan VAE decoder is causal in time: decoding cold (empty cache) corrupts the first ~8 pixel frames
+    (horizontal banding, ~19/255 on frame 0). So the whole clip is decoded as ONE stream with a warm cache:
+      * ``context`` [1, K, C, H, W] = the clip's TRUE preceding latents (K >= 3, 6 preferred; e.g. the ride's
+        latents just before the seed) -> ~1.5/255;
+      * no true history -> three replicas of the clip's own first latent -> banding removed, ~5/255.
+    The warm-up frames are dropped. ``context_is_head``: context[:, 0] is the ride's 1-frame head latent.
+    ``lat`` [1, F, C, H, W]; decoded ``chunk`` latents at a time (memory), cache carried across chunks.
+    Returns uint8 frames [4F, H, W, 3] (every latent -> 4 frames, incl. the first)."""
+    assert lat.dim() == 5 and int(lat.shape[0]) == 1, "decode_video: batch of 1 [1, F, C, H, W]"
+    if context is not None and int(context.shape[1]) > 0:
+        ctx = context.to(device=lat.device, dtype=lat.dtype)
+        warm = ctx if context_is_head else torch.cat([ctx[:, :1], ctx], dim=1)   # special-first dummy + history
+    else:
+        warm = torch.cat([lat[:, :1]] * 3, dim=1)                                  # self-seed x3
+    drop = 1 + 4 * (int(warm.shape[1]) - 1)
+    out = []
+
+    def _u8(px):
+        return ((px[0].float().clamp(-1, 1) + 1) * 127.5).round().byte().permute(0, 2, 3, 1).cpu().numpy()
+
+    vae.model.clear_cache()
+    try:
+        first = vae.decode_to_pixel(torch.cat([warm, lat[:, :chunk]], dim=1), use_cache=True)
+        out.append(_u8(first[:, drop:]))
+        for c in range(chunk, int(lat.shape[1]), chunk):
+            out.append(_u8(vae.decode_to_pixel(lat[:, c:c + chunk], use_cache=True)))
+    finally:
+        vae.model.clear_cache()
+    import numpy as _np
+    return _np.concatenate(out)
+
+
+def decode_chunk_with_context(vae: "WanVAEWrapper", context: torch.Tensor, chunk: torch.Tensor,
+                              use_checkpoint: bool = True, context_is_head: bool = False) -> torch.Tensor:
+    """2026-12-11. ``context_is_head``: context[:, 0] is the video's special 1-frame head latent (decoded as such).
+    Decode ``chunk`` [B, F, C, H, W] as the CONTINUATION of its true preceding latents ``context``
+    [B, K, C, H, W] (cached decode, made stateless):
+      1. no-grad: clear the cache, decode [context[0] replica (the special-first dummy), context] -> warm cache;
+      2. snapshot the cache (detached tensors);
+      3. decode ``chunk`` from a fresh copy of the snapshot -- the only part on the autograd graph (optionally
+         checkpointed; the recompute starts from the same snapshot, so it is exact).
+    Pixels identical to decode_to_pixel(cat[context, chunk], seed_first=True)[:, 4K:] but the graph, and the backward
+    memory, cover only the chunk's frames. Returns [B, 4F, 3, H, W] in [-1, 1]."""
+    model = vae.model
+    dev, dt = chunk.device, chunk.dtype
+    mean, inv_std = vae.mean.to(device=dev, dtype=dt), 1.0 / vae.std.to(device=dev, dtype=dt)
+
+    def _prep(z):            # [1, F, C, H, W] -> decoder input after de-normalisation + conv2
+        z = z.permute(0, 2, 1, 3, 4)
+        z = z / inv_std.view(1, -1, 1, 1, 1) + mean.view(1, -1, 1, 1, 1)
+        return model.conv2(z)
+
+    outs = []
+    for b in range(int(chunk.shape[0])):
+        with torch.no_grad():
+            model.clear_cache()
+            ctx = context[b:b + 1].detach()
+            if not context_is_head:
+                # mid-video context: a replica of its first latent plays the special-first dummy. When the context
+                # starts at the video's own HEAD latent (Wan's 1-frame latent) it IS the special first -- no dummy.
+                ctx = torch.cat([ctx[:, :1], ctx], dim=1)
+            _vae_decode_frames(model, _prep(ctx), model._feat_map)
+            snap = [f.detach().clone() if torch.is_tensor(f) else f for f in model._feat_map]
+            model.clear_cache()
+
+        def _dec(zc, _snap=snap):
+            return _vae_decode_frames(model, _prep(zc), list(_snap))
+
+        zc = chunk[b:b + 1]
+        if use_checkpoint and torch.is_grad_enabled() and zc.requires_grad:
+            from torch.utils.checkpoint import checkpoint as _ckpt
+            pix = _ckpt(_dec, zc, use_reentrant=False)
+        else:
+            pix = _dec(zc)
+        outs.append(pix.float().clamp(-1, 1).squeeze(0))
+    return torch.stack(outs, 0).permute(0, 2, 1, 3, 4)
 
 
 class WanDiffusionWrapper(torch.nn.Module):
@@ -327,8 +428,15 @@ class WanDiffusionWrapper(torch.nn.Module):
         self._impose_stat_warned = False
 
     def adjust_seq_len_for_action_tokens(self, num_frames: int = 21, action_per_frame: int = 1):
-        """Increase seq_len capacity to accommodate per-frame action tokens."""
-        self.seq_len = self._base_seq_len + num_frames * action_per_frame
+        """Increase seq_len capacity to accommodate per-frame action tokens.
+
+        ``_base_seq_len`` is fixed at construction to 32760 = 21*1560, the frame
+        count 14e trained at. The teacher-forced ODE arm records and trains at
+        27 frames in one packed pass, so the base itself has to grow or
+        ``_forward_train`` trips its `seq_lens.max() <= seq_len + ...` assert.
+        max() keeps the 21-frame result bit-identical (21*1560 == 32760).
+        """
+        self.seq_len = max(self._base_seq_len, num_frames * 1560) + num_frames * action_per_frame
 
     def enable_gradient_checkpointing(self) -> None:
         self.model.enable_gradient_checkpointing()

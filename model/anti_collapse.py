@@ -399,6 +399,21 @@ def _per_frame_MEAN(x: torch.Tensor) -> torch.Tensor:
     return x.mean(dim=[3, 4])
 
 
+def _per_frame_STDC(x: torch.Tensor) -> torch.Tensor:
+    """Per-frame, per-channel SPATIAL STD ``sqrt(var_{H,W} x + 1e-6)`` in fp32.
+    ``x: [B, F, C, H, W]`` -> ``[B, F, C]``.
+
+    Added 2026-12-17 (TN best-match spec, bullet 8): the per-channel second
+    CENTRAL moment, so MEAN + STDC holds each channel's mean and contrast as
+    separate terms (STDC has no DC component, so its gradient is orthogonal
+    to MEAN's). Written as ``sqrt(var + 1e-6)`` rather than ``x.std`` because
+    ``std``'s backward is NaN at sigma == 0 (a flat channel); the 1e-6 keeps
+    the gradient finite there.
+    """
+    v = x.float().var(dim=[3, 4], unbiased=False)
+    return (v + 1e-6).sqrt()
+
+
 def _per_frame_TV(x: torch.Tensor) -> torch.Tensor:
     """Per-frame total-variation (latent space).
 
@@ -566,6 +581,7 @@ def compute_stat_anchor_loss(
     seed_SOS_anchor: Optional[torch.Tensor] = None,
     seed_M1_anchor: Optional[torch.Tensor] = None,
     seed_MEAN_anchor: Optional[torch.Tensor] = None,
+    seed_STDC_anchor: Optional[torch.Tensor] = None,
     STD_short_weight: float = 0.1,
     STD_long_weight: float = 0.1,
     M2_short_weight: float = 0.1,
@@ -580,6 +596,10 @@ def compute_stat_anchor_loss(
     # never built, so every existing caller is byte-identical.
     MEAN_short_weight: float = 0.0,
     MEAN_long_weight: float = 0.0,
+    # Per-channel spatial STD (``_per_frame_STDC``). DEFAULT 0.0 = never
+    # built, so every existing caller is byte-identical (2026-12-17).
+    STDC_short_weight: float = 0.0,
+    STDC_long_weight: float = 0.0,
     rel_tol_short: float = 0.20,
     rel_tol_long: float = 0.10,
     # Optional long-horizon anchor overrides — scalar tensors. When
@@ -660,6 +680,7 @@ def compute_stat_anchor_loss(
             SOS_anchor = _per_frame_SOS(seed).mean(dim=1)      # [B]
             M1_anchor = _per_frame_M1(seed).mean(dim=1)        # [B, C]
             MEAN_anchor = _per_frame_MEAN(seed).mean(dim=1)    # [B, C]
+            STDC_anchor = _per_frame_STDC(seed).mean(dim=1)    # [B, C]
     else:
         if (
             seed_STD_anchor is None
@@ -683,6 +704,9 @@ def compute_stat_anchor_loss(
         )
         MEAN_anchor = (
             seed_MEAN_anchor.detach() if seed_MEAN_anchor is not None else None
+        )
+        STDC_anchor = (
+            seed_STDC_anchor.detach() if seed_STDC_anchor is not None else None
         )
 
     # Per-frame stats on pred (graph-attached).
@@ -876,6 +900,34 @@ def compute_stat_anchor_loss(
         loss_MEAN_short = (mse_MEAN_short - floor_MEAN_short).clamp(min=0)
         loss_MEAN_long = (mse_MEAN_long - floor_MEAN_long).clamp(min=0)
 
+    # ------------------------------------------------------------------
+    # STDC (per-channel spatial std; [B,F,C]), 2026-12-17. Same
+    # floor-clamped MSE machinery and the same silent-no-op guard as
+    # M1/MEAN. STDC is non-negative, so the floor uses ``anchor.mean()^2``
+    # like STD/M2/TV. Default weights 0.0 => never built => byte-identical.
+    # ------------------------------------------------------------------
+    loss_STDC_short = loss_STDC_long = zero
+    floor_STDC_short = floor_STDC_long = 0.0
+    mse_STDC_short = mse_STDC_long = zero
+    STDC_requested = (
+        float(STDC_short_weight) != 0.0 or float(STDC_long_weight) != 0.0
+    )
+    STDC_built = bool(STDC_anchor is not None and STDC_requested)
+    STDC_pred_mean = zero
+    if STDC_built:
+        STDC_pf = _per_frame_STDC(pred_x0)                   # [B, F, C] fp32
+        STDC_long = _causal_cumulative_mean(STDC_pf)         # [B, F, C]
+        a_STDC = STDC_anchor.to(STDC_pf.dtype)
+        a_STDC = a_STDC if a_STDC.dim() == 3 else a_STDC.unsqueeze(1)
+        mse_STDC_short = (STDC_pf - a_STDC).pow(2).mean()
+        mse_STDC_long = (STDC_long - a_STDC).pow(2).mean()
+        STDC_a2 = float(STDC_anchor.detach().mean().pow(2).item())
+        floor_STDC_short = rs2 * STDC_a2
+        floor_STDC_long = rl2 * STDC_a2
+        loss_STDC_short = (mse_STDC_short - floor_STDC_short).clamp(min=0)
+        loss_STDC_long = (mse_STDC_long - floor_STDC_long).clamp(min=0)
+        STDC_pred_mean = STDC_pf.mean().detach()
+
     loss = (
         float(STD_short_weight) * loss_STD_short
         + float(STD_long_weight) * loss_STD_long
@@ -889,6 +941,8 @@ def compute_stat_anchor_loss(
         + float(M1_long_weight) * loss_M1_long
         + float(MEAN_short_weight) * loss_MEAN_short
         + float(MEAN_long_weight) * loss_MEAN_long
+        + float(STDC_short_weight) * loss_STDC_short.to(loss_MEAN_long.dtype)
+        + float(STDC_long_weight) * loss_STDC_long.to(loss_MEAN_long.dtype)
     )
 
     dev = pred_x0.device
@@ -987,6 +1041,20 @@ def compute_stat_anchor_loss(
         # MEAN_term_built=0`` == the mean-training term is silently absent.
         "stat/MEAN_requested": _t(1.0 if MEAN_requested else 0.0),
         "stat/MEAN_term_built": _t(1.0 if MEAN_built else 0.0),
+        # STDC (per-channel spatial std), 2026-12-17. Same requested /
+        # term_built pair as M1 and MEAN.
+        "stat/STDC_anchor": (
+            STDC_anchor.mean().detach() if STDC_anchor is not None else zero
+        ),
+        "stat/STDC_pred_mean": STDC_pred_mean,
+        "stat/STDC_mse_short": mse_STDC_short.detach(),
+        "stat/STDC_mse_long": mse_STDC_long.detach(),
+        "stat/STDC_floor_short": _t(floor_STDC_short),
+        "stat/STDC_floor_long": _t(floor_STDC_long),
+        "stat/STDC_active_short": loss_STDC_short.detach(),
+        "stat/STDC_active_long": loss_STDC_long.detach(),
+        "stat/STDC_requested": _t(1.0 if STDC_requested else 0.0),
+        "stat/STDC_term_built": _t(1.0 if STDC_built else 0.0),
     }
     return loss, logs
 
@@ -1040,3 +1108,180 @@ def compute_std_corridor_anti_collapse(
 
     total = moment_weight * loss_moment + drift_weight * loss_drift
     return total, log_stats
+
+
+# ----------------------------------------------------------------------
+# TN best-match anchor selection (stat_anchor_mode='gt_window_match'),
+# 2026-12-17. Signed spec: scratchpad meanrev/final_spec.md v2, bullets 2-7.
+# ONE pure function shared by the trainer
+# (``ActionForcingDMD._gt_window_match_stat_anchors``) and the CPU
+# calibration (analysis/stat_anchor_weights/calib_tn_match.py), so the two
+# can never disagree about how a match is scored.
+# ----------------------------------------------------------------------
+def gt_window_match_select(
+    sel_frames: torch.Tensor,
+    ride: torch.Tensor,
+    positions,
+    W: int,
+    topk: int,
+    time_weight: float,
+    *,
+    pool: int = 4,
+    eps_frac: float = 0.1,
+    exclude_radius: int = -1,
+    min_t: int = 0,
+    forward_only: bool = False,
+    raw: bool = False,
+) -> dict:
+    """For each frame f of ``sel_frames`` (positional ride index
+    ``positions[f]``), pick the ``min(topk, n)`` best real frames of ``ride``
+    within ``[p_f - W, p_f + W]`` (clamped to the ride).
+
+    Score = MAE over (C, H', W') between 4x4-average-pooled, per-channel
+    standardised frames, plus ``time_weight * |t - p_f| / W``. Standardise =
+    subtract the channel's spatial mean, divide by (the channel's spatial
+    std + eps_c), with ``eps_c = eps_frac * mean over the candidates of the
+    candidates' (pooled) spatial std of channel c``. Everything runs
+    detached in fp32.
+
+    Args:
+        sel_frames: ``[F, C, H, W]`` the frames that SELECT the match (the
+            detached committed clean output in the trainer).
+        ride: ``[T, C, H, W]`` real latents in the SAME index system as
+            ``positions``.
+        positions: length-F ints, ``p_f``.
+        W: window radius in latent frames (>= 1).
+        topk: K.
+        time_weight: w_t (>= 0).
+        exclude_radius: calibration only. Candidates with
+            ``|t - p_f| <= exclude_radius`` are dropped (-1 = keep all).
+        min_t: candidate floor (user, 2026-12-17: the matcher must never see
+            the seed context). Candidates are ``t >= min_t``; the trainer
+            passes the real-seed length (cf), so the seed frames
+            ``[0, min_t)`` are never candidates. A position ``p_f < min_t``
+            raises. The window is cut, not shifted (like the ride end).
+        forward_only: user, 2026-12-17: "the matcher can look forwards but
+            not backwards". Candidates are ``[p_f, p_f + W]`` (never
+            ``t < p_f``), so a stalled frame cannot be matched to earlier
+            real frames. Default False = the symmetric ``+-W`` window.
+        raw: user, 2026-12-17: "it needs to be raw frame". Score = plain MAE
+            between the full-resolution latents (no pooling, no per-channel
+            standardisation). Default False = the signed pooled/standardised
+            score.
+
+    Returns a dict of CPU-free tensors on ``sel_frames.device``:
+        ``idx`` [F, K] long ride indices (K = min over frames of n_cand and
+        topk, see below), ``best_mae`` [F] (pure MAE of the rank-1 pick, no
+        time term), ``offset`` [F, K] (t - p_f), ``n_cand`` [F],
+        ``one_sided`` [F] bool (the +-W window was cut by a ride edge),
+        ``edge`` [F] bool (rank-1 pick at |offset| == W),
+        ``seed_cut`` [F] bool (the -W side was cut by ``min_t``),
+        ``fallback`` [F] bool (p_f >= T: no real frame at the position;
+        positional anchor = the last real frame, mirroring gt_window's
+        clamp), ``cand_lo``/``cand_hi`` [F] (inclusive candidate range).
+    """
+    import torch.nn.functional as _F
+    if sel_frames.dim() != 4 or ride.dim() != 4:
+        raise ValueError(
+            f"gt_window_match_select: sel_frames [F,C,H,W] and ride [T,C,H,W] "
+            f"expected; got {tuple(sel_frames.shape)} / {tuple(ride.shape)}")
+    W = int(W)
+    if W < 1:
+        raise ValueError(f"gt_window_match_select: W must be >= 1, got {W}")
+    Fn = int(sel_frames.shape[0])
+    T = int(ride.shape[0])
+    pos = [int(p) for p in (positions.tolist() if torch.is_tensor(positions) else positions)]
+    if len(pos) != Fn:
+        raise ValueError(f"gt_window_match_select: {len(pos)} positions for {Fn} frames")
+    dev = sel_frames.device
+    min_t = max(0, int(min_t))
+    if pos and min(pos) < min_t:
+        raise ValueError(
+            f"gt_window_match_select: position {min(pos)} lies inside the seed "
+            f"context [0, {min_t}); the matcher must not see the seed")
+    with torch.no_grad():
+        # Pool only the ride frames any candidate set can touch.
+        r_lo = max(min_t, min(pos) - (0 if forward_only else W))
+        r_hi = min(T - 1, max(pos) + W)
+        if r_lo > r_hi:          # every position is past the ride end
+            r_lo, r_hi = T - 1, T - 1
+        _pool = 1 if raw else int(pool)
+        R = ride[r_lo:r_hi + 1].to(device=dev, dtype=torch.float32)
+        P = sel_frames.detach().to(torch.float32)
+        if _pool > 1:
+            R = _F.avg_pool2d(R, _pool)
+            P = _F.avg_pool2d(P, _pool)
+        R_mu = R.mean(dim=(2, 3))                                  # [n_r, C]
+        R_sd = R.std(dim=(2, 3), unbiased=False)
+        P_mu = P.mean(dim=(2, 3))                                  # [F, C]
+        P_sd = P.std(dim=(2, 3), unbiased=False)
+        rows = []
+        # Per-frame K (user, 2026-12-17: near the ride end each frame matches
+        # only up to the ride's last frame; the last frame matches just
+        # itself). k_f = min(topk, n_cand_f); idx is padded to the largest
+        # k_f with the frame's rank-1 pick and ``valid`` marks the real picks.
+        # When every frame has >= topk candidates this equals the old
+        # chunk-wide K exactly.
+        K_max = 1
+        for f, p in enumerate(pos):
+            if p >= T:
+                rows.append(None)
+                continue
+            lo, hi = max(min_t, p if forward_only else p - W), min(T - 1, p + W)
+            cand = torch.arange(lo, hi + 1, device=dev)
+            if exclude_radius >= 0:
+                cand = cand[(cand - p).abs() > int(exclude_radius)]
+            if cand.numel() == 0:
+                rows.append(None)
+                continue
+            K_max = max(K_max, min(int(topk), int(cand.numel())))
+            rows.append((p, lo, hi, cand))
+        idx = torch.empty((Fn, K_max), dtype=torch.long, device=dev)
+        valid = torch.zeros((Fn, K_max), dtype=torch.bool, device=dev)
+        best_mae = torch.zeros(Fn, device=dev)
+        n_cand = torch.zeros(Fn, dtype=torch.long, device=dev)
+        one_sided = torch.zeros(Fn, dtype=torch.bool, device=dev)
+        seed_cut = torch.zeros(Fn, dtype=torch.bool, device=dev)
+        edge = torch.zeros(Fn, dtype=torch.bool, device=dev)
+        fallback = torch.zeros(Fn, dtype=torch.bool, device=dev)
+        cand_lo = torch.zeros(Fn, dtype=torch.long, device=dev)
+        cand_hi = torch.zeros(Fn, dtype=torch.long, device=dev)
+        for f, row in enumerate(rows):
+            if row is None:
+                # Positional fallback: the last real frame (gt_window clamp).
+                fallback[f] = True
+                idx[f] = T - 1
+                valid[f, 0] = True
+                cand_lo[f] = cand_hi[f] = T - 1
+                continue
+            p, lo, hi, cand = row
+            j = cand - r_lo
+            Rc, mu_c, sd_c = R[j], R_mu[j], R_sd[j]
+            if raw:
+                # Raw frame error: no pooling, no standardisation.
+                mae = (Rc - P[f].unsqueeze(0)).abs().mean(dim=(1, 2, 3))   # [n]
+            else:
+                eps = float(eps_frac) * sd_c.mean(dim=0)               # [C]
+                Rs = (Rc - mu_c[..., None, None]) / (sd_c + eps)[..., None, None]
+                Ps = (P[f] - P_mu[f][:, None, None]) / (P_sd[f] + eps)[:, None, None]
+                mae = (Rs - Ps.unsqueeze(0)).abs().mean(dim=(1, 2, 3))   # [n]
+            score = mae + float(time_weight) * (cand - p).abs().float() / float(W)
+            k_f = min(int(topk), int(cand.numel()))
+            _, order = torch.topk(score, k_f, largest=False)
+            idx[f, :k_f] = cand[order]
+            idx[f, k_f:] = cand[order[0]]
+            valid[f, :k_f] = True
+            best_mae[f] = mae[order[0]]
+            n_cand[f] = int(cand.numel())
+            one_sided[f] = (bool(p + W > T - 1) if forward_only
+                            else bool(p - W < 0 or p + W > T - 1))
+            seed_cut[f] = bool(min_t > 0 and (p if forward_only else p - W) < min_t)
+            edge[f] = bool(abs(int(cand[order[0]]) - p) >= W)
+            cand_lo[f], cand_hi[f] = lo, hi
+        pos_t = torch.tensor(pos, device=dev, dtype=torch.long)
+        offset = idx - pos_t[:, None]
+    return {
+        "idx": idx, "valid": valid, "best_mae": best_mae, "offset": offset, "n_cand": n_cand,
+        "one_sided": one_sided, "seed_cut": seed_cut, "edge": edge,
+        "fallback": fallback, "cand_lo": cand_lo, "cand_hi": cand_hi,
+    }

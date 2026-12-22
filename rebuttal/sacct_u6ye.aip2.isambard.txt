@@ -1,0 +1,398 @@
+7626198|h4|CANCELLED by 1483808228|2026-10-22T09:20:10|2026-10-22T09:26:51|401|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+7626199|h8|CANCELLED by 1483808228|2026-10-22T09:20:10|2026-10-22T15:53:41|23611|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+7630525|h8b|CANCELLED by 1483808228|2026-10-22T12:46:42|2026-10-22T18:13:03|19581|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+7636304|h8c|TIMEOUT|2026-10-22T15:19:59|2026-10-22T23:20:39|28840|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+7639156|h8d|TIMEOUT|2026-10-22T17:57:45|2026-10-23T01:58:09|28824|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+7642539|h8e|CANCELLED by 1483808228|2026-10-22T21:06:46|2026-10-22T21:21:40|894|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+7654813|h8g|CANCELLED by 1483808228|2026-10-23T07:54:51|2026-10-23T09:47:06|6735|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+7648218|h8f|CANCELLED by 1483808228|2026-10-23T07:54:52|2026-10-23T12:38:18|17006|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+7645696|h8e|CANCELLED by 1483808228|2026-10-23T07:54:52|2026-10-23T12:09:57|15305|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+7660154|h9a|CANCELLED by 1483808228|2026-10-23T14:37:26|2026-10-23T19:50:33|18787|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+7660890|h9b|CANCELLED by 1483808228|2026-10-23T14:46:26|2026-10-23T19:50:28|18242|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+7661969|h4a|CANCELLED by 1483808228|2026-10-23T15:08:48|2026-10-23T15:56:14|2846|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+7661970|h2a|CANCELLED by 1483808228|2026-10-23T15:13:38|2026-10-23T15:55:43|2525|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+7667583|h9c|CANCELLED by 1483808228|2026-10-23T18:54:24|2026-10-23T18:56:04|100|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+7668256|h9d|CANCELLED by 1483808228|2026-10-23T19:28:22|2026-10-23T22:15:16|10014|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+7668257|h9e|CANCELLED by 1483808228|2026-10-23T19:28:22|2026-10-23T22:15:24|10022|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+7670728|h9f|CANCELLED by 1483808228|2026-10-23T22:12:13|2026-10-23T22:15:31|198|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+7670844|h9g|CANCELLED by 1483808228|2026-10-23T22:21:43|2026-10-24T02:16:11|14068|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+7672580|h9h|CANCELLED by 1483808228|2026-10-24T00:34:57|2026-10-24T04:02:43|12466|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+7674456|h9i|CANCELLED by 1483808228|2026-10-24T02:54:58|2026-10-24T06:13:01|11883|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+7676083|h9j|CANCELLED by 1483808228|2026-10-24T05:25:24|2026-10-24T08:51:34|12370|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+7678793|h9k|CANCELLED by 1483808228|2026-10-24T10:29:48|2026-10-24T10:31:13|85|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+7683163|h9l|CANCELLED by 1483808228|2026-10-24T14:12:54|2026-10-24T17:55:35|13361|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+7683189|rebut-sensors|COMPLETED|2026-10-24T14:14:33|2026-10-24T14:14:35|2|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/rebuttal_A
+7683415|h9m|CANCELLED by 1483808228|None|2026-10-24T14:18:06|0|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+7683885|h9n|CANCELLED by 1483808228|2026-10-24T14:48:27|2026-10-24T17:55:35|11228|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+7686176|lb-smoke|CANCELLED by 1483808228|2026-10-24T17:15:37|2026-10-24T17:30:58|921|1|/lus/lfs1aip2/projects/u6ye/baselines_rebuttal/lingbot
+7686223|mg3-smoke|COMPLETED|2026-10-24T17:20:03|2026-10-24T17:24:40|277|1|/lus/lfs1aip2/projects/u6ye/baselines_rebuttal/matrixgame3/code
+7686234|critshuf|FAILED|2026-10-24T17:21:18|2026-10-24T17:21:30|12|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/rebuttal_critic_shuffle
+7686308|mg3-panelA|COMPLETED|2026-10-24T17:25:27|2026-10-24T18:02:24|2217|1|/lus/lfs1aip2/projects/u6ye/baselines_rebuttal/matrixgame3/code
+7686395|lb-smoke2|COMPLETED|2026-10-24T17:31:45|2026-10-24T17:44:40|775|1|/home/u6ye/as1748.u6ye
+7686519|rb-critic-shuffle|COMPLETED|2026-10-24T17:46:14|2026-10-24T17:48:46|152|1|/lus/lfs1aip2/projects/u6ye/rebuttal_critic_shuffle
+7686524|lb-panelA|CANCELLED by 1483808228|2026-10-24T17:48:56|2026-10-25T00:24:43|23747|1|/home/u6ye/as1748.u6ye
+7686702|h9o|CANCELLED by 1483808228|2026-10-24T17:58:45|2026-10-24T21:50:23|13898|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+7687127|rb-pose-smoke|COMPLETED|2026-10-24T18:17:56|2026-10-24T18:19:05|69|1|/home/u6ye/as1748.u6ye
+7687162|rb-pose-full|COMPLETED|2026-10-24T18:20:31|2026-10-24T19:10:04|2973|1|/lus/lfs1aip2/projects/u6ye/rebuttal_pose/code
+7687918|rb-score-main|CANCELLED by 1483808228|None|2026-10-25T01:18:04|0|1|/lus/lfs1aip2/projects/u6ye/rebuttal_scoring
+7689567|h9p|CANCELLED by 1483808228|2026-10-24T21:25:18|2026-10-25T00:19:16|10438|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+7701467|rb-score-stat|COMPLETED|2026-10-25T00:47:36|2026-10-25T00:52:30|294|1|/lus/lfs1aip2/projects/u6ye/rebuttal_scoring
+7702042|rb-score-main1g|COMPLETED|2026-10-25T00:55:06|2026-10-25T01:17:26|1340|1|/lus/lfs1aip2/projects/u6ye/rebuttal_scoring
+7708071|h9q|CANCELLED by 1483808228|2026-10-25T02:38:53|2026-10-25T06:04:32|12339|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+7713771|h9r|CANCELLED by 1483808228|2026-10-25T08:39:45|2026-10-25T08:45:19|334|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+7715244|h9s|TIMEOUT|2026-10-26T10:29:07|2026-10-26T16:29:37|21630|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+7731820|abot-smoke|FAILED|2026-10-26T17:09:39|2026-10-26T17:09:58|19|1|/lus/lfs1aip2/projects/u6ye/baselines_rebuttal/abot/code
+7732043|abot-smoke|FAILED|2026-10-26T17:13:02|2026-10-26T17:13:13|11|1|/lus/lfs1aip2/projects/u6ye/baselines_rebuttal/abot/code
+7732145|abot-smoke|COMPLETED|2026-10-26T17:15:21|2026-10-26T17:18:13|172|1|/lus/lfs1aip2/projects/u6ye/baselines_rebuttal/abot/code
+7732271|abot-panelA|COMPLETED|2026-10-26T17:27:09|2026-10-26T17:47:48|1239|1|/lus/lfs1aip2/projects/u6ye/baselines_rebuttal/abot/code
+7733404|rb-score-abot|CANCELLED by 1483808228|None|2026-10-26T18:53:47|0|1|/lus/lfs1aip2/projects/u6ye/rebuttal_scoring/code_sh
+7733433|rb-pose-abot|CANCELLED by 1483808228|None|2026-10-26T17:51:22|0|1|/lus/lfs1aip2/projects/u6ye/rebuttal_pose/code
+7733448|rb-pose-abot|COMPLETED|2026-10-26T17:52:29|2026-10-26T17:57:55|326|1|/lus/lfs1aip2/projects/u6ye/rebuttal_pose/code
+7735831|rb-score-abot1g|COMPLETED|2026-10-26T18:53:30|2026-10-26T19:02:11|521|1|/lus/lfs1aip2/projects/u6ye/rebuttal_scoring/code_sh
+7736001|rb-score-abotgeom|FAILED|2026-10-26T19:00:40|2026-10-26T19:01:12|32|1|/lus/lfs1aip2/projects/u6ye/rebuttal_scoring/code_sh
+7736076|rb-score-abotgeom|COMPLETED|2026-10-26T19:03:26|2026-10-26T19:04:07|41|1|/lus/lfs1aip2/projects/u6ye/rebuttal_scoring/code_sh
+7736144|h9t|CANCELLED by 1483808228|2026-10-26T19:13:38|2026-10-26T21:13:00|7162|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+7738393|h9u|CANCELLED by 1483808228|None|2026-10-26T21:16:26|0|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+7738423|h9v|CANCELLED by 1483808228|2026-10-26T21:36:06|2026-10-26T23:16:27|6021|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+7740854|h9w|CANCELLED by 1483808228|2026-10-26T23:33:40|2026-10-27T01:37:18|7418|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+7745302|care-gpucheck|COMPLETED|2026-10-27T02:07:40|2026-10-27T02:07:49|9|1|/lus/lfs1aip2/projects/u6ye/as1748.u6ye/Tiankuo_project/CARE-OPD
+7745330|care-dl|TIMEOUT|2026-10-27T02:09:51|2026-10-27T02:50:10|2419|1|/lus/lfs1aip2/projects/u6ye/as1748.u6ye/Tiankuo_project/CARE-OPD
+7746086|care-ocr-lam1|COMPLETED|2026-10-27T02:57:07|2026-10-27T06:15:15|11888|1|/lus/lfs1aip2/projects/u6ye/as1748.u6ye/Tiankuo_project/CARE-OPD
+7746087|care-ocr-lam2|COMPLETED|2026-10-27T02:57:07|2026-10-27T07:17:17|15610|1|/lus/lfs1aip2/projects/u6ye/as1748.u6ye/Tiankuo_project/CARE-OPD
+7746088|care-ocr-eval|COMPLETED|2026-10-27T07:17:21|2026-10-27T07:50:49|2008|1|/lus/lfs1aip2/projects/u6ye/as1748.u6ye/Tiankuo_project/CARE-OPD
+7760914|care-build-geneval|FAILED|2026-10-27T13:57:07|2026-10-27T13:59:01|114|1|/lus/lfs1aip2/projects/u6ye/as1748.u6ye/Tiankuo_project/CARE-OPD
+7760970|care-mmcv-diag|CANCELLED by 1483808228|None|2026-10-27T14:04:04|0|1|/lus/lfs1aip2/projects/u6ye/as1748.u6ye/Tiankuo_project/CARE-OPD
+7761620|care-mmcv-build2|CANCELLED by 1483808228|None|2026-10-27T14:26:39|0|1|/lus/lfs1aip2/projects/u6ye/as1748.u6ye/Tiankuo_project/CARE-OPD
+7762116|care-build-geneval|CANCELLED by 1483808228|None|2026-10-27T14:34:25|0|1|/lus/lfs1aip2/projects/u6ye/as1748.u6ye/Tiankuo_project/CARE-OPD
+7762692|care-build-geneval|CANCELLED by 1483808228|None|2026-10-27T14:42:59|0|1|/lus/lfs1aip2/projects/u6ye/as1748.u6ye/Tiankuo_project/CARE-OPD
+7762709|care-exp2_w_pt2|COMPLETED|2026-10-27T15:05:57|2026-10-27T17:59:34|10417|1|/lus/lfs1aip2/projects/u6ye/as1748.u6ye/Tiankuo_project/CARE-OPD
+7762710|care-exp2_w_pt3|COMPLETED|2026-10-27T15:06:00|2026-10-27T18:03:23|10643|1|/lus/lfs1aip2/projects/u6ye/as1748.u6ye/Tiankuo_project/CARE-OPD
+7762711|care-exp3_gen_l1|COMPLETED|2026-10-27T15:08:08|2026-10-27T18:15:56|11268|1|/lus/lfs1aip2/projects/u6ye/as1748.u6ye/Tiankuo_project/CARE-OPD
+7762712|care-exp3_gen_l2|COMPLETED|2026-10-27T15:09:33|2026-10-27T19:13:57|14664|1|/lus/lfs1aip2/projects/u6ye/as1748.u6ye/Tiankuo_project/CARE-OPD
+7762713|care-exp4_ocr_l1x2|COMPLETED|2026-10-27T15:10:26|2026-10-27T18:16:26|11160|1|/lus/lfs1aip2/projects/u6ye/as1748.u6ye/Tiankuo_project/CARE-OPD
+7762714|care-eval-teachers|COMPLETED|2026-10-27T15:17:45|2026-10-27T16:10:46|3181|1|/lus/lfs1aip2/projects/u6ye/as1748.u6ye/Tiankuo_project/CARE-OPD
+7762715|care-eval-exp1_lam1|COMPLETED|2026-10-27T15:17:45|2026-10-27T16:15:57|3492|1|/lus/lfs1aip2/projects/u6ye/as1748.u6ye/Tiankuo_project/CARE-OPD
+7762716|care-eval-exp1_lam2|COMPLETED|2026-10-27T15:17:45|2026-10-27T16:12:46|3301|1|/lus/lfs1aip2/projects/u6ye/as1748.u6ye/Tiankuo_project/CARE-OPD
+7762717|care-eval-exp2_w_pt2|COMPLETED|2026-10-27T18:00:04|2026-10-27T19:08:05|4081|1|/lus/lfs1aip2/projects/u6ye/as1748.u6ye/Tiankuo_project/CARE-OPD
+7762718|care-eval-exp2_w_pt3|COMPLETED|2026-10-27T18:03:25|2026-10-27T19:10:44|4039|1|/lus/lfs1aip2/projects/u6ye/as1748.u6ye/Tiankuo_project/CARE-OPD
+7762719|care-eval-exp3_gen_l1|COMPLETED|2026-10-27T18:15:58|2026-10-27T18:46:33|1835|1|/lus/lfs1aip2/projects/u6ye/as1748.u6ye/Tiankuo_project/CARE-OPD
+7762720|care-eval-exp3_gen_l2|COMPLETED|2026-10-27T19:14:17|2026-10-27T19:48:35|2058|1|/lus/lfs1aip2/projects/u6ye/as1748.u6ye/Tiankuo_project/CARE-OPD
+7762721|care-eval-exp4_ocr_l1x2|COMPLETED|2026-10-27T18:16:28|2026-10-27T18:31:25|897|1|/lus/lfs1aip2/projects/u6ye/as1748.u6ye/Tiankuo_project/CARE-OPD
+7762801|care-build-geneval|FAILED|2026-10-27T15:01:19|2026-10-27T15:01:58|39|1|/lus/lfs1aip2/projects/u6ye/as1748.u6ye/Tiankuo_project/CARE-OPD
+7763295|care-mmcv-diag3|COMPLETED|2026-10-27T15:05:22|2026-10-27T15:05:48|26|1|/lus/lfs1aip2/projects/u6ye/as1748.u6ye/Tiankuo_project/CARE-OPD
+7763466|care-cxx-probe|CANCELLED by 1483808228|None|2026-10-27T15:10:01|0|1|/lus/lfs1aip2/projects/u6ye/as1748.u6ye/Tiankuo_project/CARE-OPD
+7763787|care-build-geneval|COMPLETED|2026-10-27T15:12:16|2026-10-27T15:14:43|147|1|/lus/lfs1aip2/projects/u6ye/as1748.u6ye/Tiankuo_project/CARE-OPD
+7765397|h9x|CANCELLED by 1483808228|2026-10-27T16:07:56|2026-10-27T18:40:59|9183|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+7768317|h9y|TIMEOUT|2026-10-27T17:41:09|2026-10-27T21:41:22|14413|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+7775344|h9z|TIMEOUT|2026-10-27T20:49:33|2026-10-28T00:49:47|14414|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+7778498|care-exp6_ocr_l3|COMPLETED|2026-10-27T22:59:24|2026-10-28T03:09:32|15008|1|/lus/lfs1aip2/projects/u6ye/as1748.u6ye/Tiankuo_project/CARE-OPD
+7778499|care-exp6_ocr_l5|COMPLETED|2026-10-27T22:59:24|2026-10-28T02:42:31|13387|1|/lus/lfs1aip2/projects/u6ye/as1748.u6ye/Tiankuo_project/CARE-OPD
+7778500|care-exp6_gen_l3|COMPLETED|2026-10-27T22:59:24|2026-10-28T03:04:43|14719|1|/lus/lfs1aip2/projects/u6ye/as1748.u6ye/Tiankuo_project/CARE-OPD
+7778501|care-exp6_gen_l5|COMPLETED|2026-10-27T22:59:35|2026-10-28T02:39:26|13191|1|/lus/lfs1aip2/projects/u6ye/as1748.u6ye/Tiankuo_project/CARE-OPD
+7778502|care-exp6_aes_l1|COMPLETED|2026-10-27T22:59:50|2026-10-28T02:02:43|10973|1|/lus/lfs1aip2/projects/u6ye/as1748.u6ye/Tiankuo_project/CARE-OPD
+7778503|care-exp6_aes_l125|COMPLETED|2026-10-27T22:59:50|2026-10-28T02:35:04|12914|1|/lus/lfs1aip2/projects/u6ye/as1748.u6ye/Tiankuo_project/CARE-OPD
+7778504|care-exp6_aes_l15|COMPLETED|2026-10-27T23:00:28|2026-10-28T02:36:25|12957|1|/lus/lfs1aip2/projects/u6ye/as1748.u6ye/Tiankuo_project/CARE-OPD
+7778505|care-eval-teachers|COMPLETED|2026-10-27T23:00:28|2026-10-27T23:42:10|2502|1|/lus/lfs1aip2/projects/u6ye/as1748.u6ye/Tiankuo_project/CARE-OPD
+7778506|care-eval-exp1_lam1|COMPLETED|2026-10-27T23:00:47|2026-10-27T23:10:31|584|1|/lus/lfs1aip2/projects/u6ye/as1748.u6ye/Tiankuo_project/CARE-OPD
+7778507|care-eval-exp1_lam2|COMPLETED|2026-10-27T23:01:37|2026-10-27T23:09:21|464|1|/lus/lfs1aip2/projects/u6ye/as1748.u6ye/Tiankuo_project/CARE-OPD
+7778508|care-eval-exp3_gen_l1|COMPLETED|2026-10-27T23:01:40|2026-10-27T23:57:43|3363|1|/lus/lfs1aip2/projects/u6ye/as1748.u6ye/Tiankuo_project/CARE-OPD
+7778509|care-eval-exp3_gen_l2|COMPLETED|2026-10-27T23:01:56|2026-10-27T23:57:59|3363|1|/lus/lfs1aip2/projects/u6ye/as1748.u6ye/Tiankuo_project/CARE-OPD
+7778510|care-eval-exp6_ocr_l3|COMPLETED|2026-10-28T03:09:36|2026-10-28T04:16:21|4005|1|/lus/lfs1aip2/projects/u6ye/as1748.u6ye/Tiankuo_project/CARE-OPD
+7778513|care-eval-exp6_ocr_l5|COMPLETED|2026-10-28T02:42:34|2026-10-28T03:49:39|4025|1|/lus/lfs1aip2/projects/u6ye/as1748.u6ye/Tiankuo_project/CARE-OPD
+7778514|care-eval-exp6_gen_l3|COMPLETED|2026-10-28T03:04:45|2026-10-28T04:14:30|4185|1|/lus/lfs1aip2/projects/u6ye/as1748.u6ye/Tiankuo_project/CARE-OPD
+7778515|care-eval-exp6_gen_l5|COMPLETED|2026-10-28T02:39:31|2026-10-28T03:50:17|4246|1|/lus/lfs1aip2/projects/u6ye/as1748.u6ye/Tiankuo_project/CARE-OPD
+7778516|care-eval-exp6_aes_l1|COMPLETED|2026-10-28T02:02:46|2026-10-28T03:13:09|4223|1|/lus/lfs1aip2/projects/u6ye/as1748.u6ye/Tiankuo_project/CARE-OPD
+7778517|care-eval-exp6_aes_l125|COMPLETED|2026-10-28T02:35:07|2026-10-28T03:48:56|4429|1|/lus/lfs1aip2/projects/u6ye/as1748.u6ye/Tiankuo_project/CARE-OPD
+7778519|care-eval-exp6_aes_l15|COMPLETED|2026-10-28T02:36:28|2026-10-28T03:47:35|4267|1|/lus/lfs1aip2/projects/u6ye/as1748.u6ye/Tiankuo_project/CARE-OPD
+7781774|ha0|TIMEOUT|2026-10-28T00:33:12|2026-10-28T04:33:27|14415|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+7784719|hb0|TIMEOUT|2026-10-28T04:33:47|2026-10-28T08:33:48|14401|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+7785862|hc0|TIMEOUT|2026-10-28T08:34:02|2026-10-28T12:34:21|14419|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+7788455|hd0|CANCELLED by 1483808228|2026-10-28T12:34:36|2026-10-28T16:06:27|12711|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+7793824|rb-turnleak|CANCELLED by 1483808228|None|2026-10-28T12:47:19|0|1|/home/u6ye/as1748.u6ye
+7801186|hf0|CANCELLED by 1483808228|2026-10-28T20:09:40|2026-10-28T23:38:26|12526|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+7804408|hg0|TIMEOUT|2026-10-28T23:29:19|2026-10-29T03:29:43|14424|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+7806514|rb-tm-calib|COMPLETED|2026-10-29T01:28:55|2026-10-29T02:04:41|2146|1|/home/u6ye/as1748.u6ye
+7806563|rb-tm-calwc|COMPLETED|2026-10-29T01:32:10|2026-10-29T01:32:39|29|1|/home/u6ye/as1748.u6ye
+7806572|rb-tm-calwc|CANCELLED by 1483808228|2026-10-29T01:32:40|2026-10-29T01:32:47|7|1|/home/u6ye/as1748.u6ye
+7806577|rb-tm-calwc|CANCELLED by 1483808228|2026-10-29T01:33:01|2026-10-29T02:16:16|2595|1|/home/u6ye/as1748.u6ye
+7807048|rb-tm-calmg3|COMPLETED|2026-10-29T02:12:30|2026-10-29T02:16:41|251|1|/home/u6ye/as1748.u6ye
+7807060|rb-tm-wc0.15|COMPLETED|2026-10-29T02:16:17|2026-10-29T02:27:54|697|1|/home/u6ye/as1748.u6ye
+7807061|rb-tm-wc0.22|COMPLETED|2026-10-29T02:16:17|2026-10-29T02:28:01|704|1|/home/u6ye/as1748.u6ye
+7807062|rb-tm-wc0.33|COMPLETED|2026-10-29T02:16:17|2026-10-29T02:27:58|701|1|/home/u6ye/as1748.u6ye
+7807529|rb-tm-score|CANCELLED by 1483808228|2026-10-29T02:34:33|2026-10-29T02:35:07|34|1|/home/u6ye/as1748.u6ye
+7807562|rb-tm-score|FAILED|2026-10-29T02:35:36|2026-10-29T02:35:37|1|1|/home/u6ye/as1748.u6ye
+7807563|rb-tm-score-ib|COMPLETED|2026-10-29T02:36:11|2026-10-29T02:40:48|277|1|/home/u6ye/as1748.u6ye
+7807890|rb-tm-gwc|COMPLETED|2026-10-29T02:50:22|2026-10-29T04:27:14|5812|1|/home/u6ye/as1748.u6ye
+7807891|rb-tm-gwc|COMPLETED|2026-10-29T02:50:22|2026-10-29T04:25:49|5727|1|/home/u6ye/as1748.u6ye
+7807892|rb-tm-gwc|COMPLETED|2026-10-29T02:50:22|2026-10-29T04:31:25|6063|1|/home/u6ye/as1748.u6ye
+7807893|rb-tm-gwc|COMPLETED|2026-10-29T02:50:22|2026-10-29T04:26:18|5756|1|/home/u6ye/as1748.u6ye
+7807894|rb-tm-gas|COMPLETED|2026-10-29T02:50:22|2026-10-29T03:44:26|3244|1|/home/u6ye/as1748.u6ye
+7807895|rb-tm-gas|COMPLETED|2026-10-29T02:50:22|2026-10-29T03:43:25|3183|1|/home/u6ye/as1748.u6ye
+7807896|rb-tm-gmg3|COMPLETED|2026-10-29T02:50:22|2026-10-29T03:13:32|1390|1|/home/u6ye/as1748.u6ye
+7807913|rb-tm-smg3|COMPLETED|2026-10-29T03:13:36|2026-10-29T03:38:07|1471|1|/home/u6ye/as1748.u6ye
+7808266|rb-tm-gwcx|CANCELLED by 1483808228|2026-10-29T03:41:37|2026-10-29T03:42:54|77|1|/home/u6ye/as1748.u6ye
+7808267|rb-tm-gwcx|CANCELLED by 1483808228|2026-10-29T03:41:37|2026-10-29T03:42:54|77|1|/home/u6ye/as1748.u6ye
+7808268|rb-tm-gwcx|CANCELLED by 1483808228|2026-10-29T03:41:37|2026-10-29T03:42:54|77|1|/home/u6ye/as1748.u6ye
+7808269|rb-tm-gwcx|CANCELLED by 1483808228|2026-10-29T03:41:37|2026-10-29T03:42:54|77|1|/home/u6ye/as1748.u6ye
+7808270|rb-tm-sas0|COMPLETED|2026-10-29T03:44:28|2026-10-29T03:48:39|251|1|/home/u6ye/as1748.u6ye
+7808272|rb-tm-sas1|COMPLETED|2026-10-29T03:44:28|2026-10-29T03:48:40|252|1|/home/u6ye/as1748.u6ye
+7808274|rb-tm-sas2|COMPLETED|2026-10-29T03:44:28|2026-10-29T03:48:50|262|1|/home/u6ye/as1748.u6ye
+7808276|rb-tm-sas3|COMPLETED|2026-10-29T03:44:28|2026-10-29T03:48:39|251|1|/home/u6ye/as1748.u6ye
+7808281|rb-tm-gwcx|COMPLETED|2026-10-29T03:43:33|2026-10-29T04:16:23|1970|1|/home/u6ye/as1748.u6ye
+7808282|rb-tm-gwcx|COMPLETED|2026-10-29T03:43:33|2026-10-29T04:16:26|1973|1|/home/u6ye/as1748.u6ye
+7808283|rb-tm-gwcx|COMPLETED|2026-10-29T03:43:33|2026-10-29T04:16:08|1955|1|/home/u6ye/as1748.u6ye
+7808284|rb-tm-gwcx|COMPLETED|2026-10-29T03:43:33|2026-10-29T04:16:03|1950|1|/home/u6ye/as1748.u6ye
+7808285|rb-tm-swc0|COMPLETED|2026-10-29T04:31:27|2026-10-29T04:37:11|344|1|/home/u6ye/as1748.u6ye
+7808286|rb-tm-swc1|COMPLETED|2026-10-29T04:31:27|2026-10-29T04:37:03|336|1|/home/u6ye/as1748.u6ye
+7808287|rb-tm-swc2|COMPLETED|2026-10-29T04:31:27|2026-10-29T04:37:00|333|1|/home/u6ye/as1748.u6ye
+7808288|rb-tm-swc3|COMPLETED|2026-10-29T04:31:27|2026-10-29T04:37:02|335|1|/home/u6ye/as1748.u6ye
+7808308|rb-tm-cotn0|COMPLETED|2026-10-29T04:31:27|2026-10-29T04:32:46|79|1|/home/u6ye/as1748.u6ye
+7808309|rb-tm-cotn1|COMPLETED|2026-10-29T04:31:27|2026-10-29T04:32:56|89|1|/home/u6ye/as1748.u6ye
+7808310|rb-tm-cotn2|COMPLETED|2026-10-29T04:31:27|2026-10-29T04:32:56|89|1|/home/u6ye/as1748.u6ye
+7808311|rb-tm-cotn3|COMPLETED|2026-10-29T04:31:27|2026-10-29T04:32:46|79|1|/home/u6ye/as1748.u6ye
+7814146|rb-stillcal|COMPLETED|2026-10-29T10:28:37|2026-10-29T10:32:19|222|1|/home/u6ye/as1748.u6ye
+7821566|hh0|TIMEOUT|2026-10-29T15:14:40|2026-10-29T19:14:47|14407|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+7822349|chk1|COMPLETED|2026-10-29T15:31:10|2026-10-29T15:35:21|251|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+7829764|hi0|CANCELLED by 1483808228|None|2026-10-29T18:11:07|0|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+7830154|hi0|TIMEOUT|2026-10-29T20:30:24|2026-10-30T00:30:46|14422|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+7831926|hj0|CANCELLED by 1483808228|None|2026-10-29T19:27:26|0|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+7831927|hk0|CANCELLED by 1483808228|2026-10-29T19:22:23|2026-10-29T19:27:26|303|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+7831928|hl0|CANCELLED by 1483808228|2026-10-29T19:22:23|2026-10-29T19:27:23|300|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+7831929|hm0|CANCELLED by 1483808228|2026-10-29T19:22:23|2026-10-29T19:27:23|300|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+7831969|hn0|CANCELLED by 1483808228|2026-10-29T19:27:35|2026-10-29T22:41:31|11636|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+7831970|ho0|CANCELLED by 1483808228|2026-10-29T19:27:35|2026-10-29T22:16:36|10141|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+7837248|hp0|CANCELLED by 1483808228|None|2026-10-29T22:42:24|0|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+7837249|hq0|TIMEOUT|2026-10-29T22:35:02|2026-10-30T02:35:15|14413|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+7837471|hr0|TIMEOUT|2026-10-29T22:44:31|2026-10-30T02:44:44|14413|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+7841207|hs0|TIMEOUT|2026-10-30T01:09:59|2026-10-30T05:10:05|14406|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+7866186|ht0|CANCELLED by 1483808228|2026-10-30T16:48:32|2026-10-30T19:47:35|10743|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+7872892|hu0|CANCELLED by 1483808228|2026-10-30T22:34:34|2026-10-31T01:50:46|11772|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+7876251|hv0|CANCELLED by 1483808228|2026-10-30T23:03:41|2026-10-31T01:47:09|9808|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+7880380|hw0|CANCELLED by 1483808228|2026-10-31T01:39:13|2026-10-31T05:27:08|13675|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+7888582|hx0|CANCELLED by 1483808228|2026-10-31T08:37:23|2026-10-31T12:29:50|13947|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+7895373|hy0|TIMEOUT|2026-10-31T12:46:16|2026-10-31T16:46:38|14422|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+7903306|hz0|CANCELLED by 1483808228|2026-10-31T16:39:53|2026-10-31T18:57:28|8255|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+7906979|ia0|TIMEOUT|2026-10-31T18:52:08|2026-10-31T22:52:28|14420|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+7917146|ib0|CANCELLED by 1483808228|2026-10-31T23:27:24|2026-11-01T03:17:15|13791|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+7935148|ic0|CANCELLED by 1483808228|2026-11-01T11:17:54|2026-11-01T19:07:48|28194|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+7935589|id0|TIMEOUT|2026-11-01T11:30:35|2026-11-01T19:31:03|28828|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+7949822|ie0|TIMEOUT|2026-11-01T20:30:36|2026-11-02T02:30:40|21604|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+7950082|ig0|CANCELLED by 1483808228|2026-11-01T20:41:37|2026-11-01T21:08:13|1596|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+7969432|ih0|TIMEOUT|2026-11-02T10:03:48|2026-11-02T18:04:12|28824|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8018688|ii0|TIMEOUT|2026-11-02T23:21:19|2026-11-03T00:21:54|3635|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8019430|ij0|CANCELLED by 1483808228|2026-11-02T23:33:50|2026-11-02T23:39:09|319|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8022891|ik0|TIMEOUT|2026-11-03T03:13:38|2026-11-03T07:13:51|14413|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8030855|il0|CANCELLED by 1483808228|2026-11-03T07:27:10|2026-11-03T09:56:41|8971|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8039221|im0|CANCELLED by 1483808228|2026-11-03T11:05:26|2026-11-03T13:31:01|8735|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8042217|in0|CANCELLED by 1483808228|2026-11-03T14:29:10|2026-11-03T17:44:33|11723|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8049175|io0|TIMEOUT|2026-11-03T17:30:25|2026-11-03T21:30:42|14417|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8054463|ip0|CANCELLED by 1483808228|2026-11-03T20:54:28|2026-11-03T23:20:18|8750|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8062743|iq0|CANCELLED by 1483808228|2026-11-04T03:53:51|2026-11-04T06:43:18|10167|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8062874|ir0|CANCELLED by 1483808228|2026-11-04T04:00:07|2026-11-04T06:48:28|10101|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8064662|is0|CANCELLED by 1483808228|2026-11-04T18:43:08|2026-11-05T01:54:42|25894|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8078484|it0|CANCELLED by 1483808228|2026-11-05T03:04:54|2026-11-05T05:27:40|8566|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8089321|iu0|CANCELLED by 1483808228|2026-11-05T12:03:48|2026-11-05T17:26:39|19371|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8101389|iv0|CANCELLED by 1483808228|2026-11-05T16:42:04|2026-11-05T19:15:00|9176|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8106424|iw0|CANCELLED by 1483808228|2026-11-05T18:55:54|2026-11-05T21:39:47|9833|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8114698|ix0|CANCELLED by 1483808228|2026-11-05T21:55:36|2026-11-06T01:48:23|13967|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8114699|iy0|CANCELLED by 1483808228|2026-11-05T21:55:36|2026-11-06T01:48:21|13965|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8115078|iz0|CANCELLED by 1483808228|2026-11-05T22:15:54|2026-11-06T01:48:23|12749|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8119118|ja0|CANCELLED by 1483808228|2026-11-06T01:50:46|2026-11-06T04:47:35|10609|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8120681|jb0|CANCELLED by 1483808228|2026-11-06T03:09:50|2026-11-06T04:40:39|5449|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8142554|jc0|CANCELLED by 1483808228|2026-11-06T17:37:35|2026-11-06T23:59:06|22891|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8145517|jd0|CANCELLED by 1483808228|2026-11-06T17:57:43|2026-11-06T19:57:07|7164|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8145637|je0|CANCELLED by 1483808228|2026-11-06T18:01:06|2026-11-06T21:27:45|12399|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8155915|jf0|TIMEOUT|2026-11-07T00:30:24|2026-11-07T04:30:35|14411|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8161501|jg0|CANCELLED by 1483808228|2026-11-07T08:04:06|2026-11-07T11:37:06|12780|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8170534|jh0|CANCELLED by 1483808228|2026-11-07T11:37:31|2026-11-07T14:10:27|9176|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8172134|ji0|CANCELLED by 1483808228|2026-11-07T13:02:04|2026-11-07T17:02:32|14428|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8173813|jj0|CANCELLED by 1483808228|2026-11-07T14:32:53|2026-11-07T16:55:18|8545|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8177282|jk0|CANCELLED by 1483808228|2026-11-07T16:47:58|2026-11-07T20:11:24|12206|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8178451|jl0|CANCELLED by 1483808228|2026-11-07T17:29:55|2026-11-07T20:11:25|9690|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8180534|jm0|CANCELLED by 1483808228|2026-11-07T18:55:19|2026-11-07T21:45:05|10186|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8183212|jn0|CANCELLED by 1483808228|2026-11-07T21:03:51|2026-11-07T23:37:23|9212|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8186145|jo0|CANCELLED by 1483808228|2026-11-07T23:00:04|2026-11-08T01:34:46|9282|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8189321|jp0|TIMEOUT|2026-11-08T01:36:54|2026-11-08T05:36:58|14404|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8189483|jq0|TIMEOUT|2026-11-08T01:47:33|2026-11-08T05:48:02|14429|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8193705|jr0|CANCELLED by 1483808228|2026-11-08T09:10:53|2026-11-08T12:20:20|11367|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8196557|js0|CANCELLED by 1483808228|2026-11-08T11:05:40|2026-11-08T17:43:03|23843|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8208899|jt0|CANCELLED by 1483808228|2026-11-08T18:30:13|2026-11-09T01:49:52|26379|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8216667|ju0|CANCELLED by 1483808228|2026-11-08T23:49:15|2026-11-09T03:17:38|12503|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8219380|jv0|CANCELLED by 1483808228|2026-11-09T01:50:17|2026-11-09T05:46:00|14143|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8220537|jw0|CANCELLED by 1483808228|2026-11-09T03:17:55|2026-11-09T07:14:57|14222|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8221929|jx0|CANCELLED by 1483808228|2026-11-09T05:46:07|2026-11-09T08:15:11|8944|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8222676|jy0|CANCELLED by 1483808228|2026-11-09T07:15:04|2026-11-09T11:09:25|14061|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8224538|jz0|CANCELLED by 1483808228|2026-11-09T08:36:54|2026-11-09T11:27:33|10239|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8228159|ka0|TIMEOUT|2026-11-09T11:31:40|2026-11-09T19:31:40|28800|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8232855|kb0|CANCELLED by 1483808228|2026-11-09T15:06:45|2026-11-09T21:46:23|23978|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8273734|kc0|CANCELLED by 1483808228|2026-11-10T15:59:56|2026-11-10T19:15:38|11742|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8284038|kd0|TIMEOUT|2026-11-10T21:48:58|2026-11-11T01:49:17|14419|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8287919|ke0|CANCELLED by 1483808228|2026-11-10T23:42:23|2026-11-10T23:43:39|76|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8288902|kf0|CANCELLED by 1483808228|2026-11-11T00:02:43|2026-11-11T01:42:09|5966|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8301358|mpart3|COMPLETED|2026-11-11T09:58:46|2026-11-11T09:59:25|39|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/mpart
+8301759|mpart3|COMPLETED|2026-11-11T10:04:15|2026-11-11T10:05:31|76|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/mpart
+8304740|kg0|CANCELLED by 1483808228|2026-11-11T12:16:08|2026-11-11T14:20:32|7464|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8305482|kh0|CANCELLED by 1483808228|2026-11-11T12:46:43|2026-11-11T19:34:53|24490|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8320518|ki0|CANCELLED by 1483808228|2026-11-11T19:06:20|2026-11-12T01:56:42|24622|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8321596|kj0|CANCELLED by 1483808228|2026-11-11T19:45:10|2026-11-11T19:47:43|153|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8322060|kk0|CANCELLED by 1483808228|2026-11-11T20:06:53|2026-11-11T21:55:29|6516|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8340964|kl0|TIMEOUT|2026-11-12T09:44:09|2026-11-12T13:44:34|14425|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8351449|km0|CANCELLED by 1483808228|2026-11-12T16:10:31|2026-11-12T19:51:15|13244|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8351885|kn0|TIMEOUT|2026-11-12T16:21:38|2026-11-12T18:21:39|7201|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8353363|ko0|CANCELLED by 1483808228|2026-11-12T17:44:43|2026-11-12T19:04:08|4765|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8353366|kp0|CANCELLED by 1483808228|2026-11-12T17:44:55|2026-11-12T19:04:08|4753|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8361280|kq0|CANCELLED by 1483808228|2026-11-12T19:07:30|2026-11-12T19:19:52|742|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8361998|kr0|CANCELLED by 1483808228|2026-11-12T19:29:50|2026-11-12T21:12:53|6183|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8364191|ks0|TIMEOUT|2026-11-12T21:14:57|2026-11-13T01:15:25|14428|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8371625|kt0|TIMEOUT|2026-11-13T01:22:04|2026-11-13T05:22:26|14422|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8378803|ku0|CANCELLED by 1483808228|2026-11-13T08:42:08|2026-11-13T11:07:42|8734|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8378917|kv0|TIMEOUT|2026-11-13T08:48:21|2026-11-13T12:48:47|14426|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8384723|kw0|CANCELLED by 1483808228|2026-11-13T11:47:13|2026-11-13T14:20:07|9174|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8387936|kx0|CANCELLED by 1483808228|2026-11-13T13:33:24|2026-11-13T13:46:07|763|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8390550|ky0|TIMEOUT|2026-11-13T14:45:00|2026-11-13T18:45:09|14409|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8398900|kz0|CANCELLED by 1483808228|2026-11-13T18:10:56|2026-11-13T19:56:20|6324|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8405621|la0|CANCELLED by 1483808228|2026-11-13T20:38:42|2026-11-13T22:27:13|6511|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8405698|lb0|CANCELLED by 1483808228|2026-11-13T20:52:05|2026-11-14T00:33:37|13292|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8408709|lc0|CANCELLED by 1483808228|2026-11-13T22:46:18|2026-11-13T22:59:17|779|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8408710|ld0|CANCELLED by 1483808228|2026-11-13T22:46:21|2026-11-13T22:59:16|775|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8411810|le0|TIMEOUT|2026-11-14T00:34:11|2026-11-14T16:34:29|57618|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8414186|lf0|CANCELLED by 1483808228|2026-11-14T02:22:45|2026-11-14T10:25:44|28979|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8432463|lg0|TIMEOUT|2026-11-14T16:14:58|2026-11-14T20:15:06|14408|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8443841|lh0|CANCELLED by 1483808228|2026-11-14T21:08:49|2026-11-15T01:01:22|13953|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8451648|li0|CANCELLED by 1483808228|2026-11-15T01:51:53|2026-11-15T04:31:47|9594|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8463148|lj0|CANCELLED by 1483808228|2026-11-15T08:54:07|2026-11-15T15:37:17|24190|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8465105|lk0|CANCELLED by 1483808228|2026-11-15T10:29:22|2026-11-15T17:48:12|26330|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8467449|ll0|CANCELLED by 1483808228|2026-11-15T11:45:01|2026-11-15T13:27:59|6178|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8467491|lm0|CANCELLED by 1483808228|2026-11-15T11:45:04|2026-11-15T13:27:59|6175|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8467494|ln0|CANCELLED by 1483808228|2026-11-15T11:45:07|2026-11-15T13:28:00|6173|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8467498|lo0|CANCELLED by 1483808228|2026-11-15T11:45:10|2026-11-15T13:30:12|6302|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8467519|lp0|CANCELLED by 1483808228|2026-11-15T11:45:13|2026-11-15T13:25:46|6033|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8467521|lq0|CANCELLED by 1483808228|2026-11-15T11:45:16|2026-11-15T13:28:01|6165|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8472880|lr0|CANCELLED by 1483808228|2026-11-15T13:48:17|2026-11-15T16:54:13|11156|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8472884|ls0|CANCELLED by 1483808228|2026-11-15T13:48:20|2026-11-15T14:57:57|4177|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8473299|lt0|CANCELLED by 1483808228|2026-11-15T13:57:33|2026-11-15T15:03:44|3971|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8475026|lu0|CANCELLED by 1483808228|2026-11-15T15:06:12|2026-11-15T17:17:05|7853|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8475027|lv0|CANCELLED by 1483808228|2026-11-15T15:06:15|2026-11-15T17:14:43|7708|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8477080|lw0|CANCELLED by 1483808228|2026-11-15T15:41:24|2026-11-15T16:54:13|4369|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8477081|lx0|CANCELLED by 1483808228|2026-11-15T15:41:28|2026-11-15T15:46:28|300|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8480440|ly0|CANCELLED by 1483808228|2026-11-15T17:46:05|2026-11-15T17:46:39|34|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8480457|lz0|CANCELLED by 1483808228|2026-11-15T17:46:11|2026-11-15T17:46:39|28|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8480460|ma0|CANCELLED by 1483808228|2026-11-15T17:46:12|2026-11-15T17:46:39|27|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8480463|mb0|CANCELLED by 1483808228|2026-11-15T17:46:17|2026-11-15T17:46:39|22|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8480466|mc0|CANCELLED by 1483808228|2026-11-15T17:46:21|2026-11-15T17:46:39|18|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8480468|md0|CANCELLED by 1483808228|2026-11-15T17:46:21|2026-11-15T17:46:39|18|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8480826|ly0|CANCELLED by 1483808228|2026-11-15T17:58:47|2026-11-15T21:07:43|11336|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8480827|lz0|CANCELLED by 1483808228|2026-11-15T17:58:51|2026-11-15T19:06:50|4079|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8480828|ma0|CANCELLED by 1483808228|2026-11-15T17:58:54|2026-11-15T19:06:51|4077|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8480829|mb0|CANCELLED by 1483808228|2026-11-15T17:58:57|2026-11-15T19:06:51|4074|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8480830|mc0|CANCELLED by 1483808228|2026-11-15T17:59:00|2026-11-15T19:06:51|4071|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8484576|md0|CANCELLED by 1483808228|2026-11-15T19:54:25|2026-11-15T20:59:11|3886|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8484577|me0|CANCELLED by 1483808228|2026-11-15T19:54:28|2026-11-15T20:59:11|3883|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8486303|mf0|CANCELLED by 1483808228|2026-11-15T20:54:42|2026-11-15T23:56:35|10913|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8492091|mg0|CANCELLED by 1483808228|2026-11-16T01:01:02|2026-11-16T05:29:40|16118|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8492095|mh0|CANCELLED by 1483808228|2026-11-16T01:01:16|2026-11-16T05:29:40|16104|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8492096|mi0|CANCELLED by 1483808228|2026-11-16T01:01:16|2026-11-16T03:34:55|9219|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8492659|mj0|CANCELLED by 1483808228|2026-11-16T01:13:28|2026-11-16T05:27:24|15236|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8495738|mk0|CANCELLED by 1483808228|2026-11-16T03:17:18|2026-11-16T07:31:45|15267|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8508977|ml0|CANCELLED by 1483808228|2026-11-16T14:48:04|2026-11-16T18:40:59|13975|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8508978|mm0|CANCELLED by 1483808228|2026-11-16T14:48:08|2026-11-16T15:54:14|3966|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8518676|mn0|CANCELLED by 1483808228|2026-11-16T18:42:49|2026-11-17T04:24:51|34922|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8518677|mo0|CANCELLED by 1483808228|2026-11-16T18:42:49|2026-11-17T11:23:29|60040|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8544892|mp0|CANCELLED by 1483808228|2026-11-17T15:23:55|2026-11-17T19:25:50|14515|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8561217|mq0|CANCELLED by 1483808228|2026-11-17T23:30:16|2026-11-18T00:50:45|4829|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8564894|mr0|CANCELLED by 1483808228|2026-11-18T03:32:09|2026-11-18T05:18:56|6407|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8564909|ms0|CANCELLED by 1483808228|2026-11-18T03:38:11|2026-11-18T07:47:03|14932|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8564956|mt0|CANCELLED by 1483808228|2026-11-18T03:45:43|2026-11-19T03:01:39|83756|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8566125|mu0|CANCELLED by 1483808228|2026-11-18T06:57:36|2026-11-18T08:39:17|6101|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8586319|mv0|CANCELLED by 1483808228|2026-11-18T16:24:41|2026-11-18T20:01:08|12987|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8586356|mw0|CANCELLED by 1483808228|None|2026-11-18T16:28:41|0|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8586424|mw0|CANCELLED by 1483808228|2026-11-18T16:45:38|2026-11-18T18:33:20|6462|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8597865|mx0|TIMEOUT|2026-11-18T20:29:53|2026-11-19T00:30:10|14417|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8605304|my0|CANCELLED by 1483808228|2026-11-19T00:37:06|2026-11-19T02:56:04|8338|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8607121|mz0|CANCELLED by 1483808228|2026-11-19T02:05:49|2026-11-19T02:49:34|2625|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8607678|na0|TIMEOUT|2026-11-19T02:56:07|2026-11-19T06:56:25|14418|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8612762|nb0|CANCELLED by 1483808228|2026-11-19T10:22:58|2026-11-19T11:33:02|4204|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8612861|nc0|CANCELLED by 1483808228|2026-11-19T10:29:01|2026-11-19T11:37:18|4097|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8612862|nd0|CANCELLED by 1483808228|2026-11-19T10:29:01|2026-11-19T11:37:10|4089|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8615285|ne0|CANCELLED by 1483808228|2026-11-19T12:49:05|2026-11-19T14:49:16|7211|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8618019|nf0|CANCELLED by 1483808228|2026-11-19T14:49:32|2026-11-19T19:21:33|16321|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8618955|ng0|CANCELLED by 1483808228|2026-11-19T15:23:44|2026-11-19T16:28:04|3860|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8619961|nh0|CANCELLED by 1483808228|2026-11-19T15:37:55|2026-11-19T18:09:54|9119|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8628770|ni0|CANCELLED by 1483808228|2026-11-19T18:30:40|2026-11-19T23:23:16|17556|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8629155|nj0|CANCELLED by 1483808228|2026-11-19T18:49:53|2026-11-20T00:04:21|18868|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8634956|nk0|CANCELLED by 1483808228|2026-11-19T23:23:39|2026-11-20T03:57:31|16432|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8637330|nl0|CANCELLED by 1483808228|2026-11-20T00:42:11|2026-11-20T02:05:51|5020|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8638121|nm0|CANCELLED by 1483808228|2026-11-20T01:01:10|2026-11-20T02:35:16|5646|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8643958|nn0|CANCELLED by 1483808228|2026-11-20T03:52:02|2026-11-20T07:30:00|13078|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8643960|no0|CANCELLED by 1483808228|2026-11-20T03:52:38|2026-11-20T07:19:34|12416|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8657798|np0|CANCELLED by 1483808228|2026-11-20T11:39:14|2026-11-20T15:08:02|12528|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8662519|nq0|CANCELLED by 1483808228|2026-11-20T14:38:24|2026-11-20T16:08:51|5427|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8673777|nr0|CANCELLED by 1483808228|2026-11-20T17:38:28|2026-11-20T21:28:13|13785|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8686303|ns0|CANCELLED by 1483808228|2026-11-21T00:56:56|2026-11-21T02:31:05|5649|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8688446|nt0|CANCELLED by 1483808228|2026-11-21T02:32:02|2026-11-21T05:03:34|9092|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8690022|nu0|CANCELLED by 1483808228|2026-11-21T05:32:29|2026-11-21T07:45:49|8000|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8693554|nv0|CANCELLED by 1483808228|2026-11-21T11:31:43|2026-11-21T18:54:47|26584|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8702219|nw0|CANCELLED by 1483808228|2026-11-21T18:56:57|2026-11-21T22:01:29|11072|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8710587|nx0|CANCELLED by 1483808228|2026-11-21T21:44:56|2026-11-21T23:54:45|7789|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8719001|nz0|CANCELLED by 1483808228|2026-11-22T03:31:02|2026-11-22T07:46:54|15352|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8734776|nq0|TIMEOUT|2026-11-22T19:02:17|2026-11-23T01:02:34|21617|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8743663|ns0|CANCELLED by 1483808228|2026-11-23T01:43:11|2026-11-23T02:11:48|1717|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8744535|nt0|CANCELLED by 1483808228|2026-11-23T02:33:25|2026-11-23T07:28:37|17712|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8753014|nt1|CANCELLED by 1483808228|2026-11-23T11:51:28|2026-11-23T11:54:18|170|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8754676|nt2|CANCELLED by 1483808228|2026-11-23T12:44:19|2026-11-23T14:29:35|6316|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8757260|nt3|CANCELLED by 1483808228|2026-11-23T14:59:32|2026-11-23T17:26:58|8846|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8764513|nt4|CANCELLED by 1483808228|2026-11-23T18:08:50|2026-11-23T20:33:13|8663|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8768763|nt5|CANCELLED by 1483808228|2026-11-23T20:48:44|2026-11-23T23:23:38|9294|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8777757|nt6|CANCELLED by 1483808228|2026-11-23T23:38:06|2026-11-24T04:51:46|18820|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8794647|nt7|CANCELLED by 1483808228|2026-11-24T09:33:13|2026-11-24T11:56:43|8610|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8794648|nt8|CANCELLED by 1483808228|2026-11-24T09:33:13|2026-11-24T11:56:43|8610|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8794782|nt9|CANCELLED by 1483808228|2026-11-24T09:44:11|2026-11-24T12:11:59|8868|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8805890|nt10|CANCELLED by 1483808228|2026-11-24T15:45:20|2026-11-24T18:19:28|9248|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8805893|nt11|CANCELLED by 1483808228|2026-11-24T15:45:20|2026-11-24T18:19:28|9248|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8812787|nt12|CANCELLED by 1483808228|2026-11-24T18:40:15|2026-11-24T21:15:15|9300|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8812950|na8|CANCELLED by 1483808228|2026-11-24T18:52:28|2026-11-24T20:25:39|5591|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8817818|na9|CANCELLED by 1483808228|2026-11-24T22:42:33|2026-11-25T01:29:08|9995|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8822363|nt12|CANCELLED by 1483808228|2026-11-25T00:36:27|2026-11-25T01:29:08|3161|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8822887|nt13|CANCELLED by 1483808228|2026-11-25T00:54:16|2026-11-25T01:29:08|2092|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8829134|nt14|CANCELLED by 1483808228|2026-11-25T05:29:21|2026-11-25T07:58:00|8919|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8835428|nt15|CANCELLED by 1483808228|2026-11-25T09:53:24|2026-11-25T12:45:42|10338|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8838261|nt16|CANCELLED by 1483808228|2026-11-25T11:46:01|2026-11-25T13:31:49|6348|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8839827|nt17|CANCELLED by 1483808228|None|2026-11-25T13:06:23|0|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8841125|nt17|CANCELLED by 1483808228|2026-11-25T14:40:28|2026-11-25T17:03:11|8563|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8841664|nt18|CANCELLED by 1483808228|2026-11-25T14:51:48|2026-11-25T15:52:51|3663|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8841665|nt19|CANCELLED by 1483808228|None|2026-11-26T00:14:10|0|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8849123|nt20|TIMEOUT|2026-11-25T18:00:47|2026-11-26T10:01:08|57621|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8850335|nt21|CANCELLED by 1483808228|2026-11-25T17:46:23|2026-11-25T18:40:50|3267|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8850336|nt22|TIMEOUT|2026-11-25T17:46:32|2026-11-25T23:46:32|21600|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8879994|nt23|CANCELLED by 1483808228|None|2026-11-26T08:18:25|0|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8880555|nt23b|CANCELLED by 1483808228|2026-11-26T15:46:59|2026-11-26T21:12:21|19522|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8884386|nt24|CANCELLED by 1483808228|None|2026-11-26T10:48:20|0|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8884387|nt25|CANCELLED by 1483808228|None|2026-11-26T10:48:20|0|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8884388|nt26|CANCELLED by 1483808228|None|2026-11-26T10:48:20|0|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8900107|nt27|CANCELLED by 1483808228|2026-11-26T23:44:30|2026-11-27T14:53:40|54550|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8900108|nt28|CANCELLED by 1483808228|2026-11-26T23:44:33|2026-11-27T02:31:06|9993|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8923444|nt29|CANCELLED by 1483808228|2026-11-27T20:18:19|2026-11-28T11:35:05|55006|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8923445|nt30|CANCELLED by 1483808228|2026-11-27T20:18:35|2026-11-27T20:32:36|841|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8925105|nt31|CANCELLED by 1483808228|2026-11-27T20:31:20|2026-11-27T20:32:36|76|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8931538|nt32|CANCELLED by 1483808228|2026-11-28T00:40:48|2026-11-28T01:09:30|1722|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8932825|nt33|TIMEOUT|2026-11-28T01:41:32|2026-11-28T05:41:51|14419|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8936177|nt34|CANCELLED by 1483808228|2026-11-28T09:10:12|2026-11-28T09:35:36|1524|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8936178|nt35|CANCELLED by 1483808228|2026-11-28T09:13:07|2026-11-28T09:35:36|1349|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8937366|nt36|CANCELLED by 1483808228|2026-11-28T11:13:13|2026-11-28T16:42:22|19749|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8940753|nt37|TIMEOUT|2026-11-28T16:03:45|2026-11-29T08:04:12|57627|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8943245|nt38|CANCELLED by 1483808228|None|2026-11-28T16:42:34|0|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8950033|nt39|CANCELLED by 1483808228|2026-11-29T00:34:52|2026-11-29T14:27:55|49983|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8955941|nt40|CANCELLED by 1483808228|2026-11-29T11:12:48|2026-11-29T23:51:01|45493|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8958002|nt41|CANCELLED by 1483808228|2026-11-29T12:55:56|2026-11-29T12:56:47|51|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8960786|nt41|CANCELLED by 1483808228|2026-11-29T15:47:07|2026-11-30T00:58:31|33084|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8968966|nt42|CANCELLED by 1483808228|2026-11-29T23:49:15|2026-11-30T13:08:29|47954|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8977598|nt43|CANCELLED by 1483808228|2026-11-30T12:14:13|2026-12-01T01:16:09|46916|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8983442|na10|CANCELLED by 1483808228|2026-11-30T16:22:00|2026-12-01T01:16:09|32049|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8988051|nd1|TIMEOUT|2026-11-30T19:13:39|2026-11-30T23:13:54|14415|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8988052|nd2|CANCELLED by 1483808228|2026-11-30T19:13:39|2026-11-30T21:03:47|6608|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8988053|nd3|CANCELLED by 1483808228|2026-11-30T19:13:39|2026-11-30T19:31:13|1054|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8988373|nd4|CANCELLED by 1483808228|2026-11-30T19:31:15|2026-11-30T22:18:07|10012|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8994009|nc1|TIMEOUT|2026-11-30T22:51:20|2026-12-01T08:51:44|36024|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8997270|nt44|CANCELLED by 1483808228|2026-12-01T02:11:51|2026-12-01T09:00:48|24537|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+8997271|nt45|CANCELLED by 1483808228|2026-12-01T02:11:51|2026-12-01T09:00:48|24537|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness
+9001402|nt46|CANCELLED by 1483808228|2026-12-01T09:03:37|2026-12-01T09:26:51|1394|1|/lus/lfs1aip2/scratch/u6ye/as1748.u6ye/dream4/harness

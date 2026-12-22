@@ -339,8 +339,8 @@ def enrich_manifest(out: Path):
         ckpt = x.get("ckpt", x.get("checkpoint"))
         ck_source = "sidecar_ckpt" if ckpt else ""
         if not ckpt:
-            label = {"ours_kl4rung": "rollkl10k@400 (ODE KL; handoff)",
-                     "ours_mse4rung": "roll10k@400 (ODE MSE; handoff)",
+            label = {"ours_kl4rung": "rollkl10k1a_strict1@500 (ODE KL; handoff)",
+                     "ours_mse4rung": "roll10k1a_strict1@500 (ODE MSE; handoff)",
                      "minwm_ode": "minWM ODE (checkpoint ID unavailable)",
                      "dreamx": "DreamX (checkpoint ID unavailable)",
                      "matrixgame2": "Matrix-Game 2 (checkpoint ID unavailable)"}.get(r.model)

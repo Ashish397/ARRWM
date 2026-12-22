@@ -1,0 +1,157 @@
+% Action Forcing preprint style
+% Independent two-column style for the Action Forcing arXiv/preprint version.
+
+\NeedsTeXFormat{LaTeX2e}
+\ProvidesPackage{ActionForcing}[2026/09/24 Action Forcing preprint style]
+
+% Engine and fonts
+\RequirePackage{iftex}
+\RequirePDFTeX
+\RequirePackage[T1]{fontenc}
+\RequirePackage{newtxtext}
+\RequirePackage{helvet}
+\RequirePackage{courier}
+\RequirePackage{xcolor}
+\RequirePackage{placeins}
+
+% Page layout
+\setlength\topmargin{-0.25in}
+\setlength\oddsidemargin{-0.25in}
+\setlength\evensidemargin{-0.25in}
+\setlength\textheight{9.0in}
+\setlength\textwidth{7.0in}
+\setlength\columnsep{0.375in}
+\setlength\headheight{0pt}
+\setlength\headsep{0pt}
+\pdfpagewidth=8.5in
+\pdfpageheight=11in
+\pagestyle{empty}
+\flushbottom
+\twocolumn
+\sloppy
+
+% Paragraph and list spacing
+\parindent 10pt
+\topsep 4pt plus 1pt minus 2pt
+\partopsep 1pt plus 0.5pt minus 0.5pt
+\itemsep 0.5pt plus 1pt minus 0.5pt
+\parsep 2pt plus 1pt minus 0.5pt
+\leftmargini 13pt
+\leftmarginii 10pt
+\leftmarginiii 5pt
+\leftmarginiv 5pt
+\leftmarginv 5pt
+\leftmarginvi 5pt
+\labelsep 5pt
+
+\def\@listi{\leftmargin\leftmargini}
+\def\@listii{%
+  \leftmargin\leftmarginii
+  \labelwidth\leftmarginii\advance\labelwidth-\labelsep
+  \topsep 2pt plus 1pt minus 0.5pt
+  \parsep 1pt plus 0.5pt minus 0.5pt
+  \itemsep \parsep}
+\def\@listiii{%
+  \leftmargin\leftmarginiii
+  \labelwidth\leftmarginiii\advance\labelwidth-\labelsep
+  \topsep 1pt plus 0.5pt minus 0.5pt
+  \parsep \z@
+  \partopsep 0.5pt plus 0pt minus 0.5pt
+  \itemsep \topsep}
+
+% Display spacing
+\abovedisplayskip 7pt plus2pt minus5pt
+\belowdisplayskip \abovedisplayskip
+\abovedisplayshortskip 0pt plus3pt
+\belowdisplayshortskip 4pt plus3pt minus3pt
+
+% Font sizes tuned for compact two-column layout
+\def\normalsize{\@setfontsize\normalsize\@xpt{11}}
+\def\small{\@setfontsize\small\@ixpt{10}}
+\def\footnotesize{\@setfontsize\footnotesize\@ixpt{10}}
+\def\scriptsize{\@setfontsize\scriptsize\@viipt{10}}
+\def\tiny{\@setfontsize\tiny\@vipt{7}}
+\def\large{\@setfontsize\large\@xipt{12}}
+\def\Large{\@setfontsize\Large\@xiipt{14}}
+\def\LARGE{\@setfontsize\LARGE\@xivpt{16}}
+\def\huge{\@setfontsize\huge\@xviipt{20}}
+\def\Huge{\@setfontsize\Huge\@xxpt{23}}
+\normalsize
+
+% Section headings
+\def\section{\@startsection{section}{1}{\z@}%
+  {-2.0ex plus -0.5ex minus -.2ex}%
+  {3pt plus 2pt minus 1pt}%
+  {\Large\bfseries\centering}}
+\def\subsection{\@startsection{subsection}{2}{\z@}%
+  {-2.0ex plus -0.5ex minus -.2ex}%
+  {3pt plus 2pt minus 1pt}%
+  {\large\bfseries\raggedright}}
+\def\subsubsection{\@startsection{subsubsection}{3}{\z@}%
+  {-6pt plus -2pt minus -1pt}%
+  {-1em}%
+  {\normalsize\bfseries}}
+\renewcommand\paragraph{\@startsection{paragraph}{4}{\z@}%
+  {-6pt plus -2pt minus -1pt}%
+  {-1em}%
+  {\normalsize\bfseries}}
+
+% Footnotes
+\footnotesep 6.65pt
+\skip\footins 9pt plus 4pt minus 2pt
+\def\footnoterule{\kern-3pt \hrule width 5pc \kern 2.6pt}
+
+% Title block
+\newcommand{\affiliations}[1]{\gdef\AF@affiliations{#1}}
+\gdef\AF@affiliations{}
+\newcommand{\equalcontrib}{\thanks{These authors contributed equally.}}
+\newcommand{\corresponding}{\thanks{Corresponding author.}}
+
+\renewcommand{\maketitle}{%
+  \twocolumn[{%
+    \begin{center}
+      \vspace*{0.38in}
+      {\LARGE\bfseries \@title\par}
+      \vspace{0.16in}
+      {\large\mdseries \@author\par}
+      \vspace{0.45em}
+      {\normalsize \AF@affiliations\par}
+      \vspace{0.9em}
+    \end{center}
+  }]%
+  \setcounter{footnote}{0}%
+}
+
+% Abstract
+\renewenvironment{abstract}{%
+  \centerline{\bfseries Abstract}%
+  \vspace{0.5ex}%
+  \setlength{\leftmargini}{10pt}%
+  \begin{quote}%
+    \small
+}{%
+  \par
+  \end{quote}%
+  \vskip 1ex
+}
+
+% Optional links block
+\newenvironment{links}{%
+  \newcommand{\link}[2]{\par\textbf{##1} --- \url{##2}}%
+  \setlength{\hangindent}{10pt}%
+  \setlength{\parskip}{2pt}%
+  \begin{flushleft}%
+}{%
+  \end{flushleft}%
+  \vskip 1ex
+}
+
+% Numeric citation formatting
+\AtBeginDocument{%
+  \@ifpackageloaded{natbib}{%
+    \setcitestyle{numbers,square,sort&compress}%
+    \setlength\bibhang{0pt}%
+  }{}%
+}
+
+\endinput

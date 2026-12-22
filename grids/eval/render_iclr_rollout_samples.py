@@ -7,11 +7,13 @@ the paper caption supplies the description.
 from __future__ import annotations
 
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import json
 from pathlib import Path
 import subprocess
 
 import cv2
+import matplotlib
 import numpy as np
 import pandas as pd
 from PIL import Image, ImageDraw, ImageFont
@@ -25,6 +27,13 @@ MODELS = [
     ("minWM", "minwm"),
     ("YUME-5B", "yume5b"),
 ]
+# Label sizes.  These were 22/20 against a ~2.3k-px canvas, which reduced to
+# barely legible once the grid was scaled to \textwidth in the appendix.
+HEADER_FONT_SIZE = 32
+ROW_LABEL_FONT_SIZE = 32
+HEADER_PAD = 12
+LABEL_GAP = 18
+LABEL_PAD = 6
 TIMES = [
     ("conditioning", None),
     ("2 s", 2),
@@ -38,12 +47,29 @@ TIMES = [
 
 
 def font(size: int, bold: bool = False):
-    candidates = (["/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"] if bold else [])
-    candidates += ["/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"]
-    for path in candidates:
-        if Path(path).exists():
-            return ImageFont.truetype(path, size)
-    return ImageFont.load_default()
+    """Return a scalable face at ``size``.
+
+    ``ImageFont.load_default()`` ignores ``size`` and returns a small bitmap
+    face, so falling back to it silently renders labels at a fixed tiny size
+    no matter what the caller asks for -- which is how these grids were
+    rendered illegibly on a host without the system DejaVu package.  Prefer
+    the copies matplotlib vendors (always present wherever this pipeline
+    runs) and fail loudly rather than degrade.
+    """
+    names = (["DejaVuSans-Bold.ttf"] if bold else []) + ["DejaVuSans.ttf"]
+    roots = [
+        Path("/usr/share/fonts/truetype/dejavu"),
+        Path(matplotlib.get_data_path()) / "fonts" / "ttf",
+    ]
+    for name in names:
+        for root in roots:
+            path = root / name
+            if path.exists():
+                return ImageFont.truetype(str(path), size)
+    raise RuntimeError(
+        f"no scalable DejaVu face found for size={size} bold={bold}; "
+        f"searched {[str(root) for root in roots]}"
+    )
 
 
 def read_frame(path: str, index: int) -> np.ndarray:
@@ -87,7 +113,22 @@ def fit(frame: np.ndarray, width: int, height: int) -> Image.Image:
 def render(manifest: pd.DataFrame, scene: str, out: Path,
            source_clips: dict[str, str]):
     tile_w, tile_h = 260, 146
-    left, top, gap = 220, 58, 5
+    gap = 5
+    header_font = font(HEADER_FONT_SIZE, True)
+    row_font = font(ROW_LABEL_FONT_SIZE, True)
+    # The grid is placed at \textwidth, so on-page text size is set by the
+    # font's fraction of the canvas width.  Measure the labels and give them
+    # exactly the margin they need rather than pinning a margin that silently
+    # clips a larger font.
+    ruler = ImageDraw.Draw(Image.new("RGB", (1, 1)))
+    left = LABEL_PAD + max(
+        ruler.multiline_textbbox((0, 0), label, font=row_font, spacing=4)[2]
+        for label, _ in MODELS
+    ) + LABEL_GAP
+    top = 2 * HEADER_PAD + max(
+        ruler.textbbox((0, 0), label, font=header_font)[3]
+        for label, _ in TIMES
+    )
     canvas = Image.new(
         "RGB",
         (left + len(TIMES) * tile_w + (len(TIMES) - 1) * gap,
@@ -97,8 +138,9 @@ def render(manifest: pd.DataFrame, scene: str, out: Path,
     draw = ImageDraw.Draw(canvas)
     for col, (label, _) in enumerate(TIMES):
         x = left + col * (tile_w + gap) + tile_w // 2
-        box = draw.textbbox((0, 0), label, font=font(22, True))
-        draw.text((x - (box[2] - box[0]) / 2, 14), label, fill="black", font=font(22, True))
+        box = draw.textbbox((0, 0), label, font=header_font)
+        draw.text((x - (box[2] - box[0]) / 2, HEADER_PAD), label,
+                  fill="black", font=header_font)
 
     uid = scene.rsplit("_", 1)[0]
     canonical_path = Path(source_clips[uid])
@@ -124,9 +166,9 @@ def render(manifest: pd.DataFrame, scene: str, out: Path,
         if not video_path.exists():
             raise FileNotFoundError(video_path)
         y = top + row * (tile_h + gap)
-        box = draw.multiline_textbbox((0, 0), label, font=font(20, True), spacing=4)
-        draw.multiline_text((left - 18 - (box[2] - box[0]), y + (tile_h - (box[3] - box[1])) / 2),
-                            label, fill="black", font=font(20, True), spacing=4, align="right")
+        box = draw.multiline_textbbox((0, 0), label, font=row_font, spacing=4)
+        draw.multiline_text((left - LABEL_GAP - (box[2] - box[0]), y + (tile_h - (box[3] - box[1])) / 2),
+                            label, fill="black", font=row_font, spacing=4, align="right")
         for col, (_, seconds) in enumerate(TIMES):
             if seconds is None:
                 # Exactly the same underlying real frame in every row.  Do
@@ -154,21 +196,41 @@ def main():
     parser.add_argument(
         "--scenes",
         nargs="+",
-        default=[
-            "frodobots-u31_F", "frodobots-u31_R",
-            "ego4d-8ed9e028_F", "ego4d-8ed9e028_R",
-            "sekai-cheongju_F", "sekai-cheongju_R",
-            "spatialvid-sample04_F", "spatialvid-sample04_R",
-        ],
+        help=("scene/action rows to render; by default render forward and "
+              "right for every context in manifest order"),
     )
+    parser.add_argument("--workers", type=int, default=8)
     args = parser.parse_args()
     manifest = pd.read_csv(args.manifest)
     config = json.loads(args.eval_config.resolve().read_text())
     source_clips = {str(key): str(value)
                     for key, value in config["source_clips"].items()}
-    for scene in args.scenes:
+
+    if args.scenes:
+        scenes = args.scenes
+    else:
+        # ``drop_duplicates`` preserves the locked manifest's context order.
+        # Select by the final action token so context IDs containing hyphens
+        # remain untouched.
+        scenes = [
+            str(scene) for scene in manifest.scene.drop_duplicates()
+            if str(scene).rsplit("_", 1)[-1] in {"F", "R"}
+        ]
+        if len(scenes) != 64:
+            raise RuntimeError(
+                f"expected F/R for 32 contexts (64 scenes), found {len(scenes)}"
+            )
+
+    def render_one(scene: str) -> Path:
         output = args.figures / f"rollout_comparison_{scene}_15s.png"
         render(manifest, scene, output, source_clips)
+        return output
+
+    if args.workers < 1:
+        raise ValueError("--workers must be positive")
+    with ThreadPoolExecutor(max_workers=args.workers) as pool:
+        outputs = list(pool.map(render_one, scenes))
+    for output in outputs:
         print(output)
 
 

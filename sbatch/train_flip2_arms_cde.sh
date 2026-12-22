@@ -144,6 +144,20 @@ case "$ARM" in
   rollmse910k)  EXTRA="ode_rollout=true ode_rollout_commit=teacher ode_curriculum=true ode_curriculum_epochs=10 ode_curriculum_mode=all9 keep_last_ckpts=99"; export ODE_ROLLOUT=1; DATAV=dir8n_10k;;
   rollkl910k)   EXTRA="ode_rollout=true ode_rollout_commit=teacher ode_loss_type=kl_local ode_curriculum=true ode_curriculum_epochs=10 ode_curriculum_mode=all9 keep_last_ckpts=99"; export ODE_ROLLOUT=1; DATAV=dir8n_10k;;
   roll10ksmoke) EXTRA="ode_rollout=true ode_rollout_commit=teacher keep_last_ckpts=99"; export ODE_ROLLOUT=1; DATAV=dir8n_10k;;
+  # ---- TEACHER-FORCED (GT-context) ODE CONTROLS (docs/ODE_ablation_plan.md).
+  # The missing cells of the 2x2: roll10k/rollkl10k vary only the LOSS, both
+  # on the cache path, so the cache-alignment half of the claim has no
+  # control. These two arms flip BOTH halves of the treatment together --
+  # GT context (the tf LMDB) and the packed single-pass student (no
+  # ode_rollout) -- giving the minWM-shaped setup inside our own pipeline.
+  # Everything else (pool size, 9-direction fan, curriculum, 10-epoch stop,
+  # 500 steps, teacher init) matches roll10k/rollkl10k exactly.
+  # NOTE: ODE_ROLLOUT must stay UNSET here; the dataset raises if both are on.
+  # tf10k / tfkl10k live in sbatch/tf_arm_driver.sh, NOT here. This driver's
+  # default block force-adds alldir_batches=true and ode_curriculum=true, which
+  # is the roll10k/rollkl10k recipe -- the TF arms must match the one-action,
+  # no-curriculum, single-branch recipe of roll10k1a_strict1 instead. Adding
+  # them here would silently train the wrong configuration.
   # PROPER ENERGY SCORE arm (user 2026-08-16): m=2 noise branches per chunk,
   # strictly proper scoring rule (CRPS generalization) vs the single teacher
   # realization — distributional without a critic; spread term sign-correct

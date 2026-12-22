@@ -37,7 +37,15 @@ PIXEL_FRAMES_PER_CHUNK: int = 12        # 3 latent * 4x temporal VAE
 SEED_FIRST_PIXEL_FRAMES: int = 9
 LOCAL_ATTN_FRAMES: int = 21             # trained KV window (7 chunks)
 TRAINED_SEED_PREFILL_CHUNKS: int = 3    # checkpoint training context
-SEED_PREFILL_CHUNKS: int = 7            # interactive serving default
+SEED_PREFILL_CHUNKS: int = 7            # maximum selectable seed (buffer is sized for it)
+# Dec-15 default inference (user: "make that frame pinning our default inference"): 3 real seed chunks PINNED in
+# every attention window (attention sink, StreamingLLM / Deep Forcing / Infinity-RoPE style, inference only) + the
+# trained 21-frame recent window. Span = 9 + 21 = 30 frames = 10 chunks. Changing the seed needs sink/kv set explicitly.
+DEFAULT_SEED_CHUNKS: int = 3
+PIN_SINK_FRAMES: int = 9                # pinned option: 3 seed chunks (= DEFAULT_SEED_CHUNKS * 3 latent frames)
+# Dec-15 evening (user: "switch the default back to no pinning"): default = NO sink, trained 7-chunk window, seed 3.
+DEFAULT_SINK_FRAMES: int = 0
+DEFAULT_KV_CACHE_CHUNKS: int = 7        # trained local_attn 21 frames (pinned option: 10 = 3 sink + 7 recent)
 CHUNKS_PER_ACTION: int = 6              # one action owns 6 chunks (user spec)
 PLAYBACK_FPS: float = 16.0
 CHUNK_SECONDS: float = PIXEL_FRAMES_PER_CHUNK / PLAYBACK_FPS
@@ -84,11 +92,11 @@ class EngineConfig:
     # Live-tunable (take effect at the next horizon):
     # Four steps traverse every timestep rung seen during training.
     denoising_steps: int = 4                # top-n of the trained ladder; >4 = interp
-    kv_cache_chunks: int = 7                # 7 = trained local_attn 21 frames
+    kv_cache_chunks: int = DEFAULT_KV_CACHE_CHUNKS  # span incl. sink (pre-Dec-15 default 7 = no pin)
     # Number of real GT chunks used to seed a ride. Selectable from 1..7;
     # seven fills the complete trained attention span, while shorter values
     # trade context for a quicker transition into generated content.
-    seed_prefill_chunks: int = SEED_PREFILL_CHUNKS
+    seed_prefill_chunks: int = DEFAULT_SEED_CHUNKS   # pre-Dec-15 default 7
     # Width of a fully-joint generation block. The trained production path is
     # sequential (1); widths 2/4 remain opt-in research comparisons only.
     # Rebuild required.

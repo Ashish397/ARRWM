@@ -1,0 +1,10 @@
+conjuration detector (rtdetr) on 160 clips in /projects/u6ye/rebuttal_scoring/stationary
+
+system       clips  flagged   rate   scenes
+lingbot2        32        0   0.00   []
+matrixgame3     32        0   0.00   []
+minwm           32        9   0.28   [2, 8, 11, 15, 21, 23, 28, 29, 31]
+pca8            32        0   0.00   []
+real            32        0   0.00   []
+
+TOTAL flagged: 9 / 160  (0.056)

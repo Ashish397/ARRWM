@@ -1,0 +1,10 @@
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{Figures/critic_step.pdf}
+\caption{One training step. The frozen pixel-space teacher $\mathcal{T}_8$
+trains the latent critic $D_\phi$ on the motion $\hat{x}_{\mathrm{clean}}$
+renders; the frozen critic $D_{\bar\phi}$ scores $\hat{x}_{\mathrm{clean}}$
+against the real chunk's code $y$. Solid arrows carry gradient, dashed arrows
+do not; orange is the only path from $\mathcal{L}_{\mathrm{act}}$ to $\theta$.}
+\label{fig:critic_step}
+\end{figure}

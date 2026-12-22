@@ -1,0 +1,2 @@
+scene,model,n,fps,end_frame,static_inl,c_any,c_onerep,c_any_fwd,c_onerep_fwd,c_any_max,c_onerep_max,n_members,base_blur,end_blur,d_blur
+r05_BL,worldcam,241,30.0,239,17,20,20,21,21,21,21,16,285.4,552.9,267.5
